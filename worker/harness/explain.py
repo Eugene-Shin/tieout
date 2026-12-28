@@ -15,8 +15,6 @@ from worker.verifier.finding import Cause, Finding
 from worker.verifier.table import RULE_ID, SumTable, SumTables
 
 MAX_CORRECTIONS = 2
-# 부호가 반대인 항목은 규칙 엔진이 이미 찾아 이유에 적었다.
-_ASKED_CAUSES = frozenset({Cause.AMOUNT, Cause.RELATION})
 
 
 class State(StrEnum):
@@ -53,7 +51,8 @@ class Model(Protocol):
 
 def explain(finding: Finding, tables: SumTables, model: Model) -> Explanation | None:
     """모델에 물을 지적이 아니면 None. 학습한 합계 표만 묻는다."""
-    if finding.rule_id != RULE_ID or finding.cause not in _ASKED_CAUSES:
+    # 부호가 반대이거나 모든 기간에서 틀린 계산식은 규칙 엔진이 이미 찾아 이유에 적었다.
+    if finding.rule_id != RULE_ID or finding.cause is not Cause.AMOUNT:
         return None
     if finding.missing:
         return Explanation(State.UNCONFIRMED, "없는 세부 항목이 원인일 수 있음")
@@ -108,7 +107,7 @@ def _problems(table: SumTable, answer: Answer | None) -> tuple[str, ...]:
     if answer.row is None:
         problems.append("오류가 없다고 했지만 차이가 허용 오차를 넘어 맞지 않는다.")
     elif answer.row in table.row_ids and not is_possible(table, answer.cause, answer.row):
-        problems.append(f"{answer.row}의 원인이 {answer.cause}라면 표의 값과 맞지 않는다.")
+        problems.append(f"{answer.row}에 적은 원인({answer.cause})이 표의 값과 맞지 않는다.")
     return tuple(problems)
 
 

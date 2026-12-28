@@ -166,6 +166,13 @@ def test_a_consistent_total_is_not_asked(tmp_path: Path) -> None:
     assert explain(finding, tables, Script()) is None
 
 
+def test_a_total_wrong_in_every_year_is_not_asked(tmp_path: Path) -> None:
+    """잘못 선언한 계산식에 별도와 같은 금액이 있으면 모델이 연결·별도 혼용으로 잘못 답한다."""
+    tables, finding = filing(tmp_path, 1204, 862, 377, 73, prior=(1300, 791, 377, 67))
+    assert finding.cause is Cause.RELATION
+    assert explain(finding, tables, Script()) is None
+
+
 def test_missing_items_are_left_to_a_person(tmp_path: Path) -> None:
     """빠진 항목이 원인일 수 있는데 표와 질문에는 그 사실이 나오지 않는다."""
     tables, finding = filing(tmp_path, 1204, 862, None, 73)
