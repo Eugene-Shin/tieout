@@ -84,6 +84,40 @@ def test_mismatch_with_missing_item_is_not_confirmed(tmp_path: Path, rule: Rule)
 
 
 @pytest.mark.parametrize(
+    ("total", "current", "noncurrent", "flipped"),
+    [
+        ("150000000", "601000000", "751000000", "유동자산"),
+        ("-1352000000", "601000000", "751000000", "자산"),
+    ],
+)
+def test_sign_only_mismatch_is_not_confirmed(
+    tmp_path: Path, rule: Rule, total: str, current: str, noncurrent: str, flipped: str
+) -> None:
+    # 실제 공시에서 본문 금액은 맞고 XBRL 값의 부호만 반대인 경우가 많다.
+    labels = {ASSETS: "자산", CURRENT: "유동자산", NONCURRENT: "비유동자산"}
+    facts = _facts(total, current, noncurrent)
+    (finding,) = _verify(tmp_path, rule, ReportSpec(facts, [RELATION], labels=labels))
+    assert finding.verdict is Verdict.POSSIBLE
+    assert finding.reason == f"부호를 바꾸면 합계가 맞음: {flipped}"
+
+
+def test_two_wrong_signs_are_not_confirmed(tmp_path: Path, rule: Rule) -> None:
+    other = "ifrs-full_OtherAssets"
+    relation = RelationSpec(ASSETS, {CURRENT: "1", NONCURRENT: "1", other: "1"})
+    facts = [*_facts("1452000000", "-601000000", "-751000000"), FactSpec(other, "100000000")]
+    (finding,) = _verify(tmp_path, rule, ReportSpec(facts, [relation]))
+    assert finding.verdict is Verdict.POSSIBLE
+    assert finding.reason == f"부호를 바꾸면 합계가 맞음: {CURRENT}, {NONCURRENT}"
+
+
+def test_sign_of_a_value_within_tolerance_explains_nothing(tmp_path: Path, rule: Rule) -> None:
+    # 1백만원 항목의 부호는 허용 오차(1.5백만원) 안이라 차이의 원인으로 볼 수 없다.
+    facts = _facts("603000000", "600000000", "1000000")
+    (finding,) = _verify(tmp_path, rule, ReportSpec(facts, [RELATION]))
+    assert finding.verdict is Verdict.ERROR
+
+
+@pytest.mark.parametrize(
     ("facts", "reason"),
     [
         ([FactSpec(CURRENT, "1000000")], "합계 항목이 없음"),

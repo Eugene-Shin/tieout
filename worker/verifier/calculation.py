@@ -4,6 +4,7 @@ from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass
 from decimal import Decimal
+from itertools import combinations
 
 from worker.parsing.model import CalculationRelation, Fact, Period, Scope, XbrlReport
 from worker.verifier.finding import Evidence, Finding, Recalculation, Verdict
@@ -22,6 +23,10 @@ _MISMATCH_VERDICT = {
     Tier.C: Verdict.POSSIBLE,
     Tier.D: Verdict.REVIEW,
 }
+
+# 많이 바꿀수록 금액 오류를 우연히 부호 문제로 볼 위험이 커진다. 실제 공시 41건의 합계
+# 4,098개에 자리 바꿈 오류를 넣었을 때 3개까지는 그런 경우가 없었다.
+_MAX_FLIPPED_SIGNS = 3
 
 type _Key = tuple[str, Period, str]
 
@@ -113,7 +118,13 @@ def _verify_binding(
         tolerance=total((reported.interval.half_width, interval.half_width)),
         expression=_expression([(item.weight, amount.value) for item, amount in present], computed),
     )
-    verdict, reason = _judge(rule, reported.interval.overlaps(interval), missing)
+    consistent = reported.interval.overlaps(interval)
+    signed = [
+        *((item.concept, amount.value * item.weight) for item, amount in present),
+        (relation.total, -reported.value),
+    ]
+    flipped = () if consistent else _flipped_signs(signed, difference, recalculation.tolerance)
+    verdict, reason = _judge(rule, consistent, missing, [report.label(c) for c in flipped])
     return Finding(
         rule_id=rule.id,
         rule_version=rule.version,
@@ -133,10 +144,32 @@ def _verify_binding(
     )
 
 
-def _judge(rule: Rule, consistent: bool, missing: tuple[str, ...]) -> tuple[Verdict, str]:
+def _flipped_signs(
+    terms: Sequence[tuple[str, Decimal]], difference: Decimal, tolerance: Decimal
+) -> tuple[str, ...]:
+    """부호를 바꾸면 차이가 없어지는 가장 적은 항목. 없으면 빈 튜플.
+
+    본문의 금액은 맞고 XBRL 값의 부호만 계산 관계와 반대로 적힌 공시가 있다.
+    """
+    # 허용 오차 안의 값은 부호를 바꿔도 차이를 설명하지 못한다.
+    candidates = [(concept, value) for concept, value in terms if abs(value) > tolerance]
+    for count in range(1, _MAX_FLIPPED_SIGNS + 1):
+        for chosen in combinations(candidates, count):
+            if abs(total((difference, *(2 * value for _, value in chosen)))) <= tolerance:
+                return tuple(concept for concept, _ in chosen)
+    return ()
+
+
+def _judge(
+    rule: Rule, consistent: bool, missing: tuple[str, ...], flipped: Sequence[str]
+) -> tuple[Verdict, str]:
     if consistent:
         return Verdict.CONSISTENT, "합계가 허용 오차 안에서 맞음"
     verdict = _MISMATCH_VERDICT[rule.tier]
+    if flipped:
+        # 금액이 아니라 태깅의 부호 문제일 수 있으므로 확정하지 않는다.
+        reason = f"부호를 바꾸면 합계가 맞음: {', '.join(flipped)}"
+        return Verdict.POSSIBLE if verdict is Verdict.ERROR else verdict, reason
     if missing and verdict is Verdict.ERROR:
         # 빠진 항목이 차이의 원인일 수 있으므로 확정하지 않는다.
         return Verdict.POSSIBLE, f"합계가 맞지 않지만 세부 항목 {len(missing)}개가 없음"
