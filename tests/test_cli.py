@@ -82,7 +82,7 @@ def test_verify_compares_with_the_notes(tmp_path: Path, capsys: pytest.CaptureFi
     spec = ReportSpec(
         facts,
         [RelationSpec("ifrs-full_Assets", {item: "1"}, role)],
-        roles={role: "재무상태표 - 별도"},
+        roles={role: "[D210005] 재무상태표 - 별도"},
         labels={item: "재고자산"},
     )
     path = build(tmp_path / "r.zip", spec)
