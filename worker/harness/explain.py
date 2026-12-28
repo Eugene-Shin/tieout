@@ -13,7 +13,6 @@ from worker.harness.prompt import Answer, messages, parse
 from worker.verifier.error_cause import (
     UNPLACED,
     ErrorCause,
-    candidates,
     explanations,
     is_possible,
 )
@@ -21,6 +20,7 @@ from worker.verifier.finding import Cause, Coverage, Finding
 from worker.verifier.table import RULE_ID, SumTable, SumTables
 from worker.verifier.two_errors import (
     STALE_TOTAL,
+    candidates,
     has_partners,
     is_supported,
     partners,

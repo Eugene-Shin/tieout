@@ -14,10 +14,16 @@ NAMES = ("Assets", "Cash", "Inventory", "Land")
 NOW, PRIOR, OTHER = (1204, 862, 415, 73), (1101, 791, 377, 67), (903, 640, 318, 55)
 
 
-def spec(now: tuple[int, ...] = NOW) -> ReportSpec:
+def spec(now: tuple[int, ...] = NOW, decimals: str = "-6") -> ReportSpec:
     def facts(values: tuple[int, ...], period: str, member: str = CONSOLIDATED) -> list[FactSpec]:
         return [
-            FactSpec(f"ifrs-full_{n}", str(v * 1_000_000), period=period, member=member)
+            FactSpec(
+                f"ifrs-full_{n}",
+                str(v * 1_000_000),
+                period=period,
+                member=member,
+                decimals=decimals,
+            )
             for n, v in zip(NAMES, values, strict=True)
         ]
 
@@ -48,12 +54,12 @@ def test_a_report_with_any_mismatch_is_not_used(tmp_path: Path) -> None:
     assert clean_tables(report, "00000001", "1") == ()
 
 
-def corpus(folder: Path, count: int) -> list[str]:
+def corpus(folder: Path, count: int, decimals: str = "-6") -> list[str]:
     raw = folder / "xbrl"
     raw.mkdir()
     corps = [f"{number:08d}" for number in range(count)]
     for corp in corps:
-        build(raw / f"r{corp}_11011.zip", spec())
+        build(raw / f"r{corp}_11011.zip", spec(decimals=decimals))
     sample = [{"corp": corp, "rcept": f"r{corp}"} for corp in corps]
     (folder / "sample.json").write_text(json.dumps(sample), encoding="utf-8")
     return ["--sample", str(folder / "sample.json"), "--raw", str(raw), "--out", str(folder)]
@@ -114,7 +120,8 @@ def test_training_follows_the_shares_while_evaluation_stays_even(tmp_path: Path)
 
 
 def test_two_errors_are_built_from_their_share(tmp_path: Path) -> None:
-    arguments = corpus(tmp_path, 9)
+    # 오류 둘은 원·천 원 단위 표에서만 만든다.
+    arguments = corpus(tmp_path, 9, decimals="-3")
     shares = tmp_path / "shares.json"
     shares.write_text(json.dumps({"오류 둘": 1}), encoding="utf-8")
     counts = ["--train-companies", "0", "--eval-companies", "1", "--at-least", "1"]

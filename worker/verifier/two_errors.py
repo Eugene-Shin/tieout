@@ -13,6 +13,7 @@ from worker.verifier.error_cause import (
     ErrorCause,
     Explanation,
     can_swap,
+    explanations,
     flip,
     is_possible,
     swaps,
@@ -45,7 +46,18 @@ class _Correction:
 
 def rules_out_a_stale_total(table: SumTable, cause: ErrorCause) -> bool:
     """표와 맞는 원인이 합계를 그대로 뒀을 가능성을 물리칠 만한 근거인지."""
-    return cause in _CORRECTABLE and _is_fine(table)
+    return cause in _CORRECTABLE and is_fine(table)
+
+
+def candidates(table: SumTable) -> list[Explanation]:
+    """표만으로 고를 수 있는 설명.
+
+    고쳐서 합계가 맞는지 계산되는 설명을 먼저 믿고, 없으면 흔적(전기·다른 재무제표와 같음)이
+    있는 설명, 그것도 없으면 찾은 설명 전부다. 흔적은 우연히 같은 금액일 때도 생긴다.
+    """
+    found = explanations(table)
+    sure = [e for e in found if rules_out_a_stale_total(table, e.cause)]
+    return sure or [e for e in found if e.traced] or found
 
 
 def is_supported(table: SumTable, cause: ErrorCause, row: str) -> bool:
@@ -67,12 +79,13 @@ def partners(table: SumTable, cause: ErrorCause, row: str) -> list[Explanation]:
     return found
 
 
-def _is_fine(table: SumTable) -> bool:
+def is_fine(table: SumTable) -> bool:
+    """원·천 원 단위 표. 백만 원 단위 표는 두 원인을 함께 고치는 확인을 쓰지 않는다."""
     return all(line.decimals is None or line.decimals >= _COARSEST for line in table.lines)
 
 
 def _pairs(table: SumTable) -> Iterator[tuple[Explanation, Explanation]]:
-    if not _is_fine(table) or len({line.concept for line in table.lines}) < len(table.lines):
+    if not is_fine(table) or len({line.concept for line in table.lines}) < len(table.lines):
         return
     result = table.recalculation()
     # 고쳐도 합계가 거의 그대로인 것은 다른 오류와 묶어도 뜻이 없다.

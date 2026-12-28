@@ -8,7 +8,7 @@
 | 정상인 표를 "오류 없음"이라고 함 | +2 |
 | 표에 없는 행을 적음 | -1 |
 | 다시 계산한 합계를 표에서 옮겨 적지 않음 | -1 |
-| 그 행에 성립하지 않는 원인(코드 확인 실패) | -1 |
+| 그 행에 성립하지 않는 원인(서비스와 같은 is_supported 확인 실패) | -1 |
 | 정상인 표를 오류라고 함 | -2 |
 | 형식 위반 | 전체 0 |
 
@@ -25,7 +25,8 @@ from typing import Any, Protocol
 
 from training.problem import Cause, Problem
 from worker.harness.prompt import parse
-from worker.verifier.error_cause import UNPLACED, is_possible
+from worker.verifier.error_cause import UNPLACED
+from worker.verifier.two_errors import is_supported
 
 MAX_REWARD = 2
 
@@ -65,7 +66,7 @@ def score(problem: Problem, content: str) -> Score:
         cause=answer.cause is problem.cause,
         recalculated=answer.recalculated == problem.recalculation().computed,
         invented_row=not cited <= set(problem.row_ids),
-        impossible=checked and not is_possible(problem, answer.cause, answer.row or ""),
+        impossible=checked and not is_supported(problem, answer.cause, answer.row or ""),
         false_alarm=answer.has_error and not has_error,
         unplaced=unplaced,
     )

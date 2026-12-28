@@ -10,7 +10,6 @@ from worker.verifier.error_cause import (
     THOUSAND,
     UNPLACED,
     can_swap,
-    candidates,
     explanations,
     flip,
     swap,
@@ -18,6 +17,7 @@ from worker.verifier.error_cause import (
     with_value,
 )
 from worker.verifier.table import row_id
+from worker.verifier.two_errors import candidates, is_fine
 
 # 한 원인에서 살펴볼 후보 수. 설명이 겹치는 표는 더 시도해도 대개 겹친다.
 _MAX_TRIES = 12
@@ -83,7 +83,10 @@ def inject_two(problem: Problem, rng: random.Random) -> Problem | None:
     """다른 두 행에 오류를 심고, 코드가 그중 하나만 하나로 설명하는 표를 쓴다.
 
     제출 전 초안에는 한 표에 실수가 여럿일 수 있다. 정답은 설명되는 행이고 나머지 차이는 남는다.
+    백만 원 단위 표는 우연히 맞는 조합이 많아 서비스가 두 원인 확인을 쓰지 않으므로 만들지 않는다.
     """
+    if not is_fine(problem):
+        return None
     for _ in range(_MAX_TRIES):
         first_cause, second_cause = rng.sample(LISTED, 2)
         firsts = [broken for _, broken in _candidates(problem, first_cause, rng)]
