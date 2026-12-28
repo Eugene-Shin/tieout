@@ -1,0 +1,152 @@
+"""DART XBRL과 같은 모양의 작은 압축 파일을 만든다."""
+
+import json
+import zipfile
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+ROOT = Path(__file__).resolve().parent.parent
+ROLE = "http://dart.fss.or.kr/role/ifrs/dart_2024-06-30_role-D210000"
+CONSOLIDATED = "ifrs-full:ConsolidatedMember"
+SEPARATE = "ifrs-full:SeparateMember"
+
+_NS = (
+    'xmlns:xbrli="http://www.xbrl.org/2003/instance" '
+    'xmlns:link="http://www.xbrl.org/2003/linkbase" '
+    'xmlns:xlink="http://www.w3.org/1999/xlink" '
+    'xmlns:xbrldi="http://xbrl.org/2006/xbrldi" '
+    'xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" '
+    'xmlns:ifrs-full="http://xbrl.ifrs.org/taxonomy/2021-03-24/ifrs-full"'
+)
+_SUMMATION = "http://www.xbrl.org/2003/arcrole/summation-item"
+
+
+@dataclass(frozen=True)
+class FactSpec:
+    concept: str
+    value: str
+    decimals: str | None = "-6"
+    member: str = CONSOLIDATED
+    period: str = "2025-12-31"
+    extra_dimension: str = ""
+    nil: bool = False
+    unit: str | None = "KRW"
+
+
+@dataclass(frozen=True)
+class RelationSpec:
+    total: str
+    items: Mapping[str, str]
+    role: str = ROLE
+    arc_attributes: str = ""
+
+
+@dataclass
+class ReportSpec:
+    facts: Sequence[FactSpec]
+    relations: Sequence[RelationSpec]
+    roles: Mapping[str, str] = field(
+        default_factory=lambda: {ROLE: "[D210000] 재무상태표 - 연결 | Statement - Consolidated"}
+    )
+    labels: Mapping[str, str] = field(default_factory=dict)
+
+
+def _loc(concept: str) -> str:
+    return (
+        f'<link:loc xlink:type="locator" xlink:label="{concept}" xlink:href="core.xsd#{concept}"/>'
+    )
+
+
+def _context(index: int, fact: FactSpec) -> str:
+    axis = "ifrs-full:ConsolidatedAndSeparateFinancialStatementsAxis"
+    start, _, end = fact.period.rpartition("~")
+    period = (
+        f"<xbrli:startDate>{start}</xbrli:startDate><xbrli:endDate>{end}</xbrli:endDate>"
+        if start
+        else f"<xbrli:instant>{end}</xbrli:instant>"
+    )
+    return (
+        f'<xbrli:context id="c{index}"><xbrli:entity>'
+        '<xbrli:identifier scheme="http://dart.fss.or.kr/ifrs/CIK">00000001</xbrli:identifier>'
+        f'<xbrli:segment><xbrldi:explicitMember dimension="{axis}">{fact.member}'
+        f"</xbrldi:explicitMember>{fact.extra_dimension}</xbrli:segment></xbrli:entity>"
+        f"<xbrli:period>{period}</xbrli:period></xbrli:context>"
+    )
+
+
+def _fact(index: int, fact: FactSpec) -> str:
+    name = fact.concept.replace("_", ":", 1)
+    attributes = f'contextRef="c{index}"'
+    if fact.unit is not None:
+        attributes += f' unitRef="{fact.unit}"'
+    if fact.decimals is not None:
+        attributes += f' decimals="{fact.decimals}"'
+    if fact.nil:
+        return f'<{name} {attributes} xsi:nil="true"/>'
+    return f"<{name} {attributes}>{fact.value}</{name}>"
+
+
+def members(spec: ReportSpec) -> dict[str, str]:
+    """압축 파일에 들어갈 파일 이름과 내용."""
+    body = "\n".join(
+        [_context(i, f) for i, f in enumerate(spec.facts)]
+        + [_fact(i, f) for i, f in enumerate(spec.facts)]
+    )
+    roles = "".join(
+        f'<link:roleType id="r{i}" roleURI="{uri}"><link:definition>{name}</link:definition>'
+        "</link:roleType>"
+        for i, (uri, name) in enumerate(spec.roles.items())
+    )
+    links = "".join(
+        f'<link:calculationLink xlink:type="extended" xlink:role="{relation.role}">'
+        + "".join(_loc(c) for c in (relation.total, *relation.items))
+        + "".join(
+            f'<link:calculationArc xlink:type="arc" xlink:arcrole="{_SUMMATION}" '
+            f'xlink:from="{relation.total}" xlink:to="{concept}" weight="{weight}" order="{order}" '
+            f"{relation.arc_attributes}/>"
+            for order, (concept, weight) in enumerate(relation.items.items(), 1)
+        )
+        + "</link:calculationLink>"
+        for relation in spec.relations
+    )
+    labels = "".join(
+        f'{_loc(concept)}<link:label xlink:type="resource" xlink:label="l_{concept}" '
+        f'xlink:role="http://www.xbrl.org/2003/role/label" xml:lang="ko">{text}</link:label>'
+        f'<link:labelArc xlink:type="arc" xlink:from="{concept}" xlink:to="l_{concept}"/>'
+        for concept, text in spec.labels.items()
+    )
+    stem = "entity00000001_2025-12-31"
+    return {
+        f"{stem}.xbrl": f"<xbrli:xbrl {_NS}>\n{body}\n</xbrli:xbrl>",
+        f"{stem}.xsd": f"<schema {_NS}>{roles}</schema>",
+        f"{stem}_cal.xml": f"<link:linkbase {_NS}>{links}</link:linkbase>",
+        f"{stem}_lab-ko.xml": (
+            f"<link:linkbase {_NS}><link:labelLink>{labels}</link:labelLink></link:linkbase>"
+        ),
+    }
+
+
+def write_zip(path: Path, files: Mapping[str, str]) -> Path:
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as archive:
+        for name, content in files.items():
+            archive.writestr(name, content)
+    return path
+
+
+def build(path: Path, spec: ReportSpec) -> Path:
+    return write_zip(path, members(spec))
+
+
+def load_case(relative: str) -> tuple[ReportSpec, dict[str, str]]:
+    """규칙 테스트 사례(JSON)를 보고서와 기대 판정으로 바꾼다."""
+    case: dict[str, Any] = json.loads((ROOT / relative).read_text(encoding="utf-8"))
+    spec = ReportSpec(
+        facts=[FactSpec(c, str(v), str(case["decimals"])) for c, v in case["facts"].items()],
+        relations=[
+            RelationSpec(r["total"], {c: str(w) for c, w in r["items"].items()})
+            for r in case["relations"]
+        ],
+    )
+    return spec, case["expected"]
