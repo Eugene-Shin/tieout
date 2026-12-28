@@ -59,6 +59,14 @@ class Recalculation:
 
 
 @dataclass(frozen=True, slots=True)
+class Coverage:
+    """두 문서가 담은 범위의 차이를 줄을 더해 설명한 것. 판정에는 쓰지 않는다."""
+
+    note: str
+    evidence: tuple[Evidence, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
 class Finding:
     rule_id: str
     rule_version: int
@@ -74,6 +82,7 @@ class Finding:
     missing: tuple[str, ...] = ()
     # 일치와 검증 불가에는 없다.
     cause: Cause | None = None
+    coverage: Coverage | None = None
 
     def __post_init__(self) -> None:
         mismatch = self.verdict not in (Verdict.CONSISTENT, Verdict.NOT_VERIFIABLE)

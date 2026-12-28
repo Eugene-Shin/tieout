@@ -127,3 +127,27 @@ def test_a_table_the_engine_cannot_recalculate_is_refused() -> None:
     )
     with pytest.raises(ValueError, match="다시 계산할 수 없는"):
         twice.recalculation()
+
+
+def test_quick_check_agrees_with_the_rule_engine() -> None:
+    """합계를 허용 오차 언저리로 바꿔 가며 규칙 엔진의 판정과 견준다."""
+    table = clean()
+    results = set()
+    for digits in (-6, -3, None):
+        for step in range(-8, 9):
+            lines = [line.model_copy(update={"decimals": digits}) for line in table.lines]
+            shown = lines[0].shown + step * 500_000
+            changed = table.model_copy(
+                update={"lines": (lines[0].model_copy(update={"shown": shown}), *lines[1:])}
+            )
+            expected = changed.finding().verdict is not Verdict.CONSISTENT
+            assert changed.has_error() is expected
+            results.add(expected)
+    assert results == {True, False}
+
+
+def test_an_item_listed_twice_follows_the_rule_engine() -> None:
+    table = clean()
+    again = table.lines[1].model_copy(update={"shown": table.lines[1].shown * 2})
+    repeated = table.model_copy(update={"lines": (*table.lines, again)})
+    assert repeated.has_error() is (repeated.finding().verdict is not Verdict.CONSISTENT)

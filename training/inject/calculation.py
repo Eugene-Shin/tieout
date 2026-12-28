@@ -1,7 +1,7 @@
 """합계 표에 오류를 하나 심는다. 표에 보이는 근거로 원인을 가릴 수 있는 경우만 쓴다."""
 
 import random
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from decimal import Decimal
 from typing import Final, Literal
 
@@ -28,33 +28,6 @@ TWO_ERRORS: Final = "오류 둘"
 type Kind = Cause | Literal["오류 둘"]
 
 
-def inject(problem: Problem, cause: Cause, rng: random.Random) -> Problem | None:
-    """잘못 적을 행과 값을 무작위로 고른다. 큰 금액에만 심으면 모델이 그 습관을 배운다."""
-    by_row: dict[int, list[Problem]] = {}
-    for index, broken in _candidates(problem, cause, rng):
-        by_row.setdefault(index, []).append(broken)
-    candidates: list[tuple[int, Problem]] = []
-    for tables in by_row.values():
-        rng.shuffle(tables)
-        candidates += enumerate(tables)
-    rng.shuffle(candidates)
-    # 자릿수가 많은 행이 더 자주 뽑히지 않게 행마다 한 번씩 돌아가며 본다.
-    candidates.sort(key=lambda candidate: candidate[0])
-    for _, broken in candidates[:_MAX_TRIES]:
-        if broken.has_error() and is_decidable(broken):
-            return broken
-    return None
-
-
-def round_total(problem: Problem) -> Problem | None:
-    """합계를 표시 단위 하나만큼 올린다. 허용 오차를 벗어나면 쓰지 않는다."""
-    total = problem.lines[0]
-    if total.decimals is None:
-        return None
-    rounded = with_value(problem, 0, total.shown + Decimal(1).scaleb(-total.decimals))
-    return None if rounded.has_error() else rounded
-
-
 def is_decidable(problem: Problem) -> bool:
     """정답이 하나뿐인 설명이거나, 흔적이 있는 유일한 설명이다.
 
@@ -72,6 +45,38 @@ def is_decidable(problem: Problem) -> bool:
         found = explanations(problem)
         return len(best) == 1 and all(changed not in e.rows for e in found)
     return len(best) == 1 and best[0].cause is problem.cause and best[0].rows == rows
+
+
+def inject(
+    problem: Problem,
+    cause: Cause,
+    rng: random.Random,
+    accept: Callable[[Problem], bool] = is_decidable,
+) -> Problem | None:
+    """잘못 적을 행과 값을 무작위로 고른다. 큰 금액에만 심으면 모델이 그 습관을 배운다."""
+    by_row: dict[int, list[Problem]] = {}
+    for index, broken in _candidates(problem, cause, rng):
+        by_row.setdefault(index, []).append(broken)
+    options: list[tuple[int, Problem]] = []
+    for tables in by_row.values():
+        rng.shuffle(tables)
+        options += enumerate(tables)
+    rng.shuffle(options)
+    # 자릿수가 많은 행이 더 자주 뽑히지 않게 행마다 한 번씩 돌아가며 본다.
+    options.sort(key=lambda option: option[0])
+    for _, broken in options[:_MAX_TRIES]:
+        if broken.has_error() and accept(broken):
+            return broken
+    return None
+
+
+def round_total(problem: Problem) -> Problem | None:
+    """합계를 표시 단위 하나만큼 올린다. 허용 오차를 벗어나면 쓰지 않는다."""
+    total = problem.lines[0]
+    if total.decimals is None:
+        return None
+    rounded = with_value(problem, 0, total.shown + Decimal(1).scaleb(-total.decimals))
+    return None if rounded.has_error() else rounded
 
 
 def inject_two(problem: Problem, rng: random.Random) -> Problem | None:

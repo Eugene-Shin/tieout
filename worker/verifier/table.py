@@ -27,6 +27,7 @@ from worker.parsing.model import (
 )
 from worker.verifier.calculation import SCOPE_AXIS, SCOPE_MEMBERS, verify_calculations
 from worker.verifier.finding import Finding, Recalculation, Verdict
+from worker.verifier.interval import Interval, sum_intervals
 from worker.verifier.rule import Rule, load_rules
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -123,7 +124,18 @@ class SumTable(_Strict):
         return value == self.recalculation().computed
 
     def has_error(self) -> bool:
-        return self.finding().verdict is not Verdict.CONSISTENT
+        """규칙 엔진의 판정과 같은 답을 원인을 따지지 않고 빨리 낸다.
+
+        원인을 가릴 때 금액을 수백 번 바꿔 본다. 판정은 부호를 바꿔 보는 계산까지 해서 느리다.
+        """
+        total, *items = self.lines
+        if len({line.concept for line in self.lines}) < len(self.lines):
+            return self.finding().verdict is not Verdict.CONSISTENT
+        reported = Interval.of(total.shown, Precision(total.decimals))
+        added = sum_intervals(
+            Interval.of(item.shown, Precision(item.decimals)).scaled(item.weight) for item in items
+        )
+        return not reported.overlaps(added)
 
 
 class SumTables:

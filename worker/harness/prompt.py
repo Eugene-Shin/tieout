@@ -83,7 +83,7 @@ def _number(value: object) -> Decimal:
     return number
 
 
-def _text(value: object) -> str:
+def as_text(value: object) -> str:
     return value if isinstance(value, str) else ""
 
 
@@ -96,7 +96,7 @@ class Answer(BaseModel):
     recalculated: Annotated[Decimal, BeforeValidator(_number)]
     evidence: tuple[StrictStr, ...]
     # 채점에 쓰지 않으므로 빠지거나 글이 아니어도 답은 받는다.
-    explanation: Annotated[str, BeforeValidator(_text)] = ""
+    explanation: Annotated[str, BeforeValidator(as_text)] = ""
 
     @model_validator(mode="after")
     def _agrees_with_itself(self) -> Self:
@@ -129,13 +129,18 @@ def messages(table: SumTable) -> list[dict[str, str]]:
     ]
 
 
-def parse(content: str) -> Answer | None:
-    """JSON 객체 하나만 받는다. 코드 블록으로 감싼 것은 허용하고 앞뒤 설명은 허용하지 않는다."""
+def read_json(content: str) -> object:
+    """JSON 하나만 받는다. 코드 블록으로 감싼 것은 허용하고 앞뒤 설명은 허용하지 않는다."""
     text = content.strip()
     if fenced := _FENCE.match(text):
         text = fenced[1]
+    parsed: object = json.loads(text)
+    return parsed
+
+
+def parse(content: str) -> Answer | None:
     try:
-        return Answer.model_validate(json.loads(text))
+        return Answer.model_validate(read_json(content))
     except (ValueError, ValidationError, RecursionError):
         return None
 

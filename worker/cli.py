@@ -218,6 +218,10 @@ def _print_issue(issue: Issue, explained: _Explained | None = None) -> None:
         _print_period(finding)
         if explained and (explanation := explained.by_finding.get(finding)):
             _print_explanation(explained.model, explanation)
+    for note, coverage in {f.coverage.note: f.coverage for f in issue if f.coverage}.items():
+        print(f"  담은 범위: {note}")
+        for item in coverage.evidence:
+            print(f"    {item.location.file} {item.location.line}행 {item.label}")
     print()
 
 

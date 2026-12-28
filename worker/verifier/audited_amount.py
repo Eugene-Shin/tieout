@@ -22,6 +22,7 @@ from worker.verifier.audited_table import (
     compared_tables,
     unverifiable,
 )
+from worker.verifier.coverage import with_coverage
 from worker.verifier.finding import Cause, Finding, Verdict
 from worker.verifier.interval import total
 from worker.verifier.pairing import (
@@ -47,7 +48,11 @@ def verify_audited_amounts(
         if isinstance(table, Finding):
             findings.append(table)
             continue
-        rows = [f for i, row in enumerate(table.printed) for f in _verify_row(table, i, row)]
+        rows = [
+            f
+            for i, row in enumerate(table.printed)
+            for f in with_coverage(table, row, tuple(_verify_row(table, i, row)))
+        ]
         findings.extend(_folded(table, rows))
     return tuple(findings)
 

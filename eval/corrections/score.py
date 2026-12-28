@@ -18,6 +18,7 @@ import zipfile
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from concurrent.futures import ProcessPoolExecutor
+from enum import StrEnum
 from functools import partial
 from pathlib import Path
 from statistics import mean, median
@@ -27,15 +28,38 @@ from eval.corrections.build import Kind
 from eval.corrections.diff import current_name
 from eval.corrections.market import size_band, size_table
 from eval.intervals import rate
+from eval.synthetic.tables import code_choices, settled
+from worker.harness.explain import State, explain
+from worker.harness.model import ModelError, Reply
 from worker.harness.pipeline import Verification, verify_filing
 from worker.harness.trace import Trace
 from worker.parsing.model import Context, Period, Scope
 from worker.parsing.xbrl import XbrlFormatError
 from worker.verifier.calculation import SCOPE_MEMBERS
-from worker.verifier.finding import Finding, Verdict
+from worker.verifier.finding import Evidence, Finding, Verdict
+from worker.verifier.table import RULE_ID, SumTables
 
 # 확실한 것부터.
 FLAGGED = (Verdict.ERROR, Verdict.POSSIBLE, Verdict.REVIEW)
+
+
+class Outcome(StrEnum):
+    """공시 하나의 결과. 놓쳤다면 왜 놓쳤는지."""
+
+    FOUND = "찾음"
+    REMAINS = "고친 뒤에도 같은 지적이 남음"
+    AGREES = "비교했지만 서로 맞음"
+    NOT_COMPARED = "비교한 규칙이 없음"
+    UNREADABLE = "읽지 못함"
+
+
+class _NoModel:
+    """하네스가 모델에 묻는지만 본다."""
+
+    def ask(self, _: list[dict[str, str]], /) -> Reply:
+        raise ModelError("묻지 않음")
+
+
 # 항목, 기간, 연결·별도와 자본 구성요소.
 type Place = tuple[str, str, frozenset[str]]
 
@@ -52,10 +76,10 @@ def score_pair(pair: Mapping[str, Any], raw: Path) -> dict[str, Any]:
     started = time.monotonic()
     try:
         before = verify_filing(
-            _xbrl(raw, pair["before"]), document if document.is_file() else None, Trace()
+            xbrl_path(raw, pair["before"]), document if document.is_file() else None, Trace()
         )
         seconds = time.monotonic() - started
-        after = verify_filing(_xbrl(raw, pair["after"]), None, Trace())
+        after = verify_filing(xbrl_path(raw, pair["after"]), None, Trace())
     except (XbrlFormatError, zipfile.BadZipFile) as error:
         # 읽지 못한 공시를 빼면 재현율이 실제보다 높아진다.
         return {
@@ -68,23 +92,29 @@ def score_pair(pair: Mapping[str, Any], raw: Path) -> dict[str, Any]:
             "rules_run": [],
             "seconds": None,
             "body": False,
+            "sums": [],
+            "outcome": Outcome.UNREADABLE,
             "problem": f"{type(error).__name__}: {error}",
         }
 
     remaining = {_identity(finding) for finding in after.findings if finding.cause}
     contexts = {fact.context.id: fact.context for fact in before.normalized.report.facts}
-    targets = [_target(change) for change in changes]
+    targets = [target_of(change) for change in changes]
     flagged = {verdict: dict(counts) for verdict, counts in nothing.items()}
     found: list[Verdict | None] = [None] * len(changes)
+    outcomes = {Outcome.NOT_COMPARED}
     for finding in before.findings:
+        places = places_of(finding, contexts, finding.evidence)
+        hits = [index for index, target in enumerate(targets) if target in places]
         if finding.cause is None:
+            outcomes |= {Outcome.AGREES} if hits else set()
             continue
         counts = flagged[finding.verdict]
         counts["all"] += 1
         if _identity(finding) in remaining:
+            outcomes |= {Outcome.REMAINS} if hits else set()
             continue
-        places = _places(finding, contexts)
-        hits = [index for index, target in enumerate(targets) if target in places]
+        outcomes |= {Outcome.FOUND} if hits else set()
         counts["on_target"] += bool(hits)
         for index in hits:
             found[index] = _surer(found[index], finding.verdict)
@@ -93,8 +123,10 @@ def score_pair(pair: Mapping[str, Any], raw: Path) -> dict[str, Any]:
         **row,
         "found": found,
         "flagged": flagged,
+        "outcome": min(outcomes, key=list(Outcome).index),
         "taxonomy": before.normalized.version,
         "note_tagging": str(metadata.note_tagging),
+        "sums": _sum_causes(before, contexts, dict(zip(targets, row["patterns"], strict=True))),
         **_coverage(before),
         "seconds": round(seconds, 2),
         "body": document.is_file() and not before.body_problem,
@@ -102,7 +134,7 @@ def score_pair(pair: Mapping[str, Any], raw: Path) -> dict[str, Any]:
     }
 
 
-def _xbrl(raw: Path, rcept_no: str) -> Path:
+def xbrl_path(raw: Path, rcept_no: str) -> Path:
     return next((raw / "xbrl").glob(f"{rcept_no}_*.zip"))
 
 
@@ -110,14 +142,16 @@ def _identity(finding: Finding) -> tuple[str, Scope | None, Period | None, str]:
     return finding.rule_id, finding.scope, finding.period, current_name(finding.total_concept)
 
 
-def _target(change: Mapping[str, Any]) -> Place:
+def target_of(change: Mapping[str, Any]) -> Place:
     return change["concept"], change["period"], frozenset(change["dimensions"])
 
 
-def _places(finding: Finding, contexts: Mapping[str, Context]) -> set[Place]:
+def places_of(
+    finding: Finding, contexts: Mapping[str, Context], evidence: Iterable[Evidence]
+) -> set[Place]:
     """지적의 근거가 가리키는 XBRL의 자리. 바뀐 금액의 목록과 같은 방식으로 적는다."""
     places: set[Place] = set()
-    for item in finding.evidence:
+    for item in evidence:
         # 본문의 금액 칸에도 XBRL 항목과 컨텍스트 이름이 적혀 있다.
         concept = current_name(item.location.concept or item.concept)
         if context := contexts.get(item.location.context_id):
@@ -127,6 +161,37 @@ def _places(finding: Finding, contexts: Mapping[str, Context]) -> set[Place]:
             members = frozenset({SCOPE_MEMBERS[finding.scope]})
             places.add((concept, str(finding.period), members))
     return places
+
+
+def _sum_causes(
+    result: Verification, contexts: Mapping[str, Context], changed: Mapping[Place, str]
+) -> list[dict[str, Any]]:
+    """합계 불일치마다 하네스가 모델에 묻는지, 묻는다면 코드에 남은 설명은 무엇인지."""
+    tables = SumTables(result.normalized.report)
+    sums = []
+    for finding in result.findings:
+        if finding.rule_id != RULE_ID or finding.cause is None:
+            continue
+        explained = explain(finding, tables, _NoModel())
+        table = tables.of(finding)
+        choices: list[str] = []
+        if explained is None:
+            handled = "규칙 엔진이 이유를 적음"
+        elif explained.state is State.FAILED and table is not None:
+            choices = [str(choice.cause) for choice in code_choices(table)]
+            handled = str(settled(table))
+        else:
+            handled = explained.reason
+        places = places_of(finding, contexts, finding.evidence)
+        sums.append(
+            {
+                "verdict": finding.verdict,
+                "handled": handled,
+                "choices": sorted(choices),
+                "corrected": sorted({changed[place] for place in places if place in changed}),
+            }
+        )
+    return sums
 
 
 def _surer(first: Verdict | None, second: Verdict) -> Verdict:
@@ -185,6 +250,7 @@ def _kind_report(rows: Sequence[Mapping[str, Any]]) -> list[str]:
         for pattern, found in zip(row["patterns"], row["found"], strict=True)
     )
     parts.append(_recall_table("금액마다의 유형", "바뀐 금액", amounts))
+    parts += [_outcome_table(rows), _sum_table(rows)]
     parts += [_precision_table(rows), _coverage_text(rows)]
     return parts
 
@@ -205,6 +271,26 @@ def _recall_table(name: str, unit: str, results: Iterable[tuple[str, Sequence[st
             for level in range(1, len(FLAGGED) + 1)
         ]
         lines.append(f"| {key} | {len(many):,} | {' | '.join(cells)} |")
+    return "\n".join(lines)
+
+
+def _outcome_table(rows: Sequence[Mapping[str, Any]]) -> str:
+    counts = Counter(row["outcome"] for row in rows)
+    lines = ["| 결과 | 공시 |", "|---|---|"]
+    lines += [f"| {name} | {rate(counts[name], len(rows))} |" for name in Outcome if counts[name]]
+    return "\n".join(lines)
+
+
+def _sum_table(rows: Sequence[Mapping[str, Any]]) -> str:
+    sums = [item for row in rows for item in row["sums"]]
+    lines = [
+        "| 합계 불일치의 원인 | 지적 | 그중 고친 금액을 가리킴 | 공시 |",
+        "|---|---:|---:|---:|",
+    ]
+    for name, count in Counter(item["handled"] for item in sums).most_common():
+        corrected = sum(bool(i["corrected"]) for i in sums if i["handled"] == name)
+        filings = sum(any(i["handled"] == name for i in row["sums"]) for row in rows)
+        lines.append(f"| {name} | {count:,} | {corrected:,} | {filings:,} |")
     return "\n".join(lines)
 
 
