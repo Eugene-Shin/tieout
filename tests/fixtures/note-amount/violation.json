@@ -1,0 +1,52 @@
+{
+  "decimals": 0,
+  "facts": [
+    {
+      "concept": "ifrs-full_Inventories",
+      "value": "900000",
+      "period": "2025-12-31"
+    },
+    {
+      "concept": "ifrs-full_Inventories",
+      "value": "700000",
+      "period": "2024-12-31"
+    }
+  ],
+  "relations": [
+    {
+      "total": "ifrs-full_Assets",
+      "items": {
+        "ifrs-full_Inventories": 1
+      }
+    }
+  ],
+  "note": {
+    "heading": "9. 재고자산",
+    "header": [
+      "구분",
+      "당기말",
+      "전기말"
+    ],
+    "rows": [
+      [
+        "제품",
+        "600,000",
+        "500,000"
+      ],
+      [
+        "원재료",
+        "300,000",
+        "200,000"
+      ],
+      [
+        "합계",
+        "990,000",
+        "700,000"
+      ]
+    ]
+  },
+  "expected": {
+    "2025-12-31": "불일치 가능성",
+    "2024-12-31": "일치"
+  }
+}

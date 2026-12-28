@@ -29,6 +29,7 @@ class Check(StrEnum):
 
     CALCULATION_LINKBASE = "calculation_linkbase"
     CROSS_STATEMENT = "cross_statement"
+    NOTE_AMOUNT = "note_amount"
 
 
 class ToleranceMethod(StrEnum):
