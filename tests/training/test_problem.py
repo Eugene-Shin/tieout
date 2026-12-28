@@ -32,3 +32,13 @@ def test_problems_survive_a_round_trip(tmp_path: Path) -> None:
     path = tmp_path / "problems" / "train.jsonl"
     save_problems(path, [clean(), broken()])
     assert load_problems(path) == (clean(), broken())
+
+
+def test_the_prompt_shows_whether_the_prior_year_adds_up() -> None:
+    assert (
+        "전기 합계도 같은 방식으로 다시 계산하면 1,101,000,000" in clean().messages()[1]["content"]
+    )
+    lines = tuple(item.model_copy(update={"prior": None}) for item in clean().lines)
+    hidden = clean().model_copy(update={"lines": lines})
+    assert hidden.previous() is None
+    assert "전기 값이 빠진 행이 있어" in hidden.messages()[1]["content"]

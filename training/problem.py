@@ -41,8 +41,7 @@ SYSTEM_PROMPT = (
 
 _TASK = """아래 표는 한 상장사의 {scope} 재무제표 합계 하나를 규칙 엔진이 검증한 것이다. \
 첫 행이 합계이고 나머지가 세부 항목이다. 계산은 코드가 이미 했으니 다시 하지 않아도 된다.
-표의 당기 값 가운데 잘못 적힌 행이 많아야 하나 있다. 오류가 있는지, 있다면 어느 행이고 \
-원인이 무엇인지 고른다.
+표에 오류가 많아야 하나 있다. 오류가 있는지, 있다면 어느 행이고 원인이 무엇인지 고른다.
 
 원인:
 - 단위 착오: 금액이 1,000배 크거나 작게 적혔다.
@@ -50,6 +49,10 @@ _TASK = """아래 표는 한 상장사의 {scope} 재무제표 합계 하나를 
 - 자릿수 전치: 이웃한 두 숫자의 자리가 바뀌었다.
 - 부호 오류: 양수와 음수가 뒤바뀌었다.
 - 연결·별도 혼용: {scope} 칸에 {other} 값이 적혔다.
+- 잘못된 계산식: 금액은 맞는데 XBRL 계산식이 더할 항목을 빼도록, 또는 뺄 항목을 더하도록 \
+정해 두었다. 같은 계산식을 쓰는 전기 합계도 맞지 않는다.
+- 항목 이름을 잘못 붙임: 두 행의 당기 금액이 서로 바뀌어 다른 항목 이름에 붙었다. \
+row에는 둘 중 한 행을 적는다.
 - 오류 없음: 차이가 허용 오차 안에 있다.
 
 {table}
@@ -58,7 +61,9 @@ _TASK = """아래 표는 한 상장사의 {scope} 재무제표 합계 하나를 
 다시 계산한 합계: {computed}
 차이(보고 - 재계산): {difference}
 허용 오차: ±{tolerance}
+{previous}
 
+필요한 단서만 확인하고 짧게 생각한 뒤 답한다.
 출력 형식: {{"has_error": true 또는 false, "row": "<잘못 적힌 행 번호>", "cause": "<원인>", \
 "recalculated": "<다시 계산한 합계>", "evidence": ["<근거로 본 행 번호>"], \
 "explanation": "<근거 한 문장>"}}
@@ -71,6 +76,8 @@ class Cause(StrEnum):
     TRANSPOSED = "자릿수 전치"
     SIGN = "부호 오류"
     SCOPE = "연결·별도 혼용"
+    FORMULA = "잘못된 계산식"
+    LABEL = "항목 이름을 잘못 붙임"
     NONE = "오류 없음"
 
 
@@ -100,12 +107,30 @@ class Problem(_Strict):
     lines: Annotated[tuple[Line, ...], Field(min_length=2)]
     cause: Cause = Cause.NONE
     row: str | None = None
+    # 두 행의 이름이 뒤바뀐 경우 나머지 한 행.
+    partner: str | None = None
     # 오류를 심기 전의 값.
     original: Decimal | None = None
 
     @property
     def row_ids(self) -> tuple[str, ...]:
         return tuple(row_id(index) for index in range(len(self.lines)))
+
+    @property
+    def rows(self) -> tuple[str, ...]:
+        """정답으로 받는 행."""
+        return tuple(row for row in (self.row, self.partner) if row is not None)
+
+    def previous(self) -> "Problem | None":
+        """전기 값으로 만든 같은 표. 전기 값이 하나라도 없으면 계산할 수 없다."""
+        lines = [
+            line.model_copy(update={"shown": line.prior})
+            for line in self.lines
+            if line.prior is not None
+        ]
+        if len(lines) < len(self.lines):
+            return None
+        return self.model_copy(update={"lines": tuple(lines)})
 
     def finding(self) -> Finding:
         """표에 보이는 값으로 규칙 엔진을 돌린다."""
@@ -167,11 +192,22 @@ class Problem(_Strict):
             computed=_won(result.computed),
             difference=_won(result.difference),
             tolerance=_won(result.tolerance),
+            previous=_previous(self.previous()),
         )
         return [
             {"role": "system", "content": SYSTEM_PROMPT},
             {"role": "user", "content": prompt},
         ]
+
+
+def _previous(problem: Problem | None) -> str:
+    if problem is None:
+        return "전기 값이 빠진 행이 있어 전기 합계는 다시 계산하지 못했다."
+    result = problem.recalculation()
+    return (
+        f"전기 합계도 같은 방식으로 다시 계산하면 {_won(result.computed)}"
+        f"(보고된 합계 {_won(result.reported)}, 차이 {_won(result.difference)})"
+    )
 
 
 def row_id(index: int) -> str:

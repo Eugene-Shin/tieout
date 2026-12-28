@@ -1,4 +1,5 @@
 import json
+from collections import Counter
 from pathlib import Path
 
 import pytest
@@ -97,3 +98,23 @@ def test_a_problem_without_eight_rollouts_is_an_error(tmp_path: Path) -> None:
     problem = load_problems(tmp_path / "train.jsonl")[0]
     with pytest.raises(ValueError, match="8"):
         keep_learnable([problem], [{"id": problem.id, "solved": True}])
+
+
+def test_training_follows_the_shares_while_evaluation_stays_even(tmp_path: Path) -> None:
+    arguments = corpus(tmp_path, 9)
+    shares = tmp_path / "shares.json"
+    shares.write_text(json.dumps({"단위 착오": 3, "전기 수치 복사": 1}), encoding="utf-8")
+    counts = ["--train-companies", "0", "--eval-companies", "1", "--at-least", "2"]
+    recipe = ["--normals", "1", "--errors", "7", "--shares", str(shares)]
+    assert main([*arguments, *counts, *recipe]) == 0
+    train = Counter(p.cause for p in load_problems(tmp_path / "train.jsonl"))
+    evaluation = Counter(p.cause for p in load_problems(tmp_path / "eval.jsonl"))
+    assert train == {Cause.NONE: 8, Cause.UNIT: 42, Cause.PRIOR: 14}
+    assert evaluation == dict.fromkeys(Cause, 1)
+
+
+def test_a_company_with_too_few_problems_is_dropped(tmp_path: Path) -> None:
+    arguments = corpus(tmp_path, 3)
+    counts = ["--train-companies", "1", "--eval-companies", "1", "--normals", "2"]
+    with pytest.raises(TooFewCompaniesError):  # 표가 하나뿐이라 정상 문제도 하나만 나온다.
+        main([*arguments, *counts])

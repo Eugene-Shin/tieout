@@ -105,7 +105,7 @@ def score(problem: Problem, content: str) -> Score:
     return Score(
         well_formed=True,
         detected=answer.has_error == has_error,
-        located=has_error and answer.row == problem.row,
+        located=has_error and answer.row in problem.rows,
         recalculated=answer.recalculated == problem.recalculation().computed,
         invented_row=not cited <= set(problem.row_ids),
         false_alarm=answer.has_error and not has_error,
