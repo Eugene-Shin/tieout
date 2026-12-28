@@ -20,7 +20,14 @@ from itertools import batched, islice
 from pathlib import Path
 from typing import Any
 
-from training.inject.calculation import inject, round_total
+from training.inject.calculation import (
+    LISTED,
+    TWO_ERRORS,
+    Kind,
+    inject,
+    inject_two,
+    round_total,
+)
 from training.problem import Cause, Problem, save_problems
 from worker.parsing.model import XbrlReport
 from worker.parsing.xbrl import XbrlFormatError, load_report
@@ -48,8 +55,8 @@ COMPARISON_CORPS = frozenset(
 
 # 합계를 뺀 세부 항목 수. 너무 적으면 추측으로 맞고, 많으면 프롬프트가 길어진다.
 MIN_ITEMS, MAX_ITEMS = 3, 30
-# 목록에 없음은 우연히 맞는 설명이 있는 표에서만 만들어져 비율(--shares)로만 넣는다.
-ERRORS = tuple(cause for cause in Cause if cause not in (Cause.NONE, Cause.UNLISTED))
+# 목록에 없음, 후보 여럿, 오류 둘은 설명이 겹치는 표에서만 만들어져 비율(--shares)로만 넣는다.
+ERRORS: tuple[Cause, ...] = LISTED
 # 원인 하나에 살펴볼 표의 수.
 _MAX_TABLES = 6
 _WORKERS = 4
@@ -66,7 +73,7 @@ class Recipe:
     normals: int
     errors: int
     # 원인을 이 순서로 돌아가며 심는다. 실제 정정에 많은 유형은 여러 번 넣는다.
-    causes: tuple[Cause, ...] = ERRORS
+    causes: tuple[Kind, ...] = ERRORS
     # 원인을 심을 수 없는 표가 많은 회사는 문제가 모자란다. 이보다 적으면 쓰지 않는다.
     at_least: int = 0
 
@@ -139,9 +146,13 @@ def _rows(path: Path) -> list[dict[str, Any]]:
     return rows
 
 
-def _repeated(path: Path) -> tuple[Cause, ...]:
+def _repeated(path: Path) -> tuple[Kind, ...]:
     shares: dict[str, int] = json.loads(path.read_text(encoding="utf-8"))
-    causes = [Cause(name) for name, count in shares.items() for _ in range(count)]
+    causes: list[Kind] = [
+        TWO_ERRORS if name == TWO_ERRORS else Cause(name)
+        for name, count in shares.items()
+        for _ in range(count)
+    ]
     # 같은 원인이 몰리지 않게 섞는다. 회사마다 이어서 돌리므로 전체 비율은 그대로다.
     random.Random(0).shuffle(causes)  # noqa: S311
     return tuple(causes)
@@ -188,7 +199,8 @@ def _problems(
     for offset in range(recipe.errors):
         cause = recipe.causes[(turn + offset) % len(recipe.causes)]
         for table in _large_first(tables, rng):
-            if (broken := inject(table, cause, rng)) is not None:
+            broken = inject_two(table, rng) if cause == TWO_ERRORS else inject(table, cause, rng)
+            if broken is not None:
                 problems.append(broken)
                 break
     if len(problems) < max(recipe.at_least, 1):

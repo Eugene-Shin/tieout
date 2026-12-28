@@ -143,3 +143,10 @@ def test_either_swapped_row_is_the_right_place() -> None:
             "evidence": [],
         }
         assert score(swapped, json.dumps(answer, ensure_ascii=False)).located is located
+
+
+def test_several_candidates_is_the_full_answer_when_the_table_cannot_tell() -> None:
+    ambiguous = broken().model_copy(update={"cause": Cause.AMBIGUOUS, "row": None})
+    assert score(ambiguous, text(RIGHT, row=None, cause="후보 여럿")).reward == MAX_REWARD
+    # 후보 중 하나를 골라도 점수는 없지만 감점도 없다.
+    assert score(ambiguous, text(RIGHT)).reward == 0

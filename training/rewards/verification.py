@@ -4,7 +4,7 @@
 |---|---|
 | 잘못 적힌 행이 맞음 | +1 |
 | 행이 맞고 원인도 맞음 | +1 |
-| "목록에 없음" 문제에서 "목록에 없음"을 고름 | +2 |
+| "목록에 없음"·"후보 여럿" 문제에서 그것을 고름 | +2 |
 | 정상인 표를 "오류 없음"이라고 함 | +2 |
 | 표에 없는 행을 적음 | -1 |
 | 다시 계산한 합계를 표에서 옮겨 적지 않음 | -1 |
@@ -25,7 +25,7 @@ from typing import Any, Protocol
 
 from training.problem import Cause, Problem
 from worker.harness.prompt import parse
-from worker.verifier.error_cause import is_possible
+from worker.verifier.error_cause import UNPLACED, is_possible
 
 MAX_REWARD = 2
 
@@ -57,7 +57,7 @@ def score(problem: Problem, content: str) -> Score:
     has_error = problem.has_error()
     cited = {*answer.evidence, *([answer.row] if answer.row is not None else [])}
     checked = has_error and answer.row is not None and answer.row in problem.row_ids
-    unplaced = answer.cause is problem.cause and problem.cause in (Cause.UNLISTED, Cause.NONE)
+    unplaced = answer.cause is problem.cause and problem.cause in {*UNPLACED, Cause.NONE}
     return Score(
         well_formed=True,
         detected=answer.has_error == has_error,

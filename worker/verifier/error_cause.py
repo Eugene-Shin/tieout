@@ -42,6 +42,8 @@ class ErrorCause(StrEnum):
     SUBTOTAL = "소계 갱신 누락"
     # 표의 값으로는 목록의 어느 원인으로도 설명할 수 없다. 코드가 확인할 행이 없다.
     UNLISTED = "목록에 없음"
+    # 표의 값으로 성립하는 설명이 둘 이상이라 하나로 정할 수 없다.
+    AMBIGUOUS = "후보 여럿"
     NONE = "오류 없음"
 
 
@@ -139,6 +141,16 @@ def _distance_to(value: Decimal, prior: Decimal | None) -> float:
     if not prior or not value or (value < 0) != (prior < 0):
         return 9.0
     return abs(float((value / prior).copy_abs().log10()))
+
+
+# 행을 짚지 않는 답. 코드가 확인할 행이 없다.
+UNPLACED = frozenset({ErrorCause.UNLISTED, ErrorCause.AMBIGUOUS})
+
+
+def candidates(table: SumTable) -> list[Explanation]:
+    """표만으로 고를 수 있는 설명. 흔적이 있는 설명이 있으면 그것만 남긴다."""
+    found = explanations(table)
+    return [e for e in found if e.traced] or found
 
 
 def is_possible(table: SumTable, cause: ErrorCause, row: str) -> bool:
