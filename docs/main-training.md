@@ -42,7 +42,17 @@
 uv run python -m training.datasets.build \
     --sample sample-300.json --sample holdout-300.json --sample gate-300.json \
     --raw xbrl/ --exclude exclude.json --shares shares.json \
-    --out data/training/main --train-companies 0 --eval-companies 30
+    --out data/training/main --train-companies 0 --eval-companies 30 \
+    --earlier data/training/earlier.json
+```
+
+- 2025 사업연도 공시만으로는 학습 문제가 약 1,500개라, 학습 회사의 이전 연도 사업보고서(2023~2025년 접수)를 받아 문제를 더 만든다. 평가 회사의 다른 해는 받지도 쓰지도 않아 회사 단위 분리가 유지된다. 그 해에 정정공시가 있으면 정정 전후 모두 평가 자료라 받지 않는다.
+- `--earlier`는 학습 회사 선택이 끝난 뒤에 붙으므로, 붙여도 학습·평가 회사는 붙이기 전과 같다.
+
+```sh
+# 학습 회사 목록(companies.json의 train)으로 받는다. 이미 받은 파일은 건너뛴다.
+uv run python -m training.datasets.earlier --companies train-companies.json \
+    --years 2025 2024 2023 --out data/training/earlier.json
 ```
 
 ## 설정을 정하는 기준
@@ -53,9 +63,9 @@ uv run python -m training.datasets.build \
 |---|---|
 | 답 길이 상한 | 시험에서 끝까지 쓴 답 가운데 가장 긴 것에 10%를 더해 1,024토큰 단위로 올린다. 끝까지 쓴 답은 하나도 잘리지 않는다 |
 | 끝나지 못한 답 | 시험 상한 16,384토큰에서도 끝나지 못한 답은 같은 말을 되풀이하는 답으로 본다. GRPO에서 0점으로 학습하지 않고 손실에서 뺀다(`mask_truncated_completions`). 비율은 단계마다 기록한다. 2%를 넘으면 정상인 긴 답이 잘렸을 수 있어 경고한다 |
-| SFT | 예상 풀이 예시가 50개 이상이면 한다. 문제마다 만점을 받고 원인까지 맞힌 답을 짧은 것부터 2개까지 쓴다 |
-| GRPO 문제 | 시험에서 95% 이상 맞힌 원인은 뺀다. 정상 표 문제는 남긴다 |
-| GRPO 단계 수 | 남은 문제를 한 번씩 쓰는 수(단계마다 4문제), 100~600단계 |
+| SFT | 예상 풀이 예시가 50개 이상이면 한다. 문제마다 만점을 받고 원인까지 맞힌 답 중 가장 짧은 것 하나를 쓴다. 같은 문제의 비슷한 답을 여러 번 배우지 않게 한다 |
+| GRPO 문제 | 시험에서 95% 이상 맞힌 원인은 뺀다. 정상 표 문제는 남긴다. 풀이 예시를 모을 때 답을 모두 맞힌 문제도 뺀다(`training.plan --refine`). 점수가 모두 같아 배울 것이 없다 |
+| GRPO 단계 수 | 남은 문제를 한 번씩 쓰는 수(단계마다 4문제), 100~1,500단계. 위 끝은 잘못된 설정으로 끝없이 도는 것만 막고, 보통은 일찍 멈추기가 먼저 끝낸다 |
 | 학습률 | SFT 1e-4, GRPO 5e-5. 둘 다 처음에 올린 뒤(GRPO는 전체의 5%) 코사인으로 내린다 |
 | 평가와 일찍 멈춤 | 40단계마다 평가 문제 120개를 4번씩 푼다. 최고점보다 0.03 넘게 오르지 않은 평가가 4번 이어지면 멈춘다. 평가 480개 답의 평균 보상은 표준오차가 약 0.06이라 그보다 작은 차이는 가리지 못한다 |
 | 저장 | GRPO는 한 시간에 한 번 이상(최대 10단계마다), SFT는 20단계마다. 최고점 어댑터는 `best-adapter`에 따로 둔다 |
