@@ -1,3 +1,4 @@
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -209,3 +210,20 @@ def test_a_missing_body_file_is_an_error(
     path = str(build(tmp_path / "r.zip", spec))
     assert main(["verify", path, "--body", str(tmp_path / "none.zip")]) == 2
     assert "none.zip" in capsys.readouterr().err
+
+
+def test_verify_notes_the_consulting_firm_namespace(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    spec = load_case(f"{CASES}/valid.json")[0]
+    main(["verify", str(build(tmp_path / "plain.zip", spec))])
+    plain = capsys.readouterr().out
+    named = replace(spec, namespaces={**spec.namespaces, "XBRLConsultingFirm": "자체작성"})
+
+    assert main(["verify", str(build(tmp_path / "r.zip", named))]) == 0
+    note, _, rest = capsys.readouterr().out.partition("\n\n")
+    assert note.startswith("참고(파일 형식): ")
+    assert "자체작성" in note
+    # 안내일 뿐이라 지적과 판정 건수는 그대로다.
+    assert rest == plain
+    assert "참고(파일 형식)" not in plain
