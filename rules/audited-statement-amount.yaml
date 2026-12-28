@@ -1,15 +1,17 @@
 id: audited-statement-amount
-version: 1
+version: 2
 description: 사업보고서에 실린 재무제표의 금액은 첨부된 감사보고서의 재무제표와 같아야 한다.
 # 작성지침이 감사 결과가 반영된 재무제표를 싣도록 정한다. 감사보고서의 행은 이름으로 이어야 해서
-# 담은 범위를 잘못 읽을 수 있으므로, 새 표본에서 오탐이 없음을 확인하기 전까지 "오류"로 확정하지 않는다.
-tier: C
+# 담은 범위를 잘못 읽을 수 있다. 처음 여는 300건에서 금액과 부호 차이 103개에 오탐이 없어 B등급으로 둔다.
+# 이름이 바뀐 것으로 본 판정은 "불일치 가능성"까지만 낸다(docs/source-amount-check.md).
+tier: B
 check: audited_amount
 source:
   document: 금융감독원 기업공시서식 작성기준
   clause: 제5-4-1조·제5-4-2조 작성지침 ⅰ (회계감사인의 감사결과 수정된 재무제표를 기재한다)
   url: https://www.fss.or.kr/fss/bbs/B0000145/view.do?nttId=219317&menuNo=200152
-# 2022 사업연도까지의 원문은 연결 재무제표 표의 표시가 달라 읽지 않는다. 확인은 2025 사업연도로만 했다.
+# 2022 사업연도까지의 원문은 연결 재무제표 표의 표시가 달라 읽지 않는다. 2023 사업연도도
+# 항목 이름이 없는 표가 많다. 확인은 2024·2025 사업연도로 했다.
 valid_from: 2023-01-01
 tolerance:
   method: xbrl_calculation_1_1_round_to_nearest
