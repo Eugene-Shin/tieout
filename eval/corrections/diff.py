@@ -90,7 +90,7 @@ def compare_reports(before: Path, after: Path) -> PairDiff:
     for path, report in ((before, old), (after, new)):
         for concept, codes in _statement_concepts(path, report).items():
             statements[concept].update(codes)
-    labels = {_current(name): label for name, label in (old.labels | new.labels).items()}
+    labels = {current_name(name): label for name, label in (old.labels | new.labels).items()}
     amounts = _amounts(old, statements), _amounts(new, statements)
     return PairDiff(
         _changes(*amounts, statements, labels),
@@ -103,8 +103,8 @@ def compare_reports(before: Path, after: Path) -> PairDiff:
 def _changed_formulas(old: XbrlReport, new: XbrlReport) -> int:
     before, after = (
         {
-            (relation.role_uri.rpartition("role-")[2], _current(relation.total)): {
-                (_current(item.concept), item.weight) for item in relation.items
+            (relation.role_uri.rpartition("role-")[2], current_name(relation.total)): {
+                (current_name(item.concept), item.weight) for item in relation.items
             }
             for relation in report.relations
         }
@@ -133,15 +133,15 @@ def _statement_concepts(path: Path, report: XbrlReport) -> dict[str, set[str]]:
         # 2022 사업연도까지의 공시에는 주석 금액이 없다. 표시 링크베이스는 기본 양식에서
         # 바꾼 것만 적어 놓아, 거기에 없는 항목도 재무제표 본문에 있다.
         for fact in report.facts:
-            found[_current(fact.concept)]
+            found[current_name(fact.concept)]
         for relation in report.relations:
             if match := _STATEMENT_ROLE.search(relation.role_uri):
                 for concept in (relation.total, *(item.concept for item in relation.items)):
-                    found[_current(concept)].add(match[1])
+                    found[current_name(concept)].add(match[1])
     for link in root.iterfind(f"{{{LINK}}}presentationLink"):
         if match := _STATEMENT_ROLE.search(required(link, f"{{{XLINK}}}role")):
             for concept in locators(link).values():
-                found[_current(concept)].add(match[1])
+                found[current_name(concept)].add(match[1])
     return dict(found)
 
 
@@ -165,16 +165,18 @@ def _amounts(report: XbrlReport, statements: Mapping[str, set[str]]) -> dict[Fac
         dimensions = fact.context.dimensions
         if (
             fact.value is not None
-            and _current(fact.concept) in statements
+            and current_name(fact.concept) in statements
             and all(_STATEMENT_AXES.fullmatch(axis) for axis, _ in dimensions)
         ):
-            members = frozenset((_current(axis), _current(name)) for axis, name in dimensions)
-            key = (_current(fact.concept), fact.context.period, members, fact.unit)
+            members = frozenset(
+                (current_name(axis), current_name(name)) for axis, name in dimensions
+            )
+            key = (current_name(fact.concept), fact.context.period, members, fact.unit)
             amounts.setdefault(key, fact)
     return amounts
 
 
-def _current(concept: str) -> str:
+def current_name(concept: str) -> str:
     """2018 사업연도까지 쓰던 접두어 ifrs를 지금의 ifrs-full로 맞춘다.
 
     몇 해 뒤에 정정하면 새 접두어로 바뀌는데, 이는 금액이나 항목을 고친 것이 아니다.
