@@ -203,7 +203,8 @@ def _judge(table: _Table, pair: _Pair, number: int, other: _Relation) -> _Judgem
             f"감사보고서의 다른 항목({name}) 금액과 두 기간 모두 같음. "
             "항목 이름이 바뀌어 적힌 것일 수 있음"
         )
-        return mismatch, reason, Cause.LABEL
+        # 이름만으로 이은 줄은 다른 항목일 수 있어 등급과 관계없이 오류로 확정하지 않는다.
+        return Verdict.POSSIBLE, reason, Cause.LABEL
     if other is _Relation.DIFFERENT:
         reason = "당기와 전기 모두 감사보고서와 다름. 이름이 같아도 담은 범위가 다를 수 있음"
         return Verdict.REVIEW, reason, Cause.COVERAGE

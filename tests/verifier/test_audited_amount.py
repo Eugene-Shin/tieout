@@ -10,7 +10,7 @@ from worker.parsing.audited import load_audited
 from worker.parsing.statements import load_statements
 from worker.verifier.audited_amount import verify_audited_amounts
 from worker.verifier.finding import Cause, Finding, Verdict
-from worker.verifier.rule import Rule, load_rules
+from worker.verifier.rule import Rule, Tier, load_rules
 
 type Row = tuple[str, str, str]
 CURRENT, PRIOR = "2025-12-31", "2024-12-31"
@@ -246,6 +246,18 @@ def test_names_swapped_between_two_lines(tmp_path: Path, rule: Rule) -> None:
     assert {f.verdict for f in found} == {DIFFERENT}
     assert "감사보고서의 다른 항목(기타포괄손익) 금액과 두 기간 모두 같음" in found[0].reason
     assert found[0].cause is Cause.LABEL
+
+
+def test_swapped_name_is_never_an_error(tmp_path: Path, rule: Rule) -> None:
+    """이름만으로는 다른 항목일 수 있다. B등급에서도 금액과 부호의 차이만 오류로 확정한다."""
+    strict = rule.model_copy(update={"tier": Tier.B})
+    printed = [("자본조정", "10,000", "9,000"), ("기타포괄손익", "500", "400")]
+    printed += [("자본금", "8,000", "7,000"), ("이익잉여금", "6,000", "3,000")]
+    report = [("자본조정", "500", "400"), ("기타포괄손익", "10,000", "9,000")]
+    report += [("자본금", "8,000", "1,000"), ("이익잉여금", "6,000", "(3,000)")]
+    found = _verify(tmp_path, strict, printed, report)
+    assert [f.verdict for f in found[:4]] == [Verdict.POSSIBLE] * 4
+    assert [f.verdict for f in found[4:]] == [OK, Verdict.ERROR, OK, Verdict.ERROR]
 
 
 @pytest.mark.parametrize(
