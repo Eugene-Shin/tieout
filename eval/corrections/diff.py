@@ -81,7 +81,7 @@ def compare_reports(before: Path, after: Path) -> PairDiff:
     statements = _statement_concepts(before)
     for concept, codes in _statement_concepts(after).items():
         statements.setdefault(concept, set()).update(codes)
-    labels = old.labels | new.labels
+    labels = {_current(name): label for name, label in (old.labels | new.labels).items()}
     return _compare(_amounts(old, statements), _amounts(new, statements), statements, labels)
 
 
@@ -101,7 +101,7 @@ def _statement_concepts(path: Path) -> dict[str, set[str]]:
     for link in root.iterfind(f"{{{LINK}}}presentationLink"):
         if match := _STATEMENT_ROLE.search(required(link, f"{{{XLINK}}}role")):
             for concept in locators(link).values():
-                found[concept].add(match[1])
+                found[_current(concept)].add(match[1])
     return dict(found)
 
 
@@ -111,11 +111,21 @@ def _amounts(report: XbrlReport, statements: Mapping[str, set[str]]) -> dict[Fac
         dimensions = fact.context.dimensions
         if (
             fact.value is not None
-            and fact.concept in statements
+            and _current(fact.concept) in statements
             and all(_STATEMENT_AXES.fullmatch(axis) for axis, _ in dimensions)
         ):
-            amounts.setdefault((fact.concept, fact.context.period, dimensions, fact.unit), fact)
+            members = frozenset((_current(axis), _current(name)) for axis, name in dimensions)
+            key = (_current(fact.concept), fact.context.period, members, fact.unit)
+            amounts.setdefault(key, fact)
     return amounts
+
+
+def _current(concept: str) -> str:
+    """2018 사업연도까지 쓰던 접두어 ifrs를 지금의 ifrs-full로 맞춘다.
+
+    몇 해 뒤에 정정하면 새 접두어로 바뀌는데, 이는 금액이나 항목을 고친 것이 아니다.
+    """
+    return re.sub(r"^ifrs_", "ifrs-full_", concept)
 
 
 def _compare(
@@ -167,6 +177,8 @@ def _pattern(old: Fact | None, new: Fact | None, moved: set[Decimal]) -> Pattern
         return Pattern.REMOVED
     if (power := _power_of_ten(before, after)) is not None:
         return Pattern.UNIT if power % 3 == 0 else Pattern.DIGITS
+    if _is_unit_cut(before, after):
+        return Pattern.UNIT
     unit = _reporting_unit(old, new)
     if abs(before - after) <= unit:
         return Pattern.ROUNDING
@@ -181,6 +193,12 @@ def _power_of_ten(before: Decimal, after: Decimal) -> int | None:
     ratio = large / small
     power = ratio.adjusted()
     return power if power and ratio == Decimal(1).scaleb(power) else None
+
+
+def _is_unit_cut(before: Decimal, after: Decimal) -> bool:
+    """천원·백만원으로 줄여 적은 금액을 원으로 잘못 적은 것. 줄이면서 끝자리가 잘린다."""
+    large, small = sorted((abs(before), abs(after)), reverse=True)
+    return small >= 1000 and any(abs(large.scaleb(-power) - small) < 1 for power in (3, 6))
 
 
 def _reporting_unit(old: Fact | None, new: Fact | None) -> Decimal:

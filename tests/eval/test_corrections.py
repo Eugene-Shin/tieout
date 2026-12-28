@@ -12,7 +12,7 @@ from eval.corrections.collect import Status, chains, collect_one, report_title, 
 from eval.corrections.diff import Pattern, compare_reports
 from eval.corrections.notice import NoticeFormatError, decode_document, read_notice
 from eval.corrections.reason import Reason, classify_reasons
-from tests.xbrl_builder import FactSpec, RelationSpec, ReportSpec, members, write_zip
+from tests.xbrl_builder import NAMESPACES, FactSpec, RelationSpec, ReportSpec, members, write_zip
 from worker.collectors.opendart import DartNotFoundError, Filing, OpenDartClient
 
 HEADER = "<TR><TH>항 목</TH><TH>정정사유 </TH><TH>정 정 전</TH><TH>정 정 후</TH></TR>"
@@ -110,11 +110,14 @@ def test_decodes_cp949_even_if_declared_utf8() -> None:
         ("회계정책 변경에 따른 소급 적용", Reason.POLICY),
         ("전기 오류 수정으로 재무제표 재작성", Reason.RESTATEMENT),
         ("증권선물위원회의 감리 지적사항", Reason.RESTATEMENT),
+        ("매출인식시기 오류와 관련하여 재무제표를 재작성", Reason.RESTATEMENT),
+        ("기재 오류, 재무제표 재작성", Reason.REISSUE),
         ("재감사에 따른 재무제표 재작성", Reason.REISSUE),
         ("감사보고서 제출에 따른 정정", Reason.AUDIT),
         ("전환사채의 계정 재분류", Reason.PRESENTATION),
         ("XBRL 서식 입력 오류", Reason.XBRL),
         ("단순 오기", Reason.CLERICAL),
+        ("기재정정", Reason.GENERAL),
         ("(주1)", Reason.UNKNOWN),
     ],
 )
@@ -122,12 +125,18 @@ def test_classifies_reason_by_words(reason: str, expected: Reason) -> None:
     assert classify_reasons([reason]) is expected
 
 
-ROLES = {"ifrs-full_Assets": "D210000", "ifrs-full_Equity": "D610000"}
+ROLES = {"ifrs_Assets": "D210000", "ifrs-full_Assets": "D210000", "ifrs-full_Equity": "D610000"}
 
 
-def _report(path: Path, *facts: FactSpec) -> Path:
+def _report(path: Path, *facts: FactSpec, namespaces: dict[str, str] | None = None) -> Path:
     concepts = {fact.concept.replace(":", "_") for fact in facts}
-    files = members(ReportSpec(facts, [RelationSpec("a_T", {"a_I": "1"})]))
+    files = members(
+        ReportSpec(
+            facts,
+            [RelationSpec("a_T", {"a_I": "1"})],
+            namespaces=NAMESPACES | (namespaces or {}),
+        )
+    )
     links = "".join(
         '<link:presentationLink xlink:role="http://dart.fss.or.kr/role/ifrs/'
         f'dart_2024-06-30_role-{ROLES.get(concept, "D822100")}">'
@@ -152,6 +161,7 @@ def _report(path: Path, *facts: FactSpec) -> Path:
         ("123456000000", "124356000000", Pattern.TYPO),
         ("123456000000", "12356000000", Pattern.TYPO),
         ("123456000000", "987654000000", Pattern.AMOUNT),
+        ("4331342", "4331342393", Pattern.UNIT),
         ("0", "5000000", Pattern.ADDED),
         ("5000000", "0", Pattern.REMOVED),
     ],
@@ -176,6 +186,14 @@ def test_same_amount_under_another_item_is_a_move(tmp_path: Path) -> None:
         _report(tmp_path / "b.zip", FactSpec("ifrs-full:Equity", "7000000")),
     )
     assert [change.pattern for change in result.changes] == [Pattern.MOVED, Pattern.MOVED]
+
+
+def test_new_prefix_of_the_same_item_is_not_a_change(tmp_path: Path) -> None:
+    assets = [FactSpec(f"{prefix}:Assets", "7000000") for prefix in ("ifrs", "ifrs-full")]
+    before = _report(tmp_path / "a.zip", assets[0], namespaces={"ifrs": "http://old"})
+    result = compare_reports(before, _report(tmp_path / "b.zip", assets[1]))
+    assert result.changes == ()
+    assert result.compared == 1
 
 
 def test_notes_and_missing_zeros_are_ignored(tmp_path: Path) -> None:

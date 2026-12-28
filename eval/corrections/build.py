@@ -56,9 +56,13 @@ def kind_of(diff: PairDiff, reason: Reason) -> Kind:
 
 
 def reason_of(notice: Notice) -> Reason:
-    """사유 칸이 비었거나 낱말이 없으면 정정신고서 앞부분에서 찾는다."""
+    """사유 칸에서 알 수 없으면 정정신고서 앞부분에서 찾는다."""
     found = classify_reasons(notice.reasons)
-    return found if found is not Reason.UNKNOWN else classify_reasons([notice.text[:500]])
+    if found not in {Reason.UNKNOWN, Reason.GENERAL}:
+        return found
+    # 양식의 제목에 "정정"이 늘 들어 있어, 정정했다는 말만 찾은 것은 새로 안 것이 없다.
+    elsewhere = classify_reasons([notice.text[:500]])
+    return found if elsewhere is Reason.GENERAL else elsewhere
 
 
 def main_pattern(changes: Sequence[Change]) -> Pattern:

@@ -2,9 +2,10 @@ from pathlib import Path
 
 import pytest
 
-from eval.corrections.build import Kind, build_rows, kind_of, main_pattern, summarize
+from eval.corrections.build import Kind, build_rows, kind_of, main_pattern, reason_of, summarize
 from eval.corrections.collect import Collected, Status
 from eval.corrections.diff import PairDiff, Pattern, compare_reports
+from eval.corrections.notice import read_notice
 from eval.corrections.reason import Reason
 from tests.eval.test_corrections import _notice, _report
 from tests.xbrl_builder import FactSpec
@@ -41,6 +42,19 @@ def test_builds_a_row_for_each_pair(tmp_path: Path) -> None:
     assert summary["잘못 적은 금액을 고침"]["대표 모양"] == {"부호 반대": 1}
 
 
+@pytest.mark.parametrize(
+    ("cell", "preface", "expected"),
+    [
+        ("", "", Reason.UNKNOWN),
+        ("기재정정", "", Reason.GENERAL),
+        ("(주1)", "<P>감리 결과 반영</P>", Reason.RESTATEMENT),
+    ],
+)
+def test_title_of_the_form_is_not_a_reason(cell: str, preface: str, expected: Reason) -> None:
+    row = f"<TR><TD>재무제표</TD><TD>{cell}</TD><TD>1</TD><TD>2</TD></TR>"
+    assert reason_of(read_notice(_notice(row, preface=preface))) is expected
+
+
 def test_unreadable_report_is_kept_with_the_problem(tmp_path: Path) -> None:
     raw = _raw(tmp_path, "1", "2", "오기")
     broken = raw / "xbrl" / f"{BEFORE}_11011.zip"
@@ -60,6 +74,7 @@ def test_unreadable_report_is_kept_with_the_problem(tmp_path: Path) -> None:
         ("5000000", "8000000", Reason.POLICY, Kind.POLICY),
         ("5000000", "8000000", Reason.AUDIT, Kind.UNCLEAR),
         ("5000000", "8000000", Reason.REISSUE, Kind.UNCLEAR),
+        ("5000000", "8000000", Reason.GENERAL, Kind.UNCLEAR),
         ("5000000", "8000000", Reason.UNKNOWN, Kind.UNCLEAR),
     ],
 )
