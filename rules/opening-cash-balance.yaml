@@ -1,0 +1,33 @@
+id: opening-cash-balance
+version: 1
+description: 당기의 기초 현금및현금성자산이 전기 현금흐름표의 기말 금액과 같은지 확인한다.
+# 문단 28은 기초와 기말 현금의 조정을 말할 뿐, 기초가 전기 기말과 같아야 한다고 직접 적은
+# 문단은 찾지 못했다. 소급 적용이나 재작성으로 달라질 수도 있어 D등급으로 둔다.
+tier: D
+check: cross_statement
+source:
+  document: 기업회계기준서 제1007호 현금흐름표
+  clause: 문단 28 (기초와 기말 현금의 조정. 전기 기말과의 일치를 직접 요구하지는 않음)
+  url: https://www.kasb.or.kr/front/board/ingAccountingList.do
+valid_from: 2011-01-01
+valid_to: null
+tolerance:
+  method: xbrl_calculation_1_1_round_to_nearest
+  source:
+    document: XBRL Calculations 1.1
+    clause: Round-to-nearest 방식의 값 구간과 합계 일치 조건
+    url: https://www.xbrl.org/Specification/calculation-1.1/REC-2023-02-22/calculation-1.1-REC-2023-02-22.html
+applies_to:
+  scopes: [연결, 별도]
+  reports: [사업보고서, 반기보고서, 분기보고서]
+  taxonomies: []
+links:
+  # DART 택사노미는 기초 현금을 기간 끝 시점으로 태깅하므로 기간의 시작일을 다른 항목에서 읽는다.
+  - name: 기초 현금및현금성자산
+    left: {statement: 현금흐름표, concept: dart_CashAndCashEquivalentsAtBeginningOfPeriodCf}
+    right: {statement: 현금흐름표, concept: dart_CashAndCashEquivalentsAtEndOfPeriodCf}
+    right_at: prior_closing
+    period_from: ifrs-full_CashFlowsFromUsedInOperatingActivities
+tests:
+  valid: tests/fixtures/opening-cash-balance/valid.json
+  violation: tests/fixtures/opening-cash-balance/violation.json

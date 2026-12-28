@@ -12,10 +12,15 @@ from worker.collectors.opendart import DartError, OpenDartClient, ReportCode
 from worker.parsing.model import XbrlReport
 from worker.parsing.xbrl import XbrlFormatError, load_report
 from worker.verifier.calculation import verify_calculations
+from worker.verifier.cross_statement import verify_links
 from worker.verifier.finding import Finding, Verdict
-from worker.verifier.rule import RuleError, load_rules
+from worker.verifier.rule import Check, RuleError, load_rules
 
 ROOT = Path(__file__).resolve().parent.parent
+CHECKS = {
+    Check.CALCULATION_LINKBASE: verify_calculations,
+    Check.CROSS_STATEMENT: verify_links,
+}
 CACHE_DIR = ROOT / "data" / "raw" / "opendart"
 
 
@@ -53,7 +58,7 @@ def _parser() -> argparse.ArgumentParser:
     relations = commands.add_parser("relations", help="계산 관계 목록을 출력한다")
     relations.add_argument("file", type=Path)
 
-    verify = commands.add_parser("verify", help="계산 관계를 다시 더해 검증한다")
+    verify = commands.add_parser("verify", help="합계와 표 간 연결을 검증한다")
     verify.add_argument("file", type=Path)
     verify.add_argument("--all", action="store_true", help="일치한 항목도 출력한다")
     return parser
@@ -97,7 +102,7 @@ def _relations(report: XbrlReport) -> int:
 
 def _verify(report: XbrlReport, show_all: bool) -> int:
     findings = [
-        finding for rule in load_rules(ROOT) for finding in verify_calculations(report, rule)
+        finding for rule in load_rules(ROOT) for finding in CHECKS[rule.check](report, rule)
     ]
     for finding in findings:
         if show_all or finding.verdict is not Verdict.CONSISTENT:

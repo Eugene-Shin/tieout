@@ -1,0 +1,56 @@
+{
+  "decimals": -6,
+  "facts": [
+    {
+      "concept": "ifrs-full_Equity",
+      "value": "897000000",
+      "period": "2025-12-31",
+      "component": "ifrs-full_IssuedCapitalMember"
+    },
+    {
+      "concept": "ifrs-full_IssuedCapital",
+      "value": "897000000",
+      "period": "2025-12-31"
+    },
+    {
+      "concept": "ifrs-full_Equity",
+      "value": "402135000000",
+      "period": "2025-12-31",
+      "component": "ifrs-full_RetainedEarningsMember"
+    },
+    {
+      "concept": "ifrs-full_RetainedEarnings",
+      "value": "403035000000",
+      "period": "2025-12-31"
+    },
+    {
+      "concept": "ifrs-full_Equity",
+      "value": "424313000000",
+      "period": "2025-12-31",
+      "component": "ifrs-full_EquityAttributableToOwnersOfParentMember"
+    },
+    {
+      "concept": "ifrs-full_EquityAttributableToOwnersOfParent",
+      "value": "424313000000",
+      "period": "2025-12-31"
+    },
+    {
+      "concept": "ifrs-full_Equity",
+      "value": "12007000000",
+      "period": "2025-12-31",
+      "component": "ifrs-full_NoncontrollingInterestsMember"
+    },
+    {
+      "concept": "ifrs-full_NoncontrollingInterests",
+      "value": "12007000000",
+      "period": "2025-12-31"
+    }
+  ],
+  "relations": [],
+  "expected": {
+    "자본금 기말 잔액": "일치",
+    "이익잉여금 기말 잔액": "오류",
+    "지배기업 소유주지분 기말 잔액": "일치",
+    "비지배지분 기말 잔액": "일치"
+  }
+}
