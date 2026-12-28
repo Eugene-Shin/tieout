@@ -172,6 +172,29 @@ def test_consistent_duplicates_use_the_more_precise_value(
     assert finding.verdict is Verdict.CONSISTENT
 
 
+def _by_period(tmp_path: Path, rule: Rule, reported: dict[str, str]) -> dict[str, Finding]:
+    facts = [
+        FactSpec(concept, value, period=instant)
+        for instant, total in reported.items()
+        for concept, value in {ASSETS: total, CURRENT: "601000000", NONCURRENT: "751000000"}.items()
+    ]
+    findings = _verify(tmp_path, rule, ReportSpec(facts, [RELATION]))
+    return {str(finding.period): finding for finding in findings}
+
+
+def test_mismatch_in_every_period_points_at_the_relation(tmp_path: Path, rule: Rule) -> None:
+    found = _by_period(tmp_path, rule, {"2024-12-31": "1532000000", "2025-12-31": "1777000000"})
+    assert {f.verdict for f in found.values()} == {Verdict.POSSIBLE}
+    assert "모든 기간" in found["2025-12-31"].reason
+    assert found["2025-12-31"].recalculation is not None
+
+
+def test_mismatch_in_one_of_the_periods_stays_an_error(tmp_path: Path, rule: Rule) -> None:
+    found = _by_period(tmp_path, rule, {"2024-12-31": "1352000000", "2025-12-31": "1777000000"})
+    assert found["2024-12-31"].verdict is Verdict.CONSISTENT
+    assert found["2025-12-31"].verdict is Verdict.ERROR
+
+
 def test_does_not_mix_scopes_or_note_dimensions(tmp_path: Path, rule: Rule) -> None:
     note = (
         '<xbrldi:explicitMember dimension="ifrs-full:MeasurementAxis">'

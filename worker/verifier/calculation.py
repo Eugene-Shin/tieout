@@ -2,7 +2,7 @@
 
 from collections import defaultdict
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal
 from itertools import chain, combinations
 
@@ -89,8 +89,23 @@ def _verify_relation(
     )
     if not bindings:
         return [_not_verifiable(report, rule, relation, None, "합계와 세부 항목이 모두 없음")]
+    return _doubt_relation(
+        [_verify_binding(report, rule, relation, facts, period, unit) for period, unit in bindings]
+    )
+
+
+def _doubt_relation(findings: list[Finding]) -> list[Finding]:
+    """비교한 모든 기간에서 어긋나면 숫자보다 선언된 관계가 틀렸을 가능성이 크다.
+
+    세전이익의 세부 항목에 당기순이익을 넣는 식으로 관계를 거꾸로 선언한 공시가 있다.
+    """
+    compared = [finding for finding in findings if finding.recalculation is not None]
+    if len(compared) < 2 or any(f.verdict is Verdict.CONSISTENT for f in compared):
+        return findings
+    reason = "비교한 모든 기간에서 합계가 맞지 않음. 계산 관계가 잘못 선언된 것일 수 있음"
     return [
-        _verify_binding(report, rule, relation, facts, period, unit) for period, unit in bindings
+        replace(f, verdict=Verdict.POSSIBLE, reason=reason) if f.verdict is Verdict.ERROR else f
+        for f in findings
     ]
 
 
