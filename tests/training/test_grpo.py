@@ -12,6 +12,8 @@ import pytest
 import yaml
 
 from tests.training.samples import broken, clean
+from tests.training.test_mapping_reward import problem
+from training.mapping import save_mapping
 from training.problem import save_problems
 
 pytest.importorskip("trl")
@@ -198,3 +200,34 @@ def test_the_best_adapter_is_kept_and_training_stops_when_eval_stalls(
     # 5단계까지 가지 않고 3단계에서 멈췄다.
     assert (run / "checkpoint-3").is_dir()
     assert not (run / "checkpoint-4").exists()
+
+
+def test_two_roles_are_trained_together_and_evaluated_apart(tiny: Path, tmp_path: Path) -> None:
+    path = config_file(tmp_path, tiny, max_steps=1, eval_on_start=False)
+    mapping = [problem("C02").model_copy(update={"id": f"M{n}"}) for n in range(4)]
+    save_mapping(tmp_path / "mapping-train.jsonl", mapping)
+    elsewhere = [p.model_copy(update={"corp_code": "00000003"}) for p in mapping[:2]]
+    save_mapping(tmp_path / "mapping-eval.jsonl", elsewhere)
+    settings = yaml.safe_load(path.read_text(encoding="utf-8"))
+    cause = {"train": settings.pop("train_file"), "eval": settings.pop("eval_file"), "share": 0.5}
+    mapped = {
+        "train": str(tmp_path / "mapping-train.jsonl"),
+        "eval": str(tmp_path / "mapping-eval.jsonl"),
+        "share": 0.5,
+    }
+    settings["roles"] = {"원인 추정": cause, "항목 매핑": mapped}
+    path.write_text(yaml.safe_dump(settings, allow_unicode=True), encoding="utf-8")
+    assert main(["train", str(path)]) == 0
+    best = json.loads((tmp_path / "run" / "best.json").read_text(encoding="utf-8"))
+    (entry,) = best["history"]
+    assert set(entry["roles"]) == {"원인 추정", "항목 매핑"}
+    rows = (tmp_path / "run" / "rollouts-train.jsonl").read_text(encoding="utf-8").splitlines()
+    assert {json.loads(row)["role"] for row in rows} == {"원인 추정", "항목 매핑"}
+
+
+def test_a_config_needs_files_for_some_role() -> None:
+    settings = load_config(ROOT / "training/configs/pilot.yaml").model_copy(
+        update={"train_file": None}
+    )
+    with pytest.raises(ValueError, match="roles"):
+        settings.role_files()
