@@ -95,6 +95,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--errors", type=int, default=3, help="회사마다 오류 문제 수")
     parser.add_argument("--at-least", type=int, help="이보다 적게 나온 회사는 뺀다")
     parser.add_argument("--shares", type=Path, help="학습 문제의 원인별 비율(JSON)")
+    parser.add_argument(
+        "--earlier", type=Path, help="학습 회사의 다른 해 공시 목록(training.datasets.earlier)"
+    )
     args = parser.parse_args(argv)
 
     excluded = COMPARISON_CORPS | {row["corp"] for path in args.exclude for row in _rows(path)}
@@ -111,6 +114,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     train = list(islice(_companies(rows[seen:], args.raw, shared), args.train_companies or None))
     if len(evaluation) < args.eval_companies or len(train) < max(args.train_companies, 1):
         raise TooFewCompaniesError(f"학습 {len(train)}곳, 평가 {len(evaluation)}곳만 쓸 수 있다")
+    if args.earlier:
+        # 같은 회사의 다른 해라 학습 회사에만 붙인다. 평가 회사와 겹치지 않는다.
+        chosen = {company.corp for company in train}
+        more = [row for row in _rows(args.earlier) if row["corp"] in chosen]
+        train += list(_companies(more, args.raw, shared, start=len(train)))
 
     splits = {"train": train, "eval": evaluation}
     for name, members in splits.items():
@@ -118,7 +126,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         # 앞에서부터 일부만 써도 회사와 유형이 고르게 들어가게 한다.
         random.Random(0).shuffle(problems)  # noqa: S311
         save_problems(args.out / f"{name}.jsonl", problems)
-        print(f"{name}: 회사 {len(members)}곳, 문제 {len(problems)}개")
+        corps = len({company.corp for company in members})
+        print(f"{name}: 회사 {corps}곳, 공시 {len(members)}건, 문제 {len(problems)}개")
     used = {
         name: [{"corp": c.corp, "rcept": c.rcept} for c in members]
         for name, members in splits.items()
@@ -141,10 +150,12 @@ def _repeated(path: Path) -> tuple[Cause, ...]:
     return tuple(causes)
 
 
-def _companies(rows: Sequence[Mapping[str, Any]], raw: Path, recipe: Recipe) -> Iterator[_Company]:
+def _companies(
+    rows: Sequence[Mapping[str, Any]], raw: Path, recipe: Recipe, *, start: int = 0
+) -> Iterator[_Company]:
     with ProcessPoolExecutor(_WORKERS) as pool:
         for turn, some in enumerate(batched(rows, _WORKERS, strict=False)):
-            starts = range(turn * _WORKERS, (turn + 1) * _WORKERS)
+            starts = range(start + turn * _WORKERS, start + (turn + 1) * _WORKERS)
             build = partial(_company, raw=raw, recipe=recipe)
             for company in pool.map(build, some, starts):
                 if company is not None:
@@ -159,13 +170,15 @@ def _company(row: Mapping[str, Any], turn: int, *, raw: Path, recipe: Recipe) ->
         print(f"건너뜀 {rcept}: {error}", file=sys.stderr)
         return None
     tables = clean_tables(report, corp, rcept)
+    # 다른 해 공시는 문제 번호 앞에 연도를 붙여 같은 회사의 문제와 구분한다.
+    name = f"{corp}-{row['year']}" if "year" in row else corp
     # 원인이 고르게 나오도록 회사마다 이어서 돌린다.
-    problems = _problems(tables, turn * recipe.errors, recipe, random.Random(corp))  # noqa: S311
+    problems = _problems(tables, turn * recipe.errors, recipe, random.Random(name), name)  # noqa: S311
     return _Company(corp, rcept, problems) if problems else None
 
 
 def _problems(
-    tables: Sequence[Problem], turn: int, recipe: Recipe, rng: random.Random
+    tables: Sequence[Problem], turn: int, recipe: Recipe, rng: random.Random, name: str
 ) -> tuple[Problem, ...]:
     """원인마다 다른 표를 쓰되 표가 모자라면 다시 쓴다."""
     if not tables:
@@ -183,9 +196,8 @@ def _problems(
                 break
     if len(problems) < max(recipe.at_least, 1):
         return ()
-    corp = tables[0].corp_code
     return tuple(
-        problem.model_copy(update={"id": f"{corp}-{number}"})
+        problem.model_copy(update={"id": f"{name}-{number}"})
         for number, problem in enumerate(problems, start=1)
     )
 

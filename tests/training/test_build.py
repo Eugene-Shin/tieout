@@ -118,3 +118,24 @@ def test_a_company_with_too_few_problems_is_dropped(tmp_path: Path) -> None:
     counts = ["--train-companies", "1", "--eval-companies", "1", "--normals", "2"]
     with pytest.raises(TooFewCompaniesError):  # 표가 하나뿐이라 정상 문제도 하나만 나온다.
         main([*arguments, *counts])
+
+
+def test_earlier_years_of_training_companies_are_added(tmp_path: Path) -> None:
+    arguments = corpus(tmp_path, 4)
+    raw = tmp_path / "xbrl"
+    corps = [f"{number:08d}" for number in range(4)]
+    for corp in corps:
+        build(raw / f"e{corp}_11011.zip", spec())
+    earlier = [{"corp": corp, "rcept": f"e{corp}", "year": 2025} for corp in corps]
+    (tmp_path / "earlier.json").write_text(json.dumps(earlier), encoding="utf-8")
+    counts = ["--train-companies", "2", "--eval-companies", "2"]
+    assert main([*arguments, *counts, "--earlier", str(tmp_path / "earlier.json")]) == 0
+    train = load_problems(tmp_path / "train.jsonl")
+    evaluation = load_problems(tmp_path / "eval.jsonl")
+    # 평가 회사의 다른 해는 쓰지 않는다. 학습 회사는 해마다 문제를 더 만든다.
+    assert {p.rcept_no for p in evaluation} == {f"r{p.corp_code}" for p in evaluation}
+    assert Counter(p.rcept_no[0] for p in train) == {"r": 8, "e": 8}
+    assert len({p.id for p in train}) == len(train)
+    assert not {p.corp_code for p in train} & {p.corp_code for p in evaluation}
+    companies = json.loads((tmp_path / "companies.json").read_text(encoding="utf-8"))
+    assert {row["rcept"][0] for row in companies["train"]} == {"r", "e"}
