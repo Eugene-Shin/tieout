@@ -277,7 +277,8 @@ def _line_of(table: _Table, pair: _Pair, number: int, difference: Decimal) -> st
         audited = other.cells[number]
         if audited and other is not pair.audited and (is_optional or other in table.unpaired):
             amounts.append((other.label, audited.value))
-    tolerance = pair.years[number].tolerance
+    # 단위 아래를 반올림하지 않고 버린 표가 있어 한 단위까지 같다고 본다.
+    tolerance = pair.years[number].tolerance * 2
     for label, value in amounts:
         if value and abs(total((abs(value), -difference))) <= tolerance:
             return label

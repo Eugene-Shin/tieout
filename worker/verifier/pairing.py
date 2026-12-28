@@ -18,6 +18,10 @@ _NUMBERING = re.compile(
 # 주석 번호와 (손실) 같은 괄호, 띄어쓰기, 문장 부호.
 _DECORATION = re.compile(r"\([^)]*\)|\[[^\]]*\]|[^0-9A-Za-z가-힣]|^연결")
 
+# 이익과 손실을 함께 담는 이름과, 이익이나 손실 한쪽의 이름.
+_GAIN_OR_LOSS = re.compile(r"손익|이익\s*\(\s*손실\s*\)|손실\s*\(\s*이익\s*\)")
+_GAIN_LOSS_WORD = re.compile(r"손익|이익|손실")
+
 # 기타포괄손익누적액과 기타포괄손익누계액처럼 같은 항목을 조금 다르게 적은 이름의 비율.
 _SIMILAR = 0.6
 
@@ -85,10 +89,13 @@ def swapped_label(
 
     두 문서가 같은 항목을 다르게 부르는 것과 구분하려고 본문에 비슷한 이름의 행이 있는지 본다.
     그 행의 이름이 theirs에 더 가까우면 theirs의 제 짝이라 바뀐 것이 아니다. 두 문서 모두에서 두
-    행이 같은 구역에 있고 같은 소계로 금액이 맞을 때만 바뀐 것으로 본다.
+    행이 같은 구역에 있고 같은 소계로 금액이 맞을 때만 바뀐 것으로 본다. 이익과 손실을 적는 방식만
+    다른 이름은 같은 항목이라 바뀐 것으로 보지 않는다.
     """
     holders = [row for row in printed if same_amounts(row, theirs)]
     for other in audited:
+        if _is_same_item(mine.label, other.label):
+            continue
         if same_amounts(mine, other) and any(
             _likeness(name, other) >= max(_SIMILAR, _likeness(name, theirs))
             and _shares_subtotal(printed, audited, (mine, holder), (other, theirs))
@@ -97,6 +104,14 @@ def swapped_label(
         ):
             return other.label
     return None
+
+
+def _is_same_item(label: str, other: str) -> bool:
+    """중단영업이익(손실)과 중단영업손실처럼 이익과 손실을 적는 방식만 다른 이름인지."""
+    if not (_GAIN_OR_LOSS.search(label) or _GAIN_OR_LOSS.search(other)):
+        return False
+    stems = [_GAIN_LOSS_WORD.sub("", plain_name(name)) for name in (label, other)]
+    return stems[0] == stems[1]
 
 
 def _shares_subtotal(

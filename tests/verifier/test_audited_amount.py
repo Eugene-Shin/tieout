@@ -186,6 +186,40 @@ def test_attribution_lines_that_agree_in_one_year(tmp_path: Path, rule: Rule) ->
     assert {f.verdict for f in _verify(tmp_path, rule, printed, report)} == {OK}
 
 
+def test_line_that_joins_two_printed_lines_with_amounts_cut_off(tmp_path: Path, rule: Rule) -> None:
+    """감사보고서가 전입과 환입을 한 줄로 적고 백만원 아래를 버린 경우."""
+    printed = [
+        ("당기순이익", "9,000,000,000", "8,000,000,000"),
+        ("대손충당금전입액", "321,063,419", "0"),
+        ("대손충당금환입액", "0", "(123,517,533)"),
+    ]
+    report = [("당기순이익", "9,000", "8,000"), ("대손충당금전입(환입)액", "321", "(123)")]
+    found = _verify(tmp_path, rule, printed, report, unit_name="백만원")[2:]
+    assert [f.verdict for f in found] == [OK, REVIEW, UNKNOWN]
+    assert "대손충당금환입액 금액과 같아" in found[1].reason
+
+
+def test_gain_or_loss_names_of_the_same_item_are_not_swapped(tmp_path: Path, rule: Rule) -> None:
+    """이익(손실)과 손실은 같은 항목의 다른 이름이라, 전체와 비지배지분 몫이 바뀐 것이 아니다."""
+    loss, minority = ("(5,700)", "(1,400)"), ("(300)", "500")
+    total: list[Row] = [("계속영업이익", "(7,900)", "1,800")]
+    owners: list[Row] = [
+        ("당기순이익", "(13,600)", "400"),
+        ("지배기업소유주지분", "(11,700)", "300"),
+        ("비지배지분", "(1,900)", "100"),
+        ("계속영업이익", "(1,600)", "(400)"),
+    ]
+    names = ("당기순손실", "지배주주", "비지배주주", "계속영업손실")
+    renamed = [(name, *row[1:]) for name, row in zip(names, owners, strict=True)]
+    found = _verify(
+        tmp_path,
+        rule,
+        [*total, ("중단영업이익(손실)", *loss), *owners, ("중단영업손익", *minority)],
+        [*total, ("중단영업손실", *loss), *renamed, ("중단영업이익(손실)", *minority)],
+    )
+    assert {f.verdict for f in found} == {OK}
+
+
 def test_different_names_for_the_same_amounts_are_not_swapped(tmp_path: Path, rule: Rule) -> None:
     """감사보고서가 기타불입자본과 기타자본구성요소로 나눠 부르면 같은 이름이 다른 항목이다."""
     printed = [("기타자본구성요소", "5,000", "4,000"), ("기타포괄손익누계액", "700", "600")]
