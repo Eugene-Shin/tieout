@@ -8,8 +8,11 @@ import pytest
 import yaml
 
 from tests.training.samples import broken, clean
-from tests.training.test_sample import answer
+from tests.training.test_mapping_reward import answer as mapped
+from tests.training.test_mapping_reward import problem as mapping
+from tests.training.test_sample import answer, task
 from training.problem import save_problems
+from training.roles import Role, Task
 from training.sample import record
 from training.sft import choose
 
@@ -18,21 +21,41 @@ ROOT = Path(__file__).resolve().parents[2]
 
 def rows() -> list[dict[str, object]]:
     return [
-        record(broken(), 0, answer(), [5, 5, 5, 5], finished=True),
-        record(broken(), 1, answer(), [6, 6], finished=True),
-        record(broken(), 2, answer(), [6, 6], finished=True),
-        record(broken(), 3, answer(cause="단위 착오"), [7], finished=True),
-        record(broken(), 4, answer(), [8], finished=False),
+        record(task(broken()), 0, answer(), [5, 5, 5, 5], finished=True),
+        record(task(broken()), 1, answer(), [6, 6], finished=True),
+        record(task(broken()), 2, answer(), [6, 6], finished=True),
+        record(task(broken()), 3, answer(cause="단위 착오"), [7], finished=True),
+        record(task(broken()), 4, answer(), [8], finished=False),
     ]
 
 
 def test_the_shortest_right_answers_are_chosen_once_each() -> None:
-    chosen = choose([broken()], rows(), per_problem=2)
+    chosen = choose([task(broken())], rows(), per_problem=2)
     assert [completion for _, completion in chosen] == [[6, 6], [5, 5, 5, 5]]
 
 
 def test_problems_outside_the_training_file_are_not_used() -> None:
-    assert choose([clean()], rows(), per_problem=2) == []
+    assert choose([task(clean())], rows(), per_problem=2) == []
+
+
+def test_answers_are_graded_again_with_the_current_scores() -> None:
+    # 옛 점수표로는 원인이 틀려도 3점 만점이 아니었지만 solved로 기록됐다.
+    old = record(task(broken()), 0, answer(cause="단위 착오"), [9], finished=True) | {
+        "solved": True
+    }
+    assert choose([task(broken())], [old], per_problem=1) == []
+
+
+def test_mapping_answers_are_chosen_the_same_way() -> None:
+    problem = mapping("C02")
+    one = Task(
+        Role.MAPPING, problem.id, problem.corp_code, problem.messages(), problem.model_dump_json()
+    )
+    rows = [
+        record(one, 0, mapped("C02"), [1, 1], finished=True),
+        record(one, 1, mapped("C01"), [2], finished=True),
+    ]
+    assert choose([one], rows, per_problem=1) == [(one, [1, 1])]
 
 
 needs_trl = pytest.mark.skipif(find_spec("trl") is None, reason="학습 도구가 없다")
@@ -54,7 +77,9 @@ def test_sft_trains_only_on_the_answer_and_saves_an_adapter(
     save_problems(tmp_path / "train.jsonl", [broken()])
     elsewhere = clean().model_copy(update={"id": "E1", "corp_code": "00000002"})
     save_problems(tmp_path / "eval.jsonl", [elsewhere])
-    lines = [json.dumps(record(broken(), 0, answer(), reply, finished=True), ensure_ascii=False)]
+    lines = [
+        json.dumps(record(task(broken()), 0, answer(), reply, finished=True), ensure_ascii=False)
+    ]
     (tmp_path / "answers.jsonl").write_text("\n".join(lines), encoding="utf-8")
 
     settings = json.loads(load_config(ROOT / "training/configs/sft.yaml").model_dump_json())
@@ -80,7 +105,7 @@ def test_sft_trains_only_on_the_answer_and_saves_an_adapter(
     path.write_text(yaml.safe_dump(settings), encoding="utf-8")
     assert main([str(path)]) == 0
 
-    (example,) = examples([(broken(), list(reply))], tokenizer)
+    (example,) = examples([(task(broken()), list(reply))], tokenizer)
     assert sum(example["completion_mask"]) == len(reply)
     assert example["input_ids"][-len(reply) :] == list(reply)
     picked = json.loads((tmp_path / "sft" / "examples.json").read_text(encoding="utf-8"))
@@ -98,7 +123,7 @@ def test_sft_resumes_after_a_stop(tiny: Path, tmp_path: Path) -> None:
     reply = tokenizer.encode(f"<|channel>thought\n짧게<channel|>{answer()}<turn|>")
     save_problems(tmp_path / "train.jsonl", [broken()])
     save_problems(tmp_path / "eval.jsonl", [])
-    line = json.dumps(record(broken(), 0, answer(), reply, finished=True), ensure_ascii=False)
+    line = json.dumps(record(task(broken()), 0, answer(), reply, finished=True), ensure_ascii=False)
     (tmp_path / "answers.jsonl").write_text(line, encoding="utf-8")
     settings = json.loads(load_config(ROOT / "training/configs/sft.yaml").model_dump_json())
     settings |= {

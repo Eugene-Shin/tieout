@@ -6,7 +6,7 @@
 import json
 import random
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from enum import StrEnum
 from pathlib import Path
 from statistics import mean
@@ -41,7 +41,13 @@ class Task:
 class Graded:
     reward: float
     solved: bool
+    # 채점 세부. group은 역할 안의 유형(원인, 매핑 종류)으로 유형별 집계에 쓴다.
     record: dict[str, Any]
+
+
+def is_example(row: Mapping[str, Any]) -> bool:
+    """풀이 예시로 쓸 답: 끝까지 썼고 받을 수 있는 점수를 모두 받았다."""
+    return bool(row["finished"] and row["solved"])
 
 
 def load_tasks(role: Role, path: Path) -> tuple[Task, ...]:
@@ -81,7 +87,8 @@ def _grade_cause(problem: str, content: str) -> Graded:
     return Graded(
         result.reward / MAX_REWARD[Role.CAUSE],
         verification.solved(parsed, result),
-        {"cause": parsed.cause, "cause_right": result.cause, "well_formed": result.well_formed},
+        asdict(result)
+        | {"group": str(parsed.cause), "true_cause": str(parsed.cause), "lines": len(parsed.lines)},
     )
 
 
@@ -91,7 +98,7 @@ def _grade_mapping(problem: str, content: str) -> Graded:
     return Graded(
         result.reward / MAX_REWARD[Role.MAPPING],
         result.correct,
-        {"kind": parsed.kind, "missed": result.missed, "well_formed": result.well_formed},
+        asdict(result) | {"group": str(parsed.kind)},
     )
 
 

@@ -7,7 +7,7 @@ import pytest
 import yaml
 
 from tests.training.samples import broken, clean
-from training.plan import Plan, decide, main, refine
+from training.plan import Plan, decide, easy_causes, main, refine
 from training.problem import Cause, Problem, save_problems
 
 
@@ -21,7 +21,7 @@ def summary(**changes: object) -> dict[str, object]:
         "tokens_per_second": 2000.0,
         "finished": 0.99,
         "finished_tokens": {"p99": 9000, "max": 9500},
-        "solved_by_cause": {"오류 없음": 0.99, "단위 착오": 0.97, "잘못된 계산식": 0.4},
+        "solved_by_group": {"오류 없음": 0.99, "단위 착오": 0.97, "잘못된 계산식": 0.4},
     }
     return base | changes
 
@@ -79,7 +79,7 @@ def test_steps_come_from_the_data_not_from_the_clock(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize(("count", "steps"), [(40, 100), (8000, 1500)])
 def test_the_step_count_has_a_floor_and_a_ceiling(tmp_path: Path, count: int, steps: int) -> None:
-    plan = decide(runs(tmp_path, summary(solved_by_cause={})), train(count), 120)
+    plan = decide(runs(tmp_path, summary(solved_by_group={})), train(count), 120)
     assert plan.grpo_steps == steps
 
 
@@ -128,7 +128,7 @@ def test_the_plan_files_are_written(tmp_path: Path) -> None:
 
 
 def test_problems_always_solved_in_sampling_leave_grpo(tmp_path: Path) -> None:
-    folder = runs(tmp_path / "runs", summary(solved_by_cause={}))
+    folder = runs(tmp_path / "runs", summary(solved_by_group={}))
     problems = tmp_path / "main"
     save_problems(problems / "train.jsonl", train(1000))
     save_problems(problems / "eval.jsonl", [clean()])
@@ -157,7 +157,7 @@ def test_problems_always_solved_in_sampling_leave_grpo(tmp_path: Path) -> None:
 
 
 def test_refining_twice_changes_nothing(tmp_path: Path) -> None:
-    folder = runs(tmp_path / "runs", summary(solved_by_cause={}))
+    folder = runs(tmp_path / "runs", summary(solved_by_group={}))
     problems = tmp_path / "main"
     save_problems(problems / "train.jsonl", train(30))
     save_problems(problems / "eval.jsonl", [clean()])
@@ -184,3 +184,7 @@ def test_without_answers_the_pilot_grpo_length_is_not_written(tmp_path: Path) ->
     out = tmp_path / "length.yaml"
     assert main([str(runs(tmp_path / "runs", None)), "--grpo-length", str(out)]) == 0
     assert not out.exists()
+
+
+def test_an_old_pilot_summary_still_names_the_easy_causes() -> None:
+    assert easy_causes({"solved_by_cause": {"단위 착오": 0.97, "오류 없음": 1.0}}) == ["단위 착오"]
