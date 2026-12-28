@@ -99,5 +99,5 @@ XBRL 금액이 공시 원본과 다른 공시는 두 단계로 찾는다. XBRL�
 | `worker/summary.py` | 지적을 원인과 기간으로 묶기 | 동작 |
 | `worker/harness/` | 조회, 검증, 모델의 원인 추정과 재확인, 단계별 기록([설명](docs/harness.md)) | 동작 |
 | `worker/mcp_server/` | MCP | 예정 |
-| `training/` | 오류 주입, 보상 함수, GRPO 시험 학습 | 준비됨, GPU 실행 전 |
+| `training/` | 오류 주입, 항목 매핑 문제([기록](docs/mapping-problems.md)), 보상 함수, GRPO 시험 학습 | 준비됨, GPU 실행 전 |
 | `api/`, `web/`, `eval/` | Spring Boot, Next.js, 평가 | 예정 |
