@@ -118,6 +118,10 @@ class SumTable(_Strict):
             raise ValueError("규칙 엔진이 다시 계산할 수 없는 표다")
         return result
 
+    def is_computed(self, value: Decimal) -> bool:
+        """모델이 옮겨 적은 합계가 규칙 엔진이 다시 계산한 값과 같은지."""
+        return value == self.recalculation().computed
+
     def has_error(self) -> bool:
         return self.finding().verdict is not Verdict.CONSISTENT
 

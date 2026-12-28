@@ -1,0 +1,184 @@
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from tests.xbrl_builder import FactSpec, RelationSpec, ReportSpec, build
+from worker.harness.explain import State, explain
+from worker.harness.model import ModelError, Reply
+from worker.harness.prompt import messages
+from worker.parsing.xbrl import load_report
+from worker.verifier.calculation import verify_calculations
+from worker.verifier.error_cause import ErrorCause
+from worker.verifier.finding import Cause, Finding, Verdict
+from worker.verifier.table import SumTables, calculation_rule
+
+TOTAL, CASH, STOCK, ALLOWANCE = (f"ifrs-full_{n}" for n in ("Total", "Cash", "Stock", "Allowance"))
+WEIGHTS = {CASH: "1", STOCK: "1", ALLOWANCE: "-1"}
+RIGHT: dict[str, Any] = {
+    "has_error": True,
+    "row": "R03",
+    "cause": "전기 수치 복사",
+    "recalculated": "1,166,000,000",
+    "evidence": ["R01", "R03"],
+    "explanation": "당기 값이 전기 값과 같다.",
+}
+
+
+class Script:
+    """미리 적은 답을 차례로 준다."""
+
+    def __init__(self, *answers: str | Reply | Exception) -> None:
+        self.answers = list(answers)
+        self.asked: list[list[dict[str, str]]] = []
+
+    def ask(self, asked: list[dict[str, str]]) -> Reply:
+        self.asked.append(list(asked))
+        answer = self.answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer if isinstance(answer, Reply) else reply(answer)
+
+
+def reply(content: str, *, finished: bool = True) -> Reply:
+    return Reply(content, finished, "base-v1", {"completion_tokens": 7}, 0.5)
+
+
+def text(**changes: object) -> str:
+    return json.dumps(RIGHT | changes, ensure_ascii=False)
+
+
+def filing(
+    tmp_path: Path, *shown: int | None, prior: tuple[int, ...] = (1101, 791, 377, 67)
+) -> tuple[SumTables, Finding]:
+    facts = [
+        FactSpec(concept, f"{value}000000", period=period)
+        for period, values in (("2024-12-31", prior), ("2025-12-31", shown))
+        for concept, value in zip((TOTAL, *WEIGHTS), values, strict=True)
+        if value is not None
+    ]
+    report = load_report(
+        build(tmp_path / "r.zip", ReportSpec(facts, [RelationSpec(TOTAL, WEIGHTS)]))
+    )
+    return SumTables(report), verify_calculations(report, calculation_rule())[-1]
+
+
+def copied(tmp_path: Path) -> tuple[SumTables, Finding]:
+    """재고(R03)에 전기 값을 적은 공시."""
+    tables, finding = filing(tmp_path, 1204, 862, 377, 73)
+    assert (finding.verdict, finding.cause) == (Verdict.ERROR, Cause.AMOUNT)
+    return tables, finding
+
+
+def test_an_answer_that_passes_the_checks(tmp_path: Path) -> None:
+    tables, finding = copied(tmp_path)
+    model = Script(text())
+    result = explain(finding, tables, model)
+    assert result is not None
+    assert (result.state, result.cause, result.row) == (State.POSSIBLE, ErrorCause.PRIOR, "R03")
+    assert result.label == STOCK
+    assert result.text == "당기 값이 전기 값과 같다."
+    assert [a.problems for a in result.attempts] == [()]
+    table = tables.of(finding)
+    assert table is not None
+    # 학습할 때와 같은 질문이어야 한다.
+    assert model.asked == [messages(table)]
+
+
+@pytest.mark.parametrize(
+    ("wrong", "problem"),
+    [
+        ("오류가 있습니다.", "JSON"),
+        (text(evidence=["R01", "R09"]), "R09"),
+        (text(recalculated="1,204,000,000"), "다시 계산한 합계"),
+        (
+            text(has_error=False, row=None, cause="오류 없음", evidence=[]),
+            "허용 오차를 넘어",
+        ),
+        (text(row="R02"), "R02"),
+        (text(cause="부호 오류"), "부호 오류"),
+    ],
+)
+def test_a_wrong_answer_is_sent_back_with_the_reason(
+    tmp_path: Path, wrong: str, problem: str
+) -> None:
+    tables, finding = copied(tmp_path)
+    model = Script(wrong, text())
+    result = explain(finding, tables, model)
+    assert result is not None
+    assert result.state is State.POSSIBLE
+    first, second = result.attempts
+    assert any(problem in found for found in first.problems)
+    assert second.problems == ()
+    *before, answer, feedback = model.asked[1]
+    assert before == model.asked[0]
+    assert answer == {"role": "assistant", "content": wrong}
+    assert feedback["role"] == "user"
+    assert problem in feedback["content"]
+
+
+def test_the_feedback_does_not_give_the_answer_away(tmp_path: Path) -> None:
+    tables, finding = copied(tmp_path)
+    model = Script(text(row="R02", evidence=["R02"]), text())
+    explain(finding, tables, model)
+    feedback = model.asked[1][-1]["content"]
+    assert "R03" not in feedback
+
+
+def test_it_stops_after_two_corrections(tmp_path: Path) -> None:
+    tables, finding = copied(tmp_path)
+    model = Script(*[text(row="R02")] * 4)
+    result = explain(finding, tables, model)
+    assert result is not None
+    assert len(result.attempts) == 3
+    assert result.state is State.UNCONFIRMED
+    assert (result.cause, result.row, result.text) == (None, None, "")
+
+
+def test_a_cut_answer_is_asked_again_from_the_start(tmp_path: Path) -> None:
+    tables, finding = copied(tmp_path)
+    model = Script(reply("", finished=False), text())
+    result = explain(finding, tables, model)
+    assert result is not None
+    assert result.state is State.POSSIBLE
+    assert model.asked[1] == model.asked[0]
+
+
+def test_a_failed_call_is_not_a_wrong_answer(tmp_path: Path) -> None:
+    tables, finding = copied(tmp_path)
+    result = explain(finding, tables, Script(text(row="R02"), ModelError("HTTP 500")))
+    assert result is not None
+    assert result.state is State.FAILED
+    assert result.reason == "HTTP 500"
+    assert len(result.attempts) == 1
+
+
+def test_a_sign_the_code_already_explained_is_not_asked(tmp_path: Path) -> None:
+    tables, finding = filing(tmp_path, 1204, -862, 415, 73)
+    assert finding.cause is Cause.SIGN
+    assert explain(finding, tables, Script()) is None
+
+
+def test_a_consistent_total_is_not_asked(tmp_path: Path) -> None:
+    tables, finding = filing(tmp_path, 1204, 862, 415, 73)
+    assert finding.verdict is Verdict.CONSISTENT
+    assert explain(finding, tables, Script()) is None
+
+
+def test_missing_items_are_left_to_a_person(tmp_path: Path) -> None:
+    """빠진 항목이 원인일 수 있는데 표와 질문에는 그 사실이 나오지 않는다."""
+    tables, finding = filing(tmp_path, 1204, 862, None, 73)
+    assert finding.missing
+    result = explain(finding, tables, Script())
+    assert result is not None
+    assert result.state is State.UNCONFIRMED
+    assert "없는" in result.reason
+
+
+def test_nothing_is_asked_when_no_cause_fits(tmp_path: Path) -> None:
+    """목록의 어떤 원인도 맞지 않으면 모델은 틀린 원인을 고를 수밖에 없다."""
+    tables, finding = filing(tmp_path, 1204, 862, 390, 73)
+    result = explain(finding, tables, Script())
+    assert result is not None
+    assert (result.state, result.attempts) == (State.UNCONFIRMED, ())

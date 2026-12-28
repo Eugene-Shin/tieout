@@ -78,6 +78,11 @@ def test_a_malformed_answer_scores_zero(content: str) -> None:
     assert result.reward == 0
 
 
+@pytest.mark.parametrize("explanation", [None, 3, ["근거"]])
+def test_the_explanation_does_not_change_the_score(explanation: object) -> None:
+    assert score(broken(), text(RIGHT, explanation=explanation)).reward == 3
+
+
 def test_a_fenced_answer_is_accepted() -> None:
     assert score(broken(), f"```json\n{text(RIGHT)}\n```").reward == 3
 

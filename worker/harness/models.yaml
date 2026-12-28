@@ -1,0 +1,22 @@
+# 모델을 바꾸려면 항목을 더하고 명령줄의 --model에 그 이름을 준다. 코드는 고치지 않는다.
+# external이 true면 회사 밖의 서버라 제출 전 파일을 보내지 않는다.
+
+# 학습 전 모델. 업체와 정밀도는 모델 비교 때와 같다(docs/model-comparison.md).
+- name: gemma-4-26b-a4b
+  url: https://openrouter.ai/api/v1/chat/completions
+  model: google/gemma-4-26b-a4b-it
+  key_env: OPENROUTER_API_KEY
+  external: true
+  max_tokens: 16384
+  options:
+    reasoning: {effort: high}
+    provider: {only: [coreweave/bf16], allow_fallbacks: false, require_parameters: true}
+
+# 직접 띄운 vLLM. 학습한 모델은 LoRA를 병합해 여기에 올린다. 생각과 답을 나눠 받아야 한다.
+# vllm serve <모델> --served-model-name tieout --reasoning-parser gemma4
+- name: local
+  url: http://localhost:8000/v1/chat/completions
+  model: tieout
+  max_tokens: 16384
+  options:
+    chat_template_kwargs: {enable_thinking: true}
