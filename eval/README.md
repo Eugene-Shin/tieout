@@ -4,3 +4,4 @@
 
 - `base_model/` 학습 후보 두 모델을 비교하는 문항 50개, 실행, 채점. 방법과 결과는 [docs/model-comparison.md](../docs/model-comparison.md)
 - `corrections/` 정정공시의 전후 짝을 모으고 바뀐 금액과 사유를 나눈다. `score.py`로 고치기 전 공시를 채점한다. 평가에만 쓰고 학습에는 쓰지 않는다. 방법과 분포는 [docs/correction-filings.md](../docs/correction-filings.md)
+- `synthetic/` 정상 공시에 오류를 심어 유형별 문제와 초안 상황 문제를 만들고, 코드만으로 푼 점수와 모델을 비교한다. 방법과 결과는 [docs/synthetic-eval.md](../docs/synthetic-eval.md)
