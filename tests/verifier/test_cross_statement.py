@@ -190,6 +190,69 @@ def test_column_that_bundles_other_lines_is_not_confirmed(
     assert all(concept in capital.reason for concept in named)
 
 
+POLICY = "dart_IncreaseDecreaseThroughChangesInAccountingPolicies"
+CORRECTION = "dart_IncreaseDecreaseThroughCorrectionsOfErrors"
+
+
+@pytest.mark.parametrize(
+    ("adjustments", "start", "verdict"),
+    [
+        ({POLICY: "1220000000"}, "2024-01-01", Verdict.POSSIBLE),
+        ({CORRECTION: "1220000000"}, "2024-01-01", Verdict.POSSIBLE),
+        ({POLICY: "1000000000", CORRECTION: "220000000"}, "2024-01-01", Verdict.POSSIBLE),
+        ({POLICY: "-1220000000"}, "2024-01-01", Verdict.ERROR),
+        ({POLICY: "900000000"}, "2024-01-01", Verdict.ERROR),
+        ({POLICY: "1220000000"}, "2023-01-01", Verdict.ERROR),
+    ],
+)
+def test_restated_comparative_is_not_confirmed(
+    tmp_path: Path, adjustments: dict[str, str], start: str, verdict: Verdict
+) -> None:
+    # 자본변동표의 전기 말은 변경 전, 재무상태표의 전기 말은 소급 적용한 금액인 실제 공시가 있다.
+    component = "ifrs-full_RetainedEarningsMember"
+    findings = _verify(
+        tmp_path,
+        COMPONENTS,
+        FactSpec(EQUITY, "-31454000000", period="2023-12-31", component=component),
+        FactSpec(RETAINED, "-30234000000", period="2023-12-31"),
+        *(
+            FactSpec(concept, value, period=f"{start}~{start[:4]}-12-31", component=component)
+            for concept, value in adjustments.items()
+        ),
+    )
+    (retained,) = [f for f in findings if f.total_label == "이익잉여금 기말 잔액"]
+    assert retained.verdict is verdict
+    if verdict is Verdict.POSSIBLE:
+        assert "소급" in retained.reason
+        assert {e.concept for e in retained.evidence[2:]} == set(adjustments)
+
+
+def test_small_component_difference_stays_an_error(tmp_path: Path) -> None:
+    # 원 단위로 100원만 다른 실제 공시 오류. 다른 자본 항목이 있어도 낮추지 않는다.
+    findings = _verify(
+        tmp_path,
+        COMPONENTS,
+        FactSpec(EQUITY, "142152406912", "0", component="ifrs-full_RetainedEarningsMember"),
+        FactSpec(RETAINED, "142152406812", "0"),
+        FactSpec(PREMIUM, "11430438371", "0"),
+    )
+    (retained,) = [f for f in findings if f.total_label == "이익잉여금 기말 잔액"]
+    assert retained.verdict is Verdict.ERROR
+
+
+def test_zero_lines_do_not_widen_the_tolerance(tmp_path: Path) -> None:
+    findings = _verify(
+        tmp_path,
+        COMPONENTS,
+        FactSpec(EQUITY, "8831000000", component="ifrs-full_IssuedCapitalMember"),
+        FactSpec(CAPITAL, "8829000000"),
+        FactSpec(PREMIUM, "0"),
+        FactSpec(OTHER_EQUITY, "0"),
+    )
+    (capital,) = [f for f in findings if f.total_label == "자본금 기말 잔액"]
+    assert capital.verdict is Verdict.ERROR
+
+
 def test_opposite_sign_is_not_confirmed(tmp_path: Path) -> None:
     # XBRL 태깅에서 부호만 뒤집힌 경우가 많아 본문 숫자의 오류라고 확정할 수 없다.
     findings = _verify(

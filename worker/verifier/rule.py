@@ -121,6 +121,8 @@ class Rule(_Strict):
     applies_to: AppliesTo
     links: tuple[Link, ...] = ()
     allowed_difference: AllowedDifference | None = None
+    # 다음 기간 초에 전기 말 금액을 소급 조정하는 항목. 한 표에만 반영되면 두 표가 달라진다.
+    restated_by: tuple[NonEmpty, ...] = ()
     tests: RuleTests
 
     @model_validator(mode="after")

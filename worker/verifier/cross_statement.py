@@ -80,15 +80,21 @@ def _verify_binding(
         return _not_verifiable(rule, link, scope, period, reason, (link.right.concept,))
 
     verdict, reason = _judge(rule, left, right)
-    included: tuple[Amount, ...] = ()
+    explained: tuple[Amount, ...] = ()
     if verdict is Verdict.ERROR:
-        others = _other_lines(link, right_facts, right_period, unit)
-        included = _included_lines(left, right, others)
-        if included:
-            names = ", ".join(_name(report, amount) for amount in included)
+        lines = _amounts(right_facts, link.may_include, right_period, unit)
+        restatements = _restatements(left_facts, rule.restated_by, period, unit)
+        if explained := _bridging(left, right, lines):
             verdict = Verdict.POSSIBLE
             reason = (
-                f"차이가 {names} 금액과 같음. {link.left.statement}의 열이 함께 담은 것일 수 있음"
+                f"차이가 {_names(report, explained)} 금액과 같음. "
+                f"{link.left.statement}의 열이 함께 담은 것일 수 있음"
+            )
+        elif explained := _bridging(right, left, restatements):
+            verdict = Verdict.POSSIBLE
+            reason = (
+                f"차이가 다음 기간의 {_names(report, explained)} 금액과 같음. "
+                f"{link.right.statement}에만 소급 적용한 것일 수 있음"
             )
     return Finding(
         rule_id=rule.id,
@@ -107,7 +113,7 @@ def _verify_binding(
             tolerance=total((left.interval.half_width, right.interval.half_width)),
             expression=f"{_right_name(link)} {right.value:,f}",
         ),
-        evidence=tuple(_evidence(report, amount) for amount in (left, right, *included)),
+        evidence=tuple(_evidence(report, amount) for amount in (left, right, *explained)),
     )
 
 
@@ -144,30 +150,42 @@ def _judge(rule: Rule, left: Amount, right: Amount) -> tuple[Verdict, str]:
     return verdict, reason
 
 
-def _other_lines(link: Link, facts: _Facts, period: Period, unit: str) -> list[Amount]:
-    lines: list[Amount] = []
-    for concept in link.may_include:
+def _restatements(
+    facts: _Facts, concepts: tuple[str, ...], closing: Period, unit: str
+) -> list[Amount]:
+    """기말 바로 다음 날 시작하는 기간에 실린 소급 조정액."""
+    start = closing.end + timedelta(days=1)
+    periods = {period for _, period, _ in facts if period.start == start}
+    found = (_amounts(facts, concepts, period, unit) for period in sorted(periods, key=str))
+    # 분기 보고서에는 3개월과 누적 기간이 함께 있을 수 있다. 같은 조정액을 두 번 더하지 않는다.
+    return next((amounts for amounts in found if amounts), [])
+
+
+def _amounts(facts: _Facts, concepts: tuple[str, ...], period: Period, unit: str) -> list[Amount]:
+    """차이를 설명하는 데 쓸 수 있는 값. 0은 차이를 설명하지 못하고 허용 오차만 넓히므로 뺀다."""
+    amounts: list[Amount] = []
+    for concept in concepts:
         try:
             amount = amount_of(facts.get((concept, period, unit), ()))
         except Unusable:
             continue
-        if amount is not None:
-            lines.append(amount)
-    return lines
+        if amount is not None and amount.value:
+            amounts.append(amount)
+    return amounts
 
 
-def _included_lines(left: Amount, right: Amount, others: list[Amount]) -> tuple[Amount, ...]:
-    """right에 더하면 left와 같아지는 가장 적은 수의 줄. 없으면 빈 튜플."""
-    for count in range(1, len(others) + 1):
-        for lines in combinations(others, count):
-            bundled = sum_intervals(amount.interval for amount in (right, *lines))
-            if left.interval.overlaps(bundled):
-                return lines
+def _bridging(target: Amount, base: Amount, candidates: list[Amount]) -> tuple[Amount, ...]:
+    """base에 더하면 target과 같아지는 가장 적은 수의 값. 없으면 빈 튜플."""
+    for count in range(1, len(candidates) + 1):
+        for chosen in combinations(candidates, count):
+            bridged = sum_intervals(amount.interval for amount in (base, *chosen))
+            if target.interval.overlaps(bridged):
+                return chosen
     return ()
 
 
-def _name(report: XbrlReport, amount: Amount) -> str:
-    return report.label(amount.fact.concept)
+def _names(report: XbrlReport, amounts: tuple[Amount, ...]) -> str:
+    return ", ".join(report.label(amount.fact.concept) for amount in amounts)
 
 
 def _statement(link: Link, scope: Scope) -> str:
