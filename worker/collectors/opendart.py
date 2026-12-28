@@ -198,6 +198,26 @@ class OpenDartClient:
         self._cached_zip(path, "document.xml", {"rcept_no": rcept_no})
         return path
 
+    def report_rows(
+        self, endpoint: str, corp_code: str, year: int, report_code: ReportCode
+    ) -> list[dict[str, str]]:
+        """정기보고서 주요정보. 예: exctvSttus(임원 현황), empSttus(직원 현황)."""
+        params = {
+            "corp_code": corp_code,
+            "bsns_year": str(year),
+            "reprt_code": report_code.value,
+        }
+        path = (
+            self._cache_dir / "report" / f"{endpoint}_{corp_code}_{year}_{report_code.value}.json"
+        )
+        if path.is_file():
+            content = path.read_bytes()
+        else:
+            content = self._get(f"{endpoint}.json", params)
+            self._store(path, content, f"{endpoint}.json", params)
+        rows: list[dict[str, str]] = json.loads(content)["list"]
+        return rows
+
     # ── 원본 저장 ─────────────────────────────────────────────
 
     def _cached_zip(self, path: Path, endpoint: str, params: Mapping[str, str]) -> bytes:
