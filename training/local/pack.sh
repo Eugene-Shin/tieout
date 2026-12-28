@@ -8,10 +8,11 @@ FOLDER=$(mktemp -d)
 trap 'rm -rf "$FOLDER"' EXIT
 git archive HEAD pyproject.toml uv.lock rules taxonomies tests/fixtures worker training | tar -x --warning=no-timestamp -C "$FOLDER"
 cp training/local/run.sh "$FOLDER/run.sh"
-for set in data/training/*/train.jsonl; do
+# 문제 파일(학습, 평가, 서비스 모양 평가, 측정 질문)을 모두 담는다.
+for set in data/training/*/*.jsonl; do
   folder=$(dirname "$set")
   mkdir -p "$FOLDER/$folder"
-  cp "$folder"/{train,eval}.jsonl "$FOLDER/$folder/"
+  cp "$set" "$FOLDER/$folder/"
 done
 rm -f "$OUT"
 (cd "$FOLDER" && python3 -m zipfile -c "$OUT" ./*)

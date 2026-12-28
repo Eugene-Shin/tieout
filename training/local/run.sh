@@ -21,6 +21,9 @@ CONFIGS=training/configs
 PY=".venv/bin/python -m"
 RUNS=data/training/runs
 MAIN=data/training/main
+# 항목 매핑 문제. 있으면 본 학습에서 원인 추정과 섞는다(training/roles.py).
+MAPPING=data/training/mapping
+COVERAGE=data/training/coverage/questions-206.jsonl
 # 시험에서 답을 만들어 볼 학습 문제 수. 본 학습의 풀이 예시에도 그대로 쓴다.
 PILOT_PROBLEMS=128
 
@@ -236,18 +239,26 @@ main_run() {
     # shellcheck disable=SC2046
     gpu_stage sample-train 14d $PY training.sample $MAIN/train.jsonl $RUNS/sample-train \
       $(cat "$plan/sample-train.args") || return
+    if [[ -f $plan/sample-mapping.args ]]; then
+      # shellcheck disable=SC2046
+      gpu_stage sample-mapping 14d $PY training.sample $MAPPING/train.jsonl $RUNS/sample-mapping \
+        $(cat "$plan/sample-mapping.args") || return
+    fi
     # 답을 모두 맞힌 문제는 GRPO에서 배울 것이 없어 빼고 단계 수를 다시 정한다.
+    # 끝까지 쓴 답이 적은 원인의 문제는 long.jsonl에 모은다.
     stage refine 10m $PY training.plan $RUNS --refine || return
+    if [[ -s $plan/long.jsonl ]]; then
+      gpu_stage sample-long 7d $PY training.sample $plan/long.jsonl $RUNS/sample-long \
+        --answers 4 --max-tokens 32768 || return
+    fi
     gpu_stage sft 7d $PY training.sft $CONFIGS/sft.yaml $plan/sft.yaml || return
     adapter=(--adapter $RUNS/sft/adapter)
   fi
   local length
   length=$(sed -n 's/.*"max_completion_length": \([0-9]*\).*/\1/p' "$plan/plan.json")
-  gpu_stage eval-base 3h $PY training.sample $MAIN/eval.jsonl $RUNS/eval-base \
-    --answers 4 --max-tokens "$length" || return
+  evaluate eval-base "$length" || return
   if (( ${#adapter[@]} )); then
-    gpu_stage eval-sft 3h $PY training.sample $MAIN/eval.jsonl $RUNS/eval-sft \
-      --answers 4 --max-tokens "$length" "${adapter[@]}" || return
+    evaluate eval-sft "$length" "${adapter[@]}" || return
   fi
   # 생성 방식(vLLM 또는 느린 방식)은 plan/grpo.yaml이 정한다.
   gpu_stage grpo 30d $PY training.grpo train $CONFIGS/pilot.yaml $CONFIGS/local-fast.yaml \
@@ -255,8 +266,29 @@ main_run() {
   # 정기 평가에서 점수가 가장 높았던 어댑터로 잰다. 평가가 한 번도 없었으면 마지막 것.
   local final=$RUNS/main/best-adapter
   [[ -d $final ]] || final=$RUNS/main/adapter
-  gpu_stage eval-final 3h $PY training.sample $MAIN/eval.jsonl $RUNS/eval-final \
-    --answers 4 --max-tokens "$length" --adapter "$final"
+  evaluate eval-final "$length" --adapter "$final" || return
+  # 모델이 고른 범위 차이 묶음 전체 측정(학습에 쓰지 않음, 유진 요청 12-29). 본 학습을 늦추지
+  # 않도록 마지막에 한다.
+  if [[ -f $COVERAGE ]]; then
+    gpu_stage coverage 12h bash training/local/measure_coverage.sh $COVERAGE result/coverage
+  fi
+}
+
+# 평가 문제를 역할마다 4번씩 푼다. 매핑 문제가 있으면 따로 잰다.
+evaluate() {
+  local name=$1 length=$2
+  shift 2
+  gpu_stage "$name" 3h $PY training.sample $MAIN/eval.jsonl $RUNS/$name \
+    --answers 4 --max-tokens "$length" "$@" || return
+  if [[ -f $MAPPING/eval.jsonl ]]; then
+    gpu_stage "$name-mapping" 3h $PY training.sample $MAPPING/eval.jsonl $RUNS/$name-mapping \
+      --role "항목 매핑" --answers 4 --max-tokens "$length" "$@" || return
+  fi
+  # 서비스와 같은 후보 수로 만든 매핑 평가. 위 평가와 점수를 섞지 않고 따로 적는다.
+  if [[ -f $MAPPING/eval-service.jsonl ]]; then
+    gpu_stage "$name-service" 3h $PY training.sample $MAPPING/eval-service.jsonl \
+      $RUNS/$name-service --role "항목 매핑" --answers 4 --max-tokens "$length" "$@" || return
+  fi
 }
 
 case $MODE in

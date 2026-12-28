@@ -70,6 +70,16 @@ uv run python -m training.datasets.earlier --companies train-companies.json \
 | 정상인 표를 오류라고 함 | -2 |
 | 형식 위반 | 전체 0 |
 
+## 항목 매핑과 섞어 학습하기
+
+`data/training/mapping/`에 매핑 문제가 있으면 본 학습이 두 역할을 섞는다(`training/roles.py`).
+
+- 비율: 매핑 0.85, 원인 추정 0.15(임시). `training/plan.py`의 `SHARES`. 가장 모자라는 역할에 맞춰 전체 수를 정한다.
+- 보상은 역할의 최고점으로 나눠 크기를 맞춘다. 일찍 멈추기는 역할별 평가 평균을 비율대로 평균한 점수로 하고, 한 역할이 최고점보다 0.05 넘게 떨어지면 `best.json`에 경고를 남긴다.
+- 풀이 예시는 역할마다 모은다(`sample-mapping`). SFT는 지금의 채점 코드로 답을 다시 채점해 고른다.
+- 끝까지 쓴 답이 절반이 안 되는 원인은 예시가 없는 문제만 32,768토큰까지 다시 푼다(`sample-long`). GRPO에서 잘린 답은 지금처럼 손실에서 가린다.
+- 평가는 역할마다 따로 한다(`eval-*-mapping`).
+
 ## 설정을 정하는 기준
 
 `training/plan.py`가 시험 결과만으로 정하고, 이유를 `data/training/runs/plan/plan.md`에 남긴다.
