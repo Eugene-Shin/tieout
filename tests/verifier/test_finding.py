@@ -33,6 +33,7 @@ def test_only_a_mismatch_has_a_cause(verdict: Verdict) -> None:
         (Cause.AMOUNT, Verdict.POSSIBLE, Group.AMOUNT),
         # D등급은 두 금액이 같아야 한다는 근거가 없어 금액이 틀렸다고 의심하지 않는다.
         (Cause.AMOUNT, Verdict.REVIEW, Group.CHECK),
+        (Cause.UNIT, Verdict.POSSIBLE, Group.AMOUNT),
         (Cause.COVERAGE, Verdict.POSSIBLE, Group.CHECK),
         (Cause.SIGN, Verdict.POSSIBLE, Group.XBRL),
         (Cause.RELATION, Verdict.POSSIBLE, Group.XBRL),

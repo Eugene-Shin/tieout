@@ -11,17 +11,17 @@ from decimal import Decimal
 
 from worker.parsing.audited import YEARS, AuditedStatements
 from worker.parsing.body import Statement
-from worker.parsing.model import SourceLocation
 from worker.parsing.statements import FilingStatements, PrintedRow
 from worker.verifier.audited_table import (
     Pair,
     Relation,
     Table,
     Year,
+    compare,
     compared_tables,
     unverifiable,
 )
-from worker.verifier.finding import Cause, Evidence, Finding, Recalculation, Verdict
+from worker.verifier.finding import Cause, Finding, Verdict
 from worker.verifier.interval import total
 from worker.verifier.pairing import (
     cell_at,
@@ -30,6 +30,7 @@ from worker.verifier.pairing import (
     swapped_label,
 )
 from worker.verifier.rule import Rule
+from worker.verifier.table_shift import shift_finding, table_shifts
 
 _ZERO = Decimal(0)
 
@@ -45,9 +46,25 @@ def verify_audited_amounts(
         if isinstance(table, Finding):
             findings.append(table)
             continue
-        for i, row in enumerate(table.printed):
-            findings.extend(_verify_row(table, i, row))
+        rows = [f for i, row in enumerate(table.printed) for f in _verify_row(table, i, row)]
+        findings.extend(_folded(table, rows))
     return tuple(findings)
+
+
+def _folded(table: Table, findings: list[Finding]) -> list[Finding]:
+    """표 전체의 단위가 다르면 줄마다 나온 지적을 하나로 묶는다. 판정은 가장 무거운 것을 따른다."""
+    for shift in table_shifts(table):
+        lines = {pair.printed.line for pair in shift.lines}
+        period = shift.lines[0].years[shift.year].printed.period
+        same = [
+            f
+            for f in findings
+            if f.cause and f.period == period and f.evidence[0].location.line in lines
+        ]
+        verdict = min((f.verdict for f in same), key=list(Verdict).index, default=Verdict.REVIEW)
+        findings = [f for f in findings if f not in same]
+        findings.append(shift_finding(table, shift, verdict))
+    return findings
 
 
 # ── 판정 ──────────────────────────────────────────────────
@@ -77,7 +94,7 @@ def _verify_row(table: Table, index: int, row: PrintedRow) -> Iterator[Finding]:
             continue
         others = [y.relation for n, y in pair.years.items() if n != number]
         judgement = _judge(table, pair, number, others[0] if others else Relation.EMPTY)
-        yield _finding(table, pair, year, judgement)
+        yield compare(table, pair, year, *judgement)
 
 
 def _judge(table: Table, pair: Pair, number: int, other: Relation) -> _Judgement:
@@ -228,47 +245,3 @@ def _unreadable_reason(year: Year) -> str:
     if is_unreadable(year.printed):
         return f"보고서 본문의 금액을 읽을 수 없음: {year.printed.text}"
     return f"감사보고서의 금액을 읽을 수 없음: {year.audited.text}"
-
-
-# ── 결과 ──────────────────────────────────────────────────
-
-
-def _finding(table: Table, pair: Pair, year: Year, judgement: _Judgement) -> Finding:
-    verdict, reason, cause = judgement
-    printed, audited = year.printed.value or _ZERO, year.audited.value or _ZERO
-    concept = pair.printed.concept
-    return Finding(
-        rule_id=table.rule.id,
-        rule_version=table.rule.version,
-        verdict=verdict,
-        statement=f"보고서와 감사보고서의 {table.statement} - {table.scope}",
-        scope=table.scope,
-        period=year.printed.period,
-        total_concept=concept,
-        total_label=pair.printed.label,
-        reason=reason,
-        recalculation=Recalculation(
-            reported=printed,
-            computed=audited,
-            difference=year.difference,
-            tolerance=year.tolerance,
-            expression=f"감사보고서 {pair.audited.label} = {audited:,f}",
-        ),
-        evidence=(
-            Evidence(
-                concept,
-                pair.printed.label,
-                Decimal(1),
-                printed,
-                SourceLocation(table.printed_file, pair.printed.line, year.printed.context_id),
-            ),
-            Evidence(
-                concept,
-                f"감사보고서 {pair.audited.label}",
-                Decimal(1),
-                audited,
-                SourceLocation(table.audited_file, pair.audited.line, ""),
-            ),
-        ),
-        cause=cause,
-    )

@@ -30,6 +30,7 @@ from worker.verifier.note_amount import verify_note_amounts
 from worker.verifier.rule import Check, Report, Rule, load_rules
 from worker.verifier.source_amount import verify_source_amounts
 from worker.verifier.table import SumTables
+from worker.verifier.table_shift import verify_statement_units
 
 ROOT = Path(__file__).resolve().parents[2]
 _USAGE = ("prompt_tokens", "completion_tokens", "cost")
@@ -121,6 +122,8 @@ def _check(report: XbrlReport, source: _Source, rule: Rule) -> tuple[Finding, ..
             return verify_source_amounts(report, rule, source.statements, source.audited)
         case Check.AUDITED_AMOUNT:
             return verify_audited_amounts(rule, source.statements, source.audited)
+        case Check.STATEMENT_UNIT:
+            return verify_statement_units(rule, source.statements, source.audited)
         case Check.KISA_INVESTMENT_RATIO | Check.KISA_STAFF_RATIO:
             # XBRL이 아니라 정보보호 공시를 보는 규칙이다.
             return ()

@@ -8,10 +8,10 @@ from enum import Enum, auto
 from worker.parsing.audited import YEARS, AuditedRow, AuditedStatements
 from worker.parsing.body import Statement
 from worker.parsing.document import Cell
-from worker.parsing.model import Scope
+from worker.parsing.model import Scope, SourceLocation
 from worker.parsing.statements import FilingStatements, PrintedCell, PrintedRow
 from worker.verifier.calculation import MISMATCH_VERDICT
-from worker.verifier.finding import Finding, Verdict
+from worker.verifier.finding import Cause, Evidence, Finding, Recalculation, Verdict
 from worker.verifier.interval import Interval, total
 from worker.verifier.pairing import cell_at, is_unreadable, pair_rows
 from worker.verifier.rule import Rule
@@ -153,6 +153,49 @@ def _pair(printed: PrintedRow, audited: AuditedRow) -> Pair:
             tolerance = total((own.half_width, interval.half_width))
             years[year] = Year(mine, theirs, tolerance, relation)
     return Pair(printed, audited, years)
+
+
+def compare(
+    table: Table, pair: Pair, year: Year, verdict: Verdict, reason: str, cause: Cause | None
+) -> Finding:
+    """본문의 한 칸과 감사보고서의 같은 칸을 나란히 적은 결과."""
+    printed, audited = year.printed.value or _ZERO, year.audited.value or _ZERO
+    concept = pair.printed.concept
+    return Finding(
+        rule_id=table.rule.id,
+        rule_version=table.rule.version,
+        verdict=verdict,
+        statement=f"보고서와 감사보고서의 {table.statement} - {table.scope}",
+        scope=table.scope,
+        period=year.printed.period,
+        total_concept=concept,
+        total_label=pair.printed.label,
+        reason=reason,
+        recalculation=Recalculation(
+            reported=printed,
+            computed=audited,
+            difference=year.difference,
+            tolerance=year.tolerance,
+            expression=f"감사보고서 {pair.audited.label} = {audited:,f}",
+        ),
+        evidence=(
+            Evidence(
+                concept,
+                pair.printed.label,
+                Decimal(1),
+                printed,
+                SourceLocation(table.printed_file, pair.printed.line, year.printed.context_id),
+            ),
+            Evidence(
+                concept,
+                f"감사보고서 {pair.audited.label}",
+                Decimal(1),
+                audited,
+                SourceLocation(table.audited_file, pair.audited.line, ""),
+            ),
+        ),
+        cause=cause,
+    )
 
 
 def unverifiable(table: Table, row: PrintedRow, year: Year | None, reason: str) -> Finding:
