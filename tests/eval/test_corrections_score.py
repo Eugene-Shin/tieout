@@ -160,6 +160,8 @@ def _row(found: list[Verdict | None], **other: object) -> dict[str, Any]:
         "rules_run": ["a"] * 4,
         "seconds": 1.0,
         "problem": "",
+        "sums": [],
+        "outcome": "찾음" if any(found) else "비교한 규칙이 없음",
     }
     return {**_pair(), "pattern": "부호 반대", **row, **other}
 
@@ -190,6 +192,48 @@ def test_rows_survive_being_saved(tmp_path: Path) -> None:
     raw = _raw(tmp_path, _spec((1204, 862, 432)), _spec(CLEAN))
     row = score_pair(_pair(_change()), raw)
     assert report([json.loads(json.dumps(row, ensure_ascii=False))]) == report([row])
+
+
+@pytest.mark.parametrize(
+    ("before", "after", "change", "expected"),
+    [
+        ((1204, 862, 432), CLEAN, _change(), "찾음"),
+        ((1204, 862, 432), (1204, 862, 433), _change(), "고친 뒤에도 같은 지적이 남음"),
+        # 합계와 세부 금액을 함께 잘못 적으면 서로 맞는다.
+        ((1294, 862, 432), CLEAN, _change(), "비교했지만 서로 맞음"),
+        (CLEAN, CLEAN, _change("ifrs-full_Equity"), "비교한 규칙이 없음"),
+    ],
+)
+def test_why_a_correction_was_missed(
+    tmp_path: Path,
+    before: tuple[int, ...],
+    after: tuple[int, ...],
+    change: dict[str, Any],
+    expected: str,
+) -> None:
+    row = score_pair(_pair(change), _raw(tmp_path, _spec(before), _spec(after)))
+    assert row["outcome"] == expected
+    assert f"| {expected} | 1 (100%, 21~100%) |" in report([row])
+
+
+@pytest.mark.parametrize(
+    ("before", "handled", "choices"),
+    [
+        ((1204, 862, 432), "코드가 표에서 하나로 좁힘", ["자릿수 전치"]),
+        # 두 항목이 모두 전기와 같아 어느 쪽이 틀렸는지 코드가 고르지 못한다.
+        ((1204, 791, 310), "설명이 여럿이라 모델에 물음", ["전기 수치 복사", "전기 수치 복사"]),
+        ((1204, 862, -342), "규칙 엔진이 이유를 적음", []),
+        ((1204, 862, 999), "표의 값으로 설명되는 원인이 없음", []),
+    ],
+)
+def test_who_settles_the_cause_of_a_broken_sum(
+    tmp_path: Path, before: tuple[int, ...], handled: str, choices: list[str]
+) -> None:
+    row = score_pair(_pair(_change()), _raw(tmp_path, _spec(before), _spec(CLEAN)))
+    (found,) = row["sums"]
+    assert (found["handled"], found["choices"]) == (handled, choices)
+    assert found["corrected"] == ["그 밖의 금액"]
+    assert f"| {handled} | 1 | 1 | 1 |" in report([row])
 
 
 def test_wilson_interval() -> None:
