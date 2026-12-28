@@ -1,11 +1,12 @@
 import json
 from collections import Counter
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
 
-from eval.synthetic.tables import code_answer, main, needs_judgement
-from tests.training.samples import broken, clean, line
+from eval.synthetic.tables import Settled, code_answer, main, needs_judgement, settled
+from tests.training.samples import MILLION, broken, clean, line
 from tests.training.test_build import spec
 from tests.xbrl_builder import build
 from training.inject.calculation import is_decidable
@@ -98,3 +99,18 @@ def test_judgement_is_needed_only_when_the_truth_is_one_of_several() -> None:
     assert not needs_judgement(broken())
     # 정답이 표의 값과 모순되면 누구도 맞힐 수 없다.
     assert not needs_judgement(_ambiguous().model_copy(update={"row": "R01"}))
+
+
+def test_code_settles_only_what_a_stale_total_cannot_explain() -> None:
+    def shown(*values: int) -> Problem:
+        lines = tuple(
+            item.model_copy(update={"shown": Decimal(value * MILLION), "decimals": -3})
+            for item, value in zip(clean().lines, values, strict=True)
+        )
+        return clean().model_copy(update={"lines": lines})
+
+    assert settled(shown(1204, 862_000, 415, 73)) is Settled.CODE
+    # 전기와 같다는 것만으로는 합계를 그대로 뒀을 가능성을 물리치지 못한다.
+    assert settled(shown(1204, 862, 377, 73)) is Settled.UNSURE
+    assert settled(shown(1204, 862_000, 145, 73)) is Settled.MODEL
+    assert settled(shown(1204, 862, 390, 73)) is Settled.NOTHING

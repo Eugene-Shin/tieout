@@ -32,8 +32,9 @@ from eval.synthetic.tables import Settled, code_answer, companies, is_truth, rea
 from training.datasets.build import ERRORS
 from training.inject.calculation import inject
 from training.problem import Cause, Problem, save_problems
-from worker.verifier.error_cause import explanations, is_possible, with_value
+from worker.verifier.error_cause import explanations, with_value
 from worker.verifier.table import row_id
+from worker.verifier.two_errors import is_supported
 
 _BATCH = 16
 
@@ -127,9 +128,10 @@ def describe(problems: Sequence[Problem]) -> str:
         if situation is Situation.ONE:
             groups[f"- {truths[0].cause}"].append(truths)
     lines = [
-        "| 상황 | 표 | 코드가 하나로 좁힘 | 그중 맞음 | 모델에 물음 | 그중 정답이 남은 설명에 있음 "
+        "| 상황 | 표 | 코드가 하나로 단정 | 그중 맞음 | 하나가 남았지만 단정 안 함 | 그중 맞음 "
+        "| 설명이 여럿 | 그중 정답이 남은 설명에 있음 "
         "| 맞는 설명이 없음 | 정답이 하네스 확인을 통과함 |",
-        "|---|---:|---:|---:|---:|---:|---:|---:|",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
     ]
     order = [Situation.ONE, *(f"- {cause}" for cause in ERRORS), Situation.TWO, Situation.STALE]
     for name in order:
@@ -138,14 +140,18 @@ def describe(problems: Sequence[Problem]) -> str:
             for truths in many:
                 split[settled(truths[0])].append(truths)
             code, model = split[Settled.CODE], split[Settled.MODEL]
-            right = sum(code_answer(*truths) == 1 for truths in code)
+            unsure = split[Settled.UNSURE]
+            right, unsure_right = (
+                sum(code_answer(*truths) == 1 for truths in some) for some in (code, unsure)
+            )
             within = sum(
                 any(is_truth(p, e) for p in truths for e in explanations(p)) for truths in model
             )
             nothing = len(split[Settled.NOTHING])
             # 답을 되돌려 보내는 확인이다. 통과하지 못하면 맞는 답도 "확인 못 함"이 된다.
-            passed = sum(any(p.row and is_possible(p, p.cause, p.row) for p in t) for t in many)
-            cells = [len(many), len(code), right, len(model), within, nothing, passed]
+            passed = sum(any(p.row and is_supported(p, p.cause, p.row) for p in t) for t in many)
+            cells = [len(many), len(code), right, len(unsure), unsure_right]
+            cells += [len(model), within, nothing, passed]
             lines.append(f"| {name} | {' | '.join(map(str, cells))} |")
     return "\n".join(lines)
 

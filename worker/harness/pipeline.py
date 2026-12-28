@@ -212,6 +212,7 @@ def _record_explanation(
         "cause": result.cause,
         "row": result.row,
         "label": result.label,
+        "note": result.note,
         "coverage": asdict(result.coverage) if result.coverage else None,
         "text": result.text,
         "attempts": _attempt_contents(result.attempts),
