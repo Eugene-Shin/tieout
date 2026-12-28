@@ -8,8 +8,11 @@ from typing import Any
 import pytest
 
 from tests.training.samples import broken, clean
-from training.problem import save_problems
-from training.sample import is_example, record, summarize
+from tests.training.test_mapping_reward import answer as mapped
+from tests.training.test_mapping_reward import problem as mapping
+from training.problem import Problem, save_problems
+from training.roles import Role, Task, is_example
+from training.sample import record, summarize
 
 ANSWER = {
     "has_error": True,
@@ -25,10 +28,16 @@ def answer(**changes: object) -> str:
     return json.dumps(ANSWER | changes, ensure_ascii=False)
 
 
+def task(problem: Problem) -> Task:
+    return Task(
+        Role.CAUSE, problem.id, problem.corp_code, problem.messages(), problem.model_dump_json()
+    )
+
+
 def test_a_full_score_with_the_right_cause_is_an_example() -> None:
-    row = record(broken(), 0, answer(), [1, 2, 3], finished=True)
-    assert row["reward"] == 2
-    assert is_example(broken(), row)
+    row = record(task(broken()), 0, answer(), [1, 2, 3], finished=True)
+    assert (row["reward"], row["role"], row["group"]) == (1.0, "원인 추정", "전기 수치 복사")
+    assert is_example(row)
 
 
 @pytest.mark.parametrize(
@@ -36,28 +45,48 @@ def test_a_full_score_with_the_right_cause_is_an_example() -> None:
     [(answer(), False), (answer(cause="단위 착오"), True), (answer(row="R02"), True)],
 )
 def test_a_cut_or_partly_wrong_answer_is_not_an_example(content: str, finished: bool) -> None:
-    assert not is_example(broken(), record(broken(), 0, content, [1, 2], finished))
+    assert not is_example(record(task(broken()), 0, content, [1, 2], finished))
 
 
 def test_a_normal_table_has_the_same_best_score() -> None:
     content = answer(has_error=False, row=None, cause="오류 없음", recalculated="1204000000")
-    row = record(clean(), 0, content, [1], finished=True)
-    assert row["reward"] == 2
-    assert is_example(clean(), row)
+    row = record(task(clean()), 0, content, [1], finished=True)
+    assert row["reward"] == 1.0
+    assert is_example(row)
 
 
 def test_the_summary_counts_cuts_by_length_and_solved_answers() -> None:
     rows = [
-        record(broken(), 0, answer(), [0] * 5000, finished=True),
-        record(broken(), 1, "", [0] * 16384, finished=False),
+        record(task(broken()), 0, answer(), [0] * 5000, finished=True),
+        record(task(broken()), 1, "", [0] * 16384, finished=False),
     ]
-    summary = summarize([broken()], rows)
+    summary = summarize([task(broken())], rows)
     assert summary["answers"] == 2
     assert summary["solved"] == 0.5
     assert summary["cut_at"]["4096"] == 1.0
     assert summary["cut_at"]["8192"] == 0.5
     assert summary["solved_count"] == {"1": 1}
     assert summary["examples"] == 1
+    assert summary["finished_by_group"] == {"전기 수치 복사": 0.5}
+    assert summary["examples_by_group"] == {"전기 수치 복사": 1}
+
+
+def test_the_summary_counts_each_kind_of_mapping_apart() -> None:
+    problem = mapping("C02")
+    one = Task(
+        Role.MAPPING, problem.id, problem.corp_code, problem.messages(), problem.model_dump_json()
+    )
+    rows = [record(one, 0, mapped("C02"), [1], finished=True)]
+    rows.append(record(one, 1, mapped("C01"), [1], finished=True))
+    summary = summarize([one], rows)
+    assert summary["solved_by_group"] == {"감사보고서": 0.5}
+    assert summary["false_alarm"] == 0
+
+
+def test_an_old_record_without_a_group_is_counted_by_its_cause() -> None:
+    row = record(task(broken()), 0, answer(), [1], finished=True)
+    del row["group"]
+    assert summarize([task(broken())], [row])["finished_by_group"] == {"전기 수치 복사": 1.0}
 
 
 needs_trl = pytest.mark.skipif(find_spec("trl") is None, reason="학습 도구가 없다")

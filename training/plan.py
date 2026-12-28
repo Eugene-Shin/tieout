@@ -82,11 +82,9 @@ def answer_length(summary: Mapping[str, Any]) -> tuple[int, bool]:
 
 
 def easy_causes(summary: Mapping[str, Any]) -> list[str]:
-    return [
-        cause
-        for cause, rate in summary["solved_by_cause"].items()
-        if cause != Cause.NONE and rate >= EASY
-    ]
+    # 시험 학습(옛 코드)의 요약은 solved_by_cause, 지금 코드는 solved_by_group에 적는다.
+    rates = summary.get("solved_by_group", summary.get("solved_by_cause", {}))
+    return [cause for cause, rate in rates.items() if cause != Cause.NONE and rate >= EASY]
 
 
 def step_seconds(runs: Path) -> float | None:

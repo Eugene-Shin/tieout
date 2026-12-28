@@ -1,7 +1,7 @@
 """vLLM에 올린 4비트 26B로 문제마다 답을 여러 개 만들고 채점한다.
 
     python -m training.sample 문제.jsonl 결과폴더 [--answers 8] [--max-tokens 16384]
-        [--adapter 폴더]
+        [--adapter 폴더] [--role 항목 매핑]
 
 한 번 돌린 결과로 세 가지를 얻는다(docs/main-training.md).
 - 난이도: 문제마다 몇 번 맞혔는지. 모두 맞히거나 모두 틀린 문제는 GRPO 신호가 없다.
@@ -17,14 +17,12 @@ import sys
 import time
 from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import asdict
 from itertools import batched
 from pathlib import Path
 from statistics import mean
 from typing import Any
 
-from training.problem import Problem, load_problems
-from training.rewards.verification import MAX_REWARD, Score, score, solved
+from training.roles import Role, Task, grade, is_example, load_tasks
 
 MODEL = "google/gemma-4-26B-A4B-it"
 # 한 번에 보내는 문제 수. 끊겼을 때 잃는 양과 vLLM이 한꺼번에 처리하는 양 사이의 타협이다.
@@ -33,22 +31,17 @@ CHUNK = 32
 LIMITS = (4096, 6144, 8192, 12288, 16384)
 
 
-def is_example(problem: Problem, row: Mapping[str, Any]) -> bool:
-    """풀이 예시로 쓸 답: 끝까지 썼고, 받을 수 있는 점수를 모두 받았고, 원인도 맞혔다."""
-    return bool(row["finished"] and row["reward"] == MAX_REWARD and row["cause"])
-
-
 def record(
-    problem: Problem, k: int, content: str, completion: Sequence[int], finished: bool
+    task: Task, k: int, content: str, completion: Sequence[int], finished: bool
 ) -> dict[str, Any]:
-    result: Score = score(problem, content)
-    return asdict(result) | {
-        "id": problem.id,
+    """보상은 역할의 최고점으로 나눈 값이다(training/roles.py)."""
+    graded = grade(task.role, task.problem, content)
+    return graded.record | {
+        "id": task.id,
+        "role": str(task.role),
         "k": k,
-        "true_cause": str(problem.cause),
-        "lines": len(problem.lines),
-        "reward": result.reward,
-        "solved": solved(problem, result),
+        "reward": graded.reward,
+        "solved": graded.solved,
         "finished": finished,
         "tokens": len(completion),
         "content": content,
@@ -56,17 +49,18 @@ def record(
     }
 
 
-def summarize(problems: Sequence[Problem], rows: Iterable[Mapping[str, Any]]) -> dict[str, Any]:
-    by_id = {problem.id: problem for problem in problems}
-    rows = [row for row in rows if row["id"] in by_id]
+def summarize(tasks: Sequence[Task], rows: Iterable[Mapping[str, Any]]) -> dict[str, Any]:
+    ids = {task.id for task in tasks}
+    rows = [row for row in rows if row["id"] in ids]
     if not rows:
         return {"answers": 0}
     lengths = sorted(row["tokens"] for row in rows)
     per_problem: dict[str, list[bool]] = defaultdict(list)
-    per_cause: dict[str, list[bool]] = defaultdict(list)
+    per_group: dict[str, list[Mapping[str, Any]]] = defaultdict(list)
     for row in rows:
         per_problem[row["id"]].append(row["solved"])
-        per_cause[row["true_cause"]].append(row["solved"])
+        # 시험 학습(옛 코드)의 기록에는 group이 없고 true_cause만 있다.
+        per_group[row.get("group") or row["true_cause"]].append(row)
     counts = [sum(results) for results in per_problem.values()]
     done = sorted(row["tokens"] for row in rows if row["finished"]) or [0]
     return {
@@ -75,7 +69,7 @@ def summarize(problems: Sequence[Problem], rows: Iterable[Mapping[str, Any]]) ->
         "solved": round(mean(row["solved"] for row in rows), 3),
         "mean_reward": round(mean(row["reward"] for row in rows), 3),
         "well_formed": round(mean(row["well_formed"] for row in rows), 3),
-        "false_alarm": round(mean(row["false_alarm"] for row in rows), 3),
+        "false_alarm": round(mean(row.get("false_alarm", False) for row in rows), 3),
         "finished": round(mean(row["finished"] for row in rows), 3),
         "tokens": {
             "mean": round(mean(lengths)),
@@ -94,15 +88,24 @@ def summarize(problems: Sequence[Problem], rows: Iterable[Mapping[str, Any]]) ->
             )
             for limit in LIMITS
         },
-        "solved_by_cause": {
-            cause: round(mean(results), 3) for cause, results in sorted(per_cause.items())
+        # 유형(원인, 매핑 종류)별 정답률과 끝까지 쓴 비율. 끝난 답이 적은 유형은 풀이 예시가
+        # 모자라므로 더 긴 길이로 다시 푼다(docs/main-training.md).
+        "solved_by_group": {
+            group: round(mean(row["solved"] for row in group_rows), 3)
+            for group, group_rows in sorted(per_group.items())
+        },
+        "finished_by_group": {
+            group: round(mean(row["finished"] for row in group_rows), 3)
+            for group, group_rows in sorted(per_group.items())
+        },
+        "examples_by_group": {
+            group: len({row["id"] for row in group_rows if is_example(row)})
+            for group, group_rows in sorted(per_group.items())
         },
         # 문제마다 맞힌 답의 수별 문제 수. 0과 응답 수 양 끝은 GRPO 신호가 없다.
         "solved_count": {str(n): counts.count(n) for n in sorted(set(counts))},
-        "examples": sum(is_example(by_id[row["id"]], row) for row in rows),
-        "problems_with_example": len(
-            {row["id"] for row in rows if is_example(by_id[row["id"]], row)}
-        ),
+        "examples": sum(is_example(row) for row in rows),
+        "problems_with_example": len({row["id"] for row in rows if is_example(row)}),
     }
 
 
@@ -122,6 +125,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--limit", type=int, help="이만큼만 푼다")
     parser.add_argument("--adapter", type=Path)
     parser.add_argument("--memory", type=float, default=0.85, help="vLLM이 쓸 GPU 비율")
+    parser.add_argument("--role", type=Role, default=Role.CAUSE, help="문제 파일의 역할")
     args = parser.parse_args(argv)
 
     from trl.chat_template_utils import parse_response
@@ -130,7 +134,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     from training.rollout import adapter_request, start_vllm
 
     end = None if args.limit is None else args.start + args.limit
-    problems = load_problems(args.problems)[args.start : end]
+    problems = load_tasks(args.role, args.problems)[args.start : end]
     args.out.mkdir(parents=True, exist_ok=True)
     answers = args.out / "answers.jsonl"
     done = {row["id"] for row in read_rows(answers)}
@@ -150,7 +154,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         for chunk in batched(waiting, CHUNK, strict=False):
             asked = [
                 tokenizer.apply_chat_template(
-                    p.messages(),
+                    p.messages,
                     add_generation_prompt=True,
                     enable_thinking=True,
                     return_dict=False,
