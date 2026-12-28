@@ -10,14 +10,19 @@ import sys
 import time
 from collections.abc import Sequence
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import torch
 import yaml
 from datasets import Dataset
-from peft import LoraConfig
+from peft import LoraConfig, PeftModel
 from pydantic import BaseModel, ConfigDict
-from transformers import AutoTokenizer, PreTrainedTokenizerBase, TrainerCallback
+from transformers import (
+    AutoModelForImageTextToText,
+    AutoTokenizer,
+    PreTrainedTokenizerBase,
+    TrainerCallback,
+)
 from transformers.trainer_utils import get_last_checkpoint
 from trl import GRPOConfig, GRPOTrainer
 from trl.chat_template_utils import add_response_schema
@@ -26,6 +31,7 @@ from training.datasets.difficulty import ROLLOUTS
 from training.problem import Problem, load_problems
 from training.quantized import load_quantized
 from training.rewards.verification import RewardFunction
+from training.rollout import VllmRollout, start_vllm
 
 
 class RunConfig(BaseModel):
@@ -39,6 +45,12 @@ class RunConfig(BaseModel):
     experts_4bit: bool = False
     # 윈도우에서는 GPU 메모리가 넘치면 멈추지 않고 일반 메모리로 넘어가 컴퓨터 전체가 느려진다.
     gpu_memory_fraction: float | None = None
+    # trainer: 학습하는 모델로 직접 생성한다. vllm: 4비트 배포본을 같은 GPU에 올려 번갈아 쓴다
+    # (training/rollout.py). vllm_memory는 vLLM이 깨어 있을 때 쓰는 GPU 비율이다.
+    generator: Literal["trainer", "vllm"] = "trainer"
+    vllm_memory: float = 0.45
+    # 풀이 예시로 먼저 학습한 어댑터(training/sft.py). 여기서부터 이어 학습한다.
+    init_adapter: Path | None = None
     lora: dict[str, Any]
     grpo: dict[str, Any]
 
@@ -112,13 +124,34 @@ def build_trainer(config: RunConfig, mode: str) -> GRPOTrainer:
         evaluation = load_problems(config.eval_file)
         if shared := {p.corp_code for p in train} & {p.corp_code for p in evaluation}:
             raise ValueError(f"학습과 평가에 같은 회사가 있다: {sorted(shared)}")
+    tokenizer = read_tokenizer(config.model)
+    rollout = None
+    if config.generator == "vllm":
+        # vLLM이 먼저 GPU 메모리를 재고 잠든 뒤에 학습 모델을 올린다.
+        generate, sleep, wake = start_vllm(
+            settings["max_completion_length"] + PROMPT_ROOM,
+            config.vllm_memory,
+            stop_ids(tokenizer),
+        )
+        maximum = settings["max_completion_length"]
+        adapters = config.output_dir / "rollout-adapters"
+        rollout = VllmRollout(tokenizer, adapters, maximum, generate, sleep, wake)
     if config.gpu_memory_fraction and torch.cuda.is_available():
         torch.cuda.set_per_process_memory_fraction(config.gpu_memory_fraction)
     model: Any = config.model
-    if config.experts_4bit:
+    if config.experts_4bit or config.init_adapter:
         options = settings.pop("model_init_kwargs")
+        dtype = getattr(torch, options["dtype"])
         device = "cpu" if settings.get("use_cpu") else "cuda"
-        model = load_quantized(config.model, getattr(torch, options["dtype"]), device)
+        model = (
+            load_quantized(config.model, dtype, device)
+            if config.experts_4bit
+            else AutoModelForImageTextToText.from_pretrained(config.model, **options)
+        )
+    peft: LoraConfig | None = LoraConfig(task_type="CAUSAL_LM", **config.lora)
+    if config.init_adapter:
+        model = PeftModel.from_pretrained(model, str(config.init_adapter), is_trainable=True)
+        peft = None
     timing = Timing(
         RewardFunction(config.output_dir / f"rollouts-{mode}.jsonl"),
         config.output_dir / "timing.jsonl",
@@ -130,9 +163,19 @@ def build_trainer(config: RunConfig, mode: str) -> GRPOTrainer:
         args=GRPOConfig(output_dir=str(config.output_dir), **settings),
         train_dataset=dataset(train),
         eval_dataset=dataset(evaluation),
-        processing_class=read_tokenizer(config.model),
-        peft_config=LoraConfig(task_type="CAUSAL_LM", **config.lora),
+        processing_class=tokenizer,
+        peft_config=peft,
+        rollout_func=rollout,
     )
+
+
+# 가장 긴 프롬프트(세부 항목 30개 표)도 들어가는 여유.
+PROMPT_ROOM = 4096
+
+
+def stop_ids(tokenizer: PreTrainedTokenizerBase) -> list[int]:
+    """Gemma 4는 말차례가 끝나면 <turn|>을 낸다."""
+    return [tokenizer.eos_token_id, tokenizer.convert_tokens_to_ids("<turn|>")]
 
 
 def main(argv: Sequence[str] | None = None) -> int:

@@ -1,0 +1,13 @@
+# 48GB GPU 한 장에서 생성은 vLLM(4비트 배포본)으로, 학습은 전문가 층 4비트 모델로 번갈아 한다.
+# pilot.yaml 위에 덮어쓴다(training/rollout.py).
+experts_4bit: true
+gpu_memory_fraction: 0.92
+generator: vllm
+# vLLM이 깨어 있을 때 쓰는 GPU 비율. 학습 모델(약 19GB)과 함께 올라가야 한다.
+vllm_memory: 0.45
+grpo:
+  use_vllm: false
+  # 답이 길어 활성값을 다 들고 있으면 넘친다. 다시 계산해 메모리를 아낀다.
+  gradient_checkpointing: true
+  # 상한에서 잘린 답은 손실에서 뺀다. 길게 생각한 정답이 벌을 받지 않게 한다(DAPO).
+  mask_truncated_completions: true
