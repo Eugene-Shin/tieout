@@ -1,0 +1,19 @@
+{
+  "decimals": -6,
+  "facts": [
+    {
+      "concept": "dart_CashAndCashEquivalentsAtEndOfPeriodCf",
+      "value": "57856000000",
+      "period": "2025-12-31"
+    },
+    {
+      "concept": "ifrs-full_CashAndCashEquivalents",
+      "value": "75856000000",
+      "period": "2025-12-31"
+    }
+  ],
+  "relations": [],
+  "expected": {
+    "기말 현금및현금성자산": "불일치 가능성"
+  }
+}
