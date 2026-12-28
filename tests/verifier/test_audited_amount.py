@@ -160,6 +160,23 @@ def test_attribution_line_is_paired_by_its_name_when_amounts_repeat(
     assert {f.verdict for f in _verify(tmp_path, rule, printed, report)} == {OK}
 
 
+def test_net_line_named_like_its_gross_line(tmp_path: Path, rule: Rule) -> None:
+    """괄호를 떼면 순액 줄과 총액 줄의 이름이 같다. 총액 줄이 제 짝과 맞으면 바뀐 이름이 아니다."""
+    printed = [("금융수익(비용)", "(7,000)", "(4,000)"), ("금융수익", "2,000", "3,000")]
+    report = [("금융손익", "(7,000)", "(4,000)"), ("금융수익", "2,000", "3,000")]
+    assert [f.verdict for f in _verify(tmp_path, rule, printed, report)] == [OK, OK, OK, OK]
+
+
+def test_attribution_lines_that_agree_in_one_year(tmp_path: Path, rule: Rule) -> None:
+    """당기순이익과 총포괄손익의 귀속 줄이 한 기간만 같아도 금액이 모두 맞는 줄과 짝짓는다."""
+    owners, share = "지배회사지분손익", "비지배지분손익"
+    net, total = ("5,000", "4,000"), ("3,000", "4,000")
+    printed = [("지배기업지분순이익", "10", "20"), (share, *net), ("총포괄이익의 귀속", "", "")]
+    printed += [(owners, "30", "40"), (share, *total)]
+    report = [(owners, "10", "20"), (share, *net), (owners, "30", "40"), (share, *total)]
+    assert {f.verdict for f in _verify(tmp_path, rule, printed, report)} == {OK}
+
+
 def test_different_names_for_the_same_amounts_are_not_swapped(tmp_path: Path, rule: Rule) -> None:
     """감사보고서가 기타불입자본과 기타자본구성요소로 나눠 부르면 같은 이름이 다른 항목이다."""
     printed = [("기타자본구성요소", "5,000", "4,000"), ("기타포괄손익누계액", "700", "600")]

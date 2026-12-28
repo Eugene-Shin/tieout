@@ -38,7 +38,7 @@ def pair_rows(printed: Sequence[PrintedRow], audited: Sequence[AuditedRow]) -> d
     for block in SequenceMatcher(None, *names, autojunk=False).get_matching_blocks():
         pairs.update((block.a + i, block.b + i) for i in range(block.size))
     for i, j in list(pairs.items()):
-        if differs_always(printed[i], audited[j]):
+        if not same_amounts(printed[i], audited[j]):
             pairs[i] = _repaired(printed, audited, names, i, j)
     for i, row in enumerate(printed):
         if i not in pairs:
@@ -58,15 +58,18 @@ def _repaired(
     i: int,
     j: int,
 ) -> int:
-    """이름으로 짝지은 행이 두 기간 모두 다르면 금액이 모두 같은 행으로 바꾼다.
+    """이름으로 짝지은 행의 금액이 다르면 이름과 두 기간의 금액이 모두 같은 행으로 바꾼다.
 
-    그런 행이 여럿이면 이름까지 같은 행이 하나일 때만 바꾼다. 이름이 서로 바뀐 행은 그대로 둔다.
+    그런 행이 없으면 두 기간 모두 다를 때만, 금액이 모두 같은 하나뿐인 행으로 바꾼다. 이름이 서로
+    바뀐 행은 그대로 둔다.
     """
     same = [k for k, other in enumerate(audited) if same_amounts(printed[i], other)]
     named = [k for k in same if names[1][k] == names[0][i]]
     if len(named) == 1:
         return named[0]
-    if len(same) != 1 or swapped_label(printed, audited, printed[i], audited[j]):
+    if not differs_always(printed[i], audited[j]) or len(same) != 1:
+        return j
+    if swapped_label(printed, audited, printed[i], audited[j]):
         return j
     return same[0]
 
@@ -80,8 +83,11 @@ def swapped_label(
     """mine의 금액이 감사보고서의 다른 이름에, 그 이름의 본문 행에 theirs의 금액이 있으면 그 이름.
 
     두 문서가 같은 항목을 다르게 부르는 것과 구분하려고 본문에 비슷한 이름의 행이 있는지 본다.
+    theirs와 이름까지 같은 본문 행이 그 금액을 가지고 있으면 바뀐 것이 아니다.
     """
     holders = [plain_name(row.label) for row in printed if same_amounts(row, theirs)]
+    if plain_name(theirs.label) in holders:
+        return None
     for other in audited:
         if same_amounts(mine, other) and any(
             SequenceMatcher(None, holder, plain_name(other.label)).ratio() >= _SIMILAR
