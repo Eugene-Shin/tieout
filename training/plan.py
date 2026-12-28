@@ -19,11 +19,18 @@ from typing import Any
 
 import yaml
 
+from training.mapping import load_mapping, save_mapping
 from training.problem import Cause, Problem, load_problems, save_problems
+from training.roles import Role
 from training.sample import read_rows
 
 ROOT = Path(__file__).resolve().parents[1]
 MAIN = ROOT / "data" / "training" / "main"
+# 학습 문제에서 역할이 차지하는 비율(임시, 12-29). 매핑 문제 수가 정해지면 다시 맞춘다.
+SHARES = {Role.MAPPING: 0.85, Role.CAUSE: 0.15}
+# 끝까지 쓴 답이 이보다 적은 원인은 풀이 예시가 모자라 LONG_TOKENS까지 다시 푼다.
+LONG_BELOW = 0.5
+LONG_TOKENS = 32768
 
 MIN_LENGTH = 4096
 # 시험의 상한에서 끝나지 못한 답이 이보다 많으면 정상인 긴 답이 잘렸을 수 있다.
@@ -221,7 +228,18 @@ def decide(runs: Path, train: Sequence[Problem], eval_count: int) -> Plan:
     )
 
 
-def write(plan: Plan, out: Path, runs: Path, problems: Path, pilot_problems: int) -> None:
+# 원인 추정 문제를 푼 결과. sample-long은 끝난 답이 적은 원인을 더 길게 다시 푼 것이다.
+CAUSE_SAMPLES = ("sample-pilot", "sample-train", "sample-long")
+
+
+def write(
+    plan: Plan,
+    out: Path,
+    runs: Path,
+    problems: Path,
+    pilot_problems: int,
+    mapping: Path | None = None,
+) -> None:
     """설정 파일과 설명을 쓴다. 실행 파일(run.sh)이 이 파일들만 읽는다."""
     out.mkdir(parents=True, exist_ok=True)
     (out / "plan.json").write_text(json.dumps(asdict(plan), ensure_ascii=False, indent=1))
@@ -251,15 +269,46 @@ def write(plan: Plan, out: Path, runs: Path, problems: Path, pilot_problems: int
     }
     if plan.sft:
         grpo["init_adapter"] = str(runs / "sft" / "adapter")
-    (out / "grpo.yaml").write_text(yaml.safe_dump(grpo, allow_unicode=True), encoding="utf-8")
-    sft = {
+    cause_answers = [str(runs / name / "answers.jsonl") for name in CAUSE_SAMPLES]
+    sft: dict[str, Any] = {
         "output_dir": str(runs / "sft"),
-        "answers": [
-            str(runs / "sample-pilot" / "answers.jsonl"),
-            str(runs / "sample-train" / "answers.jsonl"),
-        ],
+        "answers": cause_answers,
         "sft": {"max_length": plan.max_completion_length + 4096, "num_train_epochs": SFT_EPOCHS},
     }
+    # 원인 추정 문제 폴더 옆의 mapping 폴더(data/training/mapping).
+    mapping = problems.parent / "mapping" if mapping is None else mapping
+    if (mapping / "train.jsonl").is_file():
+        save_mapping(out / "grpo-mapping.jsonl", load_mapping(mapping / "train.jsonl"))
+        grpo["roles"] = {
+            str(Role.CAUSE): {
+                "train": grpo.pop("train_file"),
+                "eval": grpo.pop("eval_file"),
+                "share": SHARES[Role.CAUSE],
+            },
+            str(Role.MAPPING): {
+                "train": str(out / "grpo-mapping.jsonl"),
+                "eval": str(mapping / "eval.jsonl"),
+                "share": SHARES[Role.MAPPING],
+            },
+        }
+        sft["roles"] = {
+            str(Role.CAUSE): {
+                "train": str(problems / "train.jsonl"),
+                "eval": str(problems / "eval.jsonl"),
+                "answers": cause_answers,
+            },
+            str(Role.MAPPING): {
+                "train": str(mapping / "train.jsonl"),
+                "eval": str(mapping / "eval.jsonl"),
+                "answers": [str(runs / "sample-mapping" / "answers.jsonl")],
+            },
+        }
+        (out / "sample-mapping.args").write_text(
+            f"--role {Role.MAPPING} --answers {SAMPLE_ANSWERS} "
+            f"--max-tokens {plan.max_completion_length}\n",
+            encoding="utf-8",
+        )
+    (out / "grpo.yaml").write_text(yaml.safe_dump(grpo, allow_unicode=True), encoding="utf-8")
     (out / "sft.yaml").write_text(yaml.safe_dump(sft, allow_unicode=True), encoding="utf-8")
     sample = f"--start {pilot_problems} --limit {plan.sample_problems} --answers {SAMPLE_ANSWERS}"
     (out / "sample-train.args").write_text(
@@ -268,14 +317,31 @@ def write(plan: Plan, out: Path, runs: Path, problems: Path, pilot_problems: int
     (out / "plan.md").write_text(describe(plan), encoding="utf-8")
 
 
-def always_solved(runs: Path) -> set[str]:
+def always_solved(runs: Path, names: Sequence[str] = CAUSE_SAMPLES) -> set[str]:
     """시험과 학습 표본에서 답을 모두 맞힌 문제. 보상이 모두 같아 GRPO 신호가 없다."""
     results: dict[str, list[bool]] = {}
-    for name in ("sample-pilot", "sample-train"):
+    for name in names:
         path = runs / name / "answers.jsonl"
         for row in read_rows(path) if path.is_file() else []:
             results.setdefault(row["id"], []).append(bool(row["solved"]))
     return {key for key, found in results.items() if len(found) >= SAMPLE_ANSWERS and all(found)}
+
+
+def long_problems(runs: Path, train: Sequence[Problem]) -> list[Problem]:
+    """끝까지 쓴 답이 적은 원인의 문제 중 풀이 예시가 없는 것. 더 긴 길이로 다시 푼다.
+
+    답이 모두 잘리는 원인은 풀이 예시가 없어 SFT에서 빠지고 GRPO에서도 배울 것이 없다.
+    """
+    rows = [row for name in CAUSE_SAMPLES for row in read_rows(runs / name / "answers.jsonl")]
+    by_cause: dict[str, list[bool]] = {}
+    solved: set[str] = set()
+    for row in rows:
+        by_cause.setdefault(row.get("group") or row["true_cause"], []).append(row["finished"])
+        if row["finished"] and row["solved"]:
+            solved.add(row["id"])
+    short = {cause for cause, done in by_cause.items() if sum(done) / len(done) < LONG_BELOW}
+    asked = {row["id"] for row in rows}
+    return [p for p in train if p.cause in short and p.id in asked and p.id not in solved]
 
 
 def refine(runs: Path, problems: Path = MAIN) -> Plan:
@@ -287,8 +353,17 @@ def refine(runs: Path, problems: Path = MAIN) -> Plan:
     by_cause = [problem for problem in train if problem.cause not in plan.dropped_causes]
     kept = [problem for problem in by_cause if problem.id not in solved]
     save_problems(out / "grpo-train.jsonl", kept)
+    save_problems(out / "long.jsonl", long_problems(runs, train))
+    mixed = len(kept)
+    if (out / "grpo-mapping.jsonl").is_file():
+        mapped = load_mapping(problems.parent / "mapping" / "train.jsonl")
+        easy = always_solved(runs, ("sample-mapping",))
+        left = [problem for problem in mapped if problem.id not in easy]
+        save_mapping(out / "grpo-mapping.jsonl", left)
+        # 가장 모자라는 역할에 맞춰 섞는다(training/roles.py의 mix).
+        mixed = round(min(len(kept) / SHARES[Role.CAUSE], len(left) / SHARES[Role.MAPPING]))
     before = plan.grpo_steps
-    plan.grpo_problems, plan.grpo_steps = len(kept), grpo_steps(len(kept))
+    plan.grpo_problems, plan.grpo_steps = mixed, grpo_steps(mixed)
     if before and plan.hours.get("grpo"):
         plan.hours["grpo"] = round(plan.hours["grpo"] * plan.grpo_steps / before, 1)
     note = "학습 표본에서 모두 맞힌"

@@ -7,7 +7,9 @@ import pytest
 import yaml
 
 from tests.training.samples import broken, clean
-from training.plan import Plan, decide, easy_causes, main, refine
+from tests.training.test_mapping_reward import problem
+from training.mapping import save_mapping
+from training.plan import Plan, decide, easy_causes, long_problems, main, refine
 from training.problem import Cause, Problem, save_problems
 
 
@@ -135,7 +137,10 @@ def test_problems_always_solved_in_sampling_leave_grpo(tmp_path: Path) -> None:
     assert main([str(folder), "--problems", str(problems)]) == 0
 
     def answers(name: str, rows: list[tuple[str, bool]]) -> None:
-        lines = [json.dumps({"id": i, "solved": solved}) for i, solved in rows]
+        lines = [
+            json.dumps({"id": i, "solved": solved, "finished": True, "group": "단위 착오"})
+            for i, solved in rows
+        ]
         (folder / name).mkdir(exist_ok=True)
         (folder / name / "answers.jsonl").write_text("\n".join(lines), encoding="utf-8")
 
@@ -163,7 +168,8 @@ def test_refining_twice_changes_nothing(tmp_path: Path) -> None:
     save_problems(problems / "eval.jsonl", [clean()])
     main([str(folder), "--problems", str(problems)])
     (folder / "sample-train").mkdir()
-    rows = [json.dumps({"id": "P0", "solved": True}) for _ in range(4)]
+    row = {"id": "P0", "solved": True, "finished": True, "group": "오류 없음"}
+    rows = [json.dumps(row) for _ in range(4)]
     (folder / "sample-train" / "answers.jsonl").write_text("\n".join(rows), encoding="utf-8")
     refine(folder, problems)
     first = (folder / "plan" / "plan.md").read_text(encoding="utf-8")
@@ -188,3 +194,52 @@ def test_without_answers_the_pilot_grpo_length_is_not_written(tmp_path: Path) ->
 
 def test_an_old_pilot_summary_still_names_the_easy_causes() -> None:
     assert easy_causes({"solved_by_cause": {"단위 착오": 0.97, "오류 없음": 1.0}}) == ["단위 착오"]
+
+
+def test_a_cause_whose_answers_are_mostly_cut_is_solved_again_longer(tmp_path: Path) -> None:
+    folder = runs(tmp_path / "runs", summary(solved_by_group={}))
+    problems = train(6)
+    rows = [
+        # 단위 착오(P2, P5)는 답이 대부분 잘렸고, P5는 그래도 맞힌 답이 하나 있다.
+        {"id": "P2", "group": "단위 착오", "finished": False, "solved": False},
+        {"id": "P5", "group": "단위 착오", "finished": False, "solved": False},
+        {"id": "P5", "group": "단위 착오", "finished": True, "solved": True},
+        {"id": "P1", "true_cause": "전기 수치 복사", "finished": True, "solved": False},
+    ]
+    (folder / "sample-train").mkdir()
+    lines = "\n".join(json.dumps(row, ensure_ascii=False) for row in rows)
+    (folder / "sample-train" / "answers.jsonl").write_text(lines, encoding="utf-8")
+    assert [p.id for p in long_problems(folder, problems)] == ["P2"]
+
+
+def test_mapping_problems_are_mixed_in_when_present(tmp_path: Path) -> None:
+    folder = runs(tmp_path / "runs", summary(solved_by_group={}))
+    problems = tmp_path / "data" / "main"
+    save_problems(problems / "train.jsonl", train(300))
+    save_problems(problems / "eval.jsonl", [clean()])
+    mapping = [problem("C02").model_copy(update={"id": f"M{n}"}) for n in range(2000)]
+    save_mapping(tmp_path / "data" / "mapping" / "train.jsonl", mapping)
+    save_mapping(tmp_path / "data" / "mapping" / "eval.jsonl", mapping[:1])
+    assert main([str(folder), "--problems", str(problems)]) == 0
+    plan = folder / "plan"
+    grpo = yaml.safe_load((plan / "grpo.yaml").read_text(encoding="utf-8"))
+    assert "train_file" not in grpo
+    assert {role: files["share"] for role, files in grpo["roles"].items()} == {
+        "원인 추정": 0.15,
+        "항목 매핑": 0.85,
+    }
+    sft = yaml.safe_load((plan / "sft.yaml").read_text(encoding="utf-8"))
+    assert sft["roles"]["항목 매핑"]["answers"] == [
+        str(folder / "sample-mapping" / "answers.jsonl")
+    ]
+    assert "--role 항목 매핑" in (plan / "sample-mapping.args").read_text(encoding="utf-8")
+    # 매핑 1,000개를 모두 맞혔다. 남은 1,000개 ÷ 0.85와 원인 300개 ÷ 0.15 중 작은 쪽.
+    (folder / "sample-mapping").mkdir()
+    solved = [
+        {"id": f"M{n}", "solved": True, "finished": True} for n in range(1000) for _ in range(4)
+    ]
+    lines = "\n".join(json.dumps(row) for row in solved)
+    (folder / "sample-mapping" / "answers.jsonl").write_text(lines, encoding="utf-8")
+    refined = refine(folder, problems)
+    assert refined.grpo_problems == round(1000 / 0.85)
+    assert len((plan / "grpo-mapping.jsonl").read_text().splitlines()) == 1000
