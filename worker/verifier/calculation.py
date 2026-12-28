@@ -95,14 +95,19 @@ def _verify_relation(
 
 
 def _doubt_relation(findings: list[Finding]) -> list[Finding]:
-    """비교한 모든 기간에서 어긋나면 숫자보다 선언된 관계가 틀렸을 가능성이 크다.
+    """맞는 기간이 하나도 없으면 숫자보다 선언된 관계가 틀렸을 수 있어 확정하지 않는다.
 
-    세전이익의 세부 항목에 당기순이익을 넣는 식으로 관계를 거꾸로 선언한 공시가 있다.
+    세전이익의 세부 항목에 당기순이익을 넣는 식으로 관계를 잘못 선언한 공시가 있다.
+    한 기간이라도 맞으면 관계는 옳다고 보고 나머지 기간의 불일치를 그대로 둔다.
     """
     compared = [finding for finding in findings if finding.recalculation is not None]
-    if len(compared) < 2 or any(f.verdict is Verdict.CONSISTENT for f in compared):
+    if any(finding.verdict is Verdict.CONSISTENT for finding in compared):
         return findings
-    reason = "비교한 모든 기간에서 합계가 맞지 않음. 계산 관계가 잘못 선언된 것일 수 있음"
+    if len({finding.period for finding in compared}) == 1:
+        situation = "합계가 맞지 않고 비교할 수 있는 기간이 하나뿐임"
+    else:
+        situation = "비교한 모든 기간에서 합계가 맞지 않음"
+    reason = f"{situation}. 계산 관계가 잘못 선언된 것일 수 있음"
     return [
         replace(f, verdict=Verdict.POSSIBLE, reason=reason) if f.verdict is Verdict.ERROR else f
         for f in findings

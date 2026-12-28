@@ -142,8 +142,13 @@ def build(path: Path, spec: ReportSpec) -> Path:
 def load_case(relative: str) -> tuple[ReportSpec, dict[str, str]]:
     """규칙 테스트 사례(JSON)를 보고서와 기대 판정으로 바꾼다."""
     case: dict[str, Any] = json.loads((ROOT / relative).read_text(encoding="utf-8"))
+    decimals = str(case["decimals"])
+    facts = case["facts"]
     spec = ReportSpec(
-        facts=[FactSpec(c, str(v), str(case["decimals"])) for c, v in case["facts"].items()],
+        # 기간이나 자본 구성요소가 필요한 사례는 목록으로, 나머지는 {항목: 값}으로 적는다.
+        facts=[FactSpec(**fact, decimals=decimals) for fact in facts]
+        if isinstance(facts, list)
+        else [FactSpec(c, str(v), decimals) for c, v in facts.items()],
         relations=[
             RelationSpec(r["total"], {c: str(w) for c, w in r["items"].items()})
             for r in case["relations"]
