@@ -1,4 +1,4 @@
-"""검증 한 건: 조회 → 검증 → 설명. 단계마다 기록을 남긴다."""
+"""검증 한 건: 조회 → 검증 → 설명 → 매핑. 단계마다 기록을 남긴다."""
 
 import hashlib
 import time
@@ -7,9 +7,10 @@ from collections import Counter
 from collections.abc import Mapping
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Protocol
+from typing import Any, Protocol
 
-from worker.harness.explain import Explanation, Model, explain
+from worker.harness.explain import Attempt, Explanation, Model, explain
+from worker.harness.link import Link, link_rows
 from worker.harness.model import Endpoint, ModelError, Reply
 from worker.harness.trace import Trace
 from worker.normalize.schema import Normalized, normalize
@@ -61,6 +62,8 @@ class Verification:
     findings: tuple[Finding, ...]
     # 모델에 원인을 물을 지적만 있다. 판정은 findings의 것이고 여기서 바뀌지 않는다.
     explanations: Mapping[Finding, Explanation] = field(default_factory=dict)
+    # 코드가 감사보고서에서 짝을 찾지 못한 줄을 모델에 물은 결과. findings에는 넣지 않는다.
+    links: tuple[Link, ...] = ()
 
 
 def verify_filing(
@@ -72,13 +75,15 @@ def verify_filing(
     _record_reading(trace, file, body, normalized, source, time.monotonic() - started)
 
     findings: list[Finding] = []
-    for rule in load_rules(ROOT):
+    rules = load_rules(ROOT)
+    for rule in rules:
         started = time.monotonic()
         found = _check(normalized.report, source, rule)
         _record_rule(trace, rule, found, time.monotonic() - started)
         findings += found
 
     explanations = {}
+    links: list[Link] = []
     if model is not None:
         tables = SumTables(normalized.report)
         # 제출 전 파일은 회사 밖으로 보내지 않는다.
@@ -88,7 +93,12 @@ def verify_filing(
             if explanation is not None:
                 explanations[finding] = explanation
                 _record_explanation(trace, model.endpoint, finding, explanation)
-    return Verification(normalized, source.problem, tuple(findings), explanations)
+        for rule in rules:
+            if rule.check is Check.AUDITED_AMOUNT:
+                for link in link_rows(rule, source.statements, source.audited, asked):
+                    links.append(link)
+                    _record_link(trace, model.endpoint, rule, link)
+    return Verification(normalized, source.problem, tuple(findings), explanations, tuple(links))
 
 
 class _Blocked:
@@ -189,17 +199,7 @@ def _record_explanation(
         "options": endpoint.options,
         "state": result.state,
         "reason": result.reason,
-        "attempts": [
-            {
-                # 서버가 실제로 쓴 모델.
-                "model": attempt.reply.model,
-                "seconds": attempt.reply.seconds,
-                "finished": attempt.reply.finished,
-                "usage": {k: attempt.reply.usage[k] for k in _USAGE if k in attempt.reply.usage},
-                "problems": len(attempt.problems),
-            }
-            for attempt in result.attempts
-        ],
+        "attempts": _attempt_facts(result.attempts),
     }
     content = {
         "statement": finding.statement,
@@ -209,16 +209,60 @@ def _record_explanation(
         "row": result.row,
         "label": result.label,
         "text": result.text,
-        "attempts": [
-            {
-                "asked": attempt.asked,
-                "answer": attempt.reply.content,
-                "problems": attempt.problems,
-            }
-            for attempt in result.attempts
-        ],
+        "attempts": _attempt_contents(result.attempts),
     }
     trace.add("설명", facts, content)
+
+
+def _record_link(trace: Trace, endpoint: Endpoint, rule: Rule, link: Link) -> None:
+    facts = {
+        "rule": rule.id,
+        "version": rule.version,
+        "model": endpoint.name,
+        "max_tokens": endpoint.max_tokens,
+        "options": endpoint.options,
+        "state": link.state,
+        "reason": link.reason,
+        "candidates": link.candidates,
+        "verdicts": dict(Counter(finding.verdict for finding in link.findings)),
+        "attempts": _attempt_facts(link.attempts),
+    }
+    content = {
+        "statement": link.statement,
+        "scope": link.scope,
+        "label": link.label,
+        "line": link.line,
+        "target": link.target,
+        "text": link.text,
+        "findings": [asdict(finding) for finding in link.findings],
+        "attempts": _attempt_contents(link.attempts),
+    }
+    trace.add("매핑", facts, content)
+
+
+def _attempt_facts(attempts: tuple[Attempt, ...]) -> list[dict[str, Any]]:
+    return [
+        {
+            # 서버가 실제로 쓴 모델.
+            "model": attempt.reply.model,
+            "seconds": attempt.reply.seconds,
+            "finished": attempt.reply.finished,
+            "usage": {k: attempt.reply.usage[k] for k in _USAGE if k in attempt.reply.usage},
+            "problems": len(attempt.problems),
+        }
+        for attempt in attempts
+    ]
+
+
+def _attempt_contents(attempts: tuple[Attempt, ...]) -> list[dict[str, Any]]:
+    return [
+        {
+            "asked": attempt.asked,
+            "answer": attempt.reply.content,
+            "problems": attempt.problems,
+        }
+        for attempt in attempts
+    ]
 
 
 def _digest(path: Path) -> str:
