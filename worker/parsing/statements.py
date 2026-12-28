@@ -17,17 +17,16 @@ from lxml import etree
 from worker.parsing.body import Statement, TableKey, read_columns
 from worker.parsing.document import (
     CELL_TAGS,
+    UNMARKED_SCOPE,
     DocumentFormatError,
     cell_text,
     read_cell,
     read_document,
+    statement_groups,
 )
 from worker.parsing.model import Period, Precision, Scope
 from worker.parsing.table import parse_fragment, read_unit, source_line
 
-_GROUP = re.compile(
-    r'<TABLE-GROUP ACLASS="\{XBRL\}(BS|IS|CIS|EF|CF)_([CS])\d*".*?</TABLE-GROUP>', re.DOTALL
-)
 _STATEMENTS = {
     "BS": Statement.FINANCIAL_POSITION,
     "IS": Statement.PROFIT_OR_LOSS,
@@ -35,7 +34,6 @@ _STATEMENTS = {
     "EF": Statement.CHANGES_IN_EQUITY,
     "CF": Statement.CASH_FLOWS,
 }
-_SCOPES = {"C": Scope.CONSOLIDATED, "S": Scope.SEPARATE}
 _DATE = r"(\d{4})\.(\d{2})\.(\d{2})"
 _TERM = re.compile(rf"(.*\S)\s+{_DATE}(?: 현재| 부터 {_DATE} 까지)")
 # 표의 단위가 천원이어도 주당이익은 원으로 적고 이름에 단위를 붙인다.
@@ -79,10 +77,14 @@ def load_statements(path: Path) -> FilingStatements:
     file, text = read_document(path)
     rows: dict[TableKey, list[PrintedRow]] = defaultdict(list)
     problems: dict[TableKey, str] = {}
-    for match in _GROUP.finditer(text):
-        key = (_STATEMENTS[match[1]], _SCOPES[match[2]])
+    for group in statement_groups(text):
+        statement = _STATEMENTS[group.code]
+        if group.scope is None:
+            problems |= {(statement, scope): UNMARKED_SCOPE for scope in Scope}
+            continue
+        key = (statement, group.scope)
         try:
-            rows[key].extend(_read_group(match[0], key[0], text.count("\n", 0, match.start())))
+            rows[key].extend(_read_group(group.source, statement, group.lines_before))
         except etree.XMLSyntaxError:
             problems[key] = "표의 XML 형식이 깨져 있음"
         except ValueError as problem:

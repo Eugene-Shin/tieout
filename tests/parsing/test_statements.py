@@ -108,3 +108,28 @@ def test_unreadable_statement_is_reported(tmp_path: Path, group: str, reason: st
     found = load_statements(build_filing(tmp_path / "f.zip", group))
     assert found.rows == {}
     assert found.problems == {POSITION: reason}
+
+
+def test_unmarked_tables_are_consolidated_next_to_separate_ones(tmp_path: Path) -> None:
+    # 2022 사업연도까지의 이름. 손익계산서 두 표는 `IS2`, `IS3`으로 적었다.
+    profit = Tagged("당기순이익", "", ("10", "9"))
+    total = Tagged("총포괄이익", "", ("12", "8"))
+    path = build_filing(
+        tmp_path / "f.zip",
+        tagged("IS2", profit, terms=DURATION),
+        tagged("IS3", total, terms=DURATION),
+        tagged("BS_S", ASSETS),
+    )
+    found = load_statements(path)
+    rows = found.rows[Statement.PROFIT_OR_LOSS, Scope.CONSOLIDATED]
+    assert [row.label for row in rows] == ["당기순이익", "총포괄이익"]
+    assert found.problems == {}
+
+
+def test_unmarked_table_is_not_guessed(tmp_path: Path) -> None:
+    found = load_statements(build_filing(tmp_path / "f.zip", tagged("BS", ASSETS)))
+    assert found.rows == {}
+    assert found.problems == dict.fromkeys(
+        [(Statement.FINANCIAL_POSITION, scope) for scope in Scope],
+        "표에 연결·별도 표시가 없음",
+    )

@@ -88,7 +88,11 @@ def verify_audited_amounts(
         return (_whole(rule, None, None, "공시 원본이 없어 비교하지 않음"),)
     if not statements.rows and not statements.problems:
         return (_whole(rule, None, None, "XBRL 항목 이름이 붙은 재무제표를 찾지 못함"),)
-    findings: list[Finding] = []
+    findings = [
+        _whole(rule, statement, scope, f"{statement}를 읽지 못함: {problem}")
+        for (statement, scope), problem in statements.problems.items()
+        if scope in rule.applies_to.scopes and statement is not Statement.CHANGES_IN_EQUITY
+    ]
     for (statement, scope), rows in statements.rows.items():
         # 자본변동표는 감사보고서의 열이 어느 자본 구성요소인지 이름만으로 확실히 알 수 없다.
         if scope not in rule.applies_to.scopes or statement is Statement.CHANGES_IN_EQUITY:
