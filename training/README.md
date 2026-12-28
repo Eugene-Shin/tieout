@@ -3,6 +3,7 @@
 시험 학습(검증 우선 RL)에 필요한 것만 있다. 실행 방법, 장비 조건, 비용은 `docs/pilot-training.md`에 있다.
 
 - `problem.py` 학습 문제와 정답. 표는 `worker/verifier/table.py`, 질문과 답의 형식은 `worker/harness/prompt.py`의 것을 그대로 쓴다
+- `mapping.py` 항목 매핑 문제와 정답. 만드는 방법과 결과는 `docs/mapping-problems.md`에 있다
 - `inject/` 오류 주입기. 지금은 합계 표 하나에 오류 하나만 심는다
 - `datasets/` 문제 만들기와 난이도 필터
 - `rewards/` 보상 함수. `worker.verifier`를 그대로 쓴다

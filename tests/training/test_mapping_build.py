@@ -1,0 +1,171 @@
+import json
+from pathlib import Path
+
+import pytest
+
+from tests.notes_builder import paragraph, table, unit
+from tests.statements_builder import Tagged, audited, build_filing, tagged
+from training.datasets.mapping import OverlapError, closest, find_pairs, main
+from training.mapping import Kind, load_mapping
+
+# 이름, 감사보고서의 이름, 당기, 전기
+ROWS = (
+    ("유동자산", "Ⅰ. 유동자산", "9,000,000", "8,000,000"),
+    ("현금및현금성자산", "현금및현금성자산", "1,000,001", "1,100,002"),
+    ("유동재고자산", "재고자산", "2,000,003", "2,200,004"),
+    ("단기금융상품", "금융기관예치금", "3,000,005", "3,300,006"),
+    ("기타채권", "미수금및미수수익", "1,500,007", "1,600,008"),
+    ("선급비용", "선급제비용", "1,400,009", "1,700,010"),
+    ("유동파생상품자산", "파생상품", "110,011", "120,012"),
+    ("당기법인세자산", "선급법인세", "130,013", "140,014"),
+)
+
+
+def filing(path: Path, *notes: str, rows: tuple[tuple[str, str, str, str], ...] = ROWS) -> Path:
+    printed = [Tagged(name, "", (now, prior)) for name, _, now, prior in rows]
+    others = [(name, "", now, prior) for _, name, now, prior in rows]
+    return build_filing(
+        path,
+        tagged("BS_S", *printed),
+        "<TITLE>5. 재무제표 주석</TITLE>",
+        *notes,
+        "<TITLE>6. 배당에 관한 사항</TITLE>",
+        separate=[audited("재무상태표", *others)],
+    )
+
+
+def names(path: Path, kind: Kind) -> dict[str, str]:
+    return {p.item.name: p.names[1] for p in find_pairs(path) if p.kind is kind}
+
+
+def test_rows_with_the_same_two_amounts_and_other_names_are_pairs(tmp_path: Path) -> None:
+    found = names(filing(tmp_path / "a.zip"), Kind.AUDITED)
+    # 이름이 같은 줄은 코드가 이으므로 문제가 아니다.
+    assert set(found) == {row[0] for row in ROWS[2:]}
+    assert found["유동재고자산"] == "재고자산"
+
+
+def test_a_row_the_code_pairs_by_name_is_not_a_candidate(tmp_path: Path) -> None:
+    pair = find_pairs(filing(tmp_path / "a.zip"))[0]
+    offered = [place.name for place in pair.question(with_match=True).candidates]
+    assert offered == [row[1] for row in ROWS[2:]]
+
+
+def test_a_removed_match_leaves_no_trace(tmp_path: Path) -> None:
+    pair = find_pairs(filing(tmp_path / "a.zip"))[0]
+    text = pair.question(with_match=False).model_dump_json()
+    assert pair.names == ("유동재고자산", "재고자산")
+    # 바로 위 줄에도 남지 않아야 한다.
+    assert '"재고자산"' not in text
+    assert '"재고자산"' in pair.question(with_match=True).model_dump_json()
+
+
+@pytest.mark.parametrize(
+    "changed",
+    [
+        # 금액이 같은 줄이 둘이면 어느 쪽인지 알 수 없다.
+        ("상품", "저장품", "2,000,003", "2,200,004"),
+        # 이름이 서로 바뀌어 적힌 줄이다. 재고자산이라는 이름의 줄이 본문에 따로 있다.
+        ("재고자산", "상품", "777,777", "888,888"),
+    ],
+)
+def test_an_uncertain_pair_is_not_used(tmp_path: Path, changed: tuple[str, str, str, str]) -> None:
+    path = filing(tmp_path / "a.zip", rows=(*ROWS, changed))
+    assert "유동재고자산" not in names(path, Kind.AUDITED)
+
+
+def test_a_note_mark_does_not_make_another_name(tmp_path: Path) -> None:
+    rows = (*ROWS, ("영업권", "영업권 &lt;주석 27&gt;", "555,555", "444,444"))
+    assert "영업권" not in names(filing(tmp_path / "a.zip", rows=rows), Kind.AUDITED)
+
+
+def test_an_empty_prior_amount_is_not_enough(tmp_path: Path) -> None:
+    rows = (*ROWS, ("미수수익", "받을이자", "555,555", "-"))
+    assert "미수수익" not in names(filing(tmp_path / "a.zip", rows=rows), Kind.AUDITED)
+
+
+NOTE = (
+    paragraph("9. 재고자산"),
+    paragraph("당기말과 전기말 현재 재고자산의 내역은 다음과 같습니다."),
+    unit(),
+    table(
+        [("구분", "당기말", "전기말")],
+        ("제품", "1,500,000", "1,900,000"),
+        ("원재료", "500,003", "300,004"),
+        ("합 계", "2,000,003", "2,200,004"),
+    ),
+)
+
+
+def test_a_note_total_is_paired_with_the_statement_row(tmp_path: Path) -> None:
+    path = filing(tmp_path / "a.zip", *NOTE)
+    (pair,) = [p for p in find_pairs(path) if p.kind is Kind.NOTE]
+    question = pair.question(with_match=True)
+    assert (question.item.name, question.item.above) == ("합 계", "원재료")
+    assert "재고자산의 내역" in question.context
+    assert pair.names[1] == "유동재고자산"
+    # 재무제표의 어느 항목이든 될 수 있어 이름이 같은 줄도 후보에 둔다.
+    assert "현금및현금성자산" in [place.name for place in question.candidates]
+
+
+def test_a_note_that_does_not_say_current_or_noncurrent_is_not_used(tmp_path: Path) -> None:
+    rows = (*ROWS, ("비유동재고자산", "장기재고", "666,666", "333,333"))
+    path = filing(tmp_path / "a.zip", *NOTE, rows=rows)
+    assert names(path, Kind.NOTE) == {}
+
+
+def corpus(folder: Path) -> list[str]:
+    raw = folder / "document"
+    raw.mkdir()
+    lists = {"train": ["1", "2", "3"], "eval": ["4", "5"]}
+    for name, corps in lists.items():
+        for corp in corps:
+            filing(raw / f"r{corp}.zip", *NOTE)
+        rows = [{"corp": corp, "rcept": f"r{corp}"} for corp in corps]
+        (folder / f"{name}.json").write_text(json.dumps(rows), encoding="utf-8")
+    counts = ["--train-count", "8", "0", "--eval-count", "4", "0"]
+    files = ["--train", str(folder / "train.json"), "--eval", str(folder / "eval.json")]
+    return [*files, "--raw", str(raw), "--out", str(folder / "out"), *counts]
+
+
+def test_companies_and_kinds_are_split(tmp_path: Path) -> None:
+    assert main(corpus(tmp_path)) == 0
+    train = load_mapping(tmp_path / "out" / "train.jsonl")
+    evaluation = load_mapping(tmp_path / "out" / "eval.jsonl")
+    assert {p.corp_code for p in train} == {"1", "2", "3"}
+    assert {p.corp_code for p in evaluation} == {"4", "5"}
+    assert {p.kind for p in train} == {Kind.AUDITED}
+    # 넷 중 하나는 짝을 뺀 문제다.
+    assert sum(p.match is None for p in train) == len(train) // 4
+    assert len({p.id for p in (*train, *evaluation)}) == len(train) + len(evaluation)
+
+
+def test_the_same_question_from_another_year_is_used_once(tmp_path: Path) -> None:
+    arguments = corpus(tmp_path)
+    assert main(arguments) == 0
+    before = load_mapping(tmp_path / "out" / "train.jsonl")
+    filing(tmp_path / "document" / "old1.zip", *NOTE)
+    rows = json.loads((tmp_path / "train.json").read_text(encoding="utf-8"))
+    rows.append({"corp": "1", "rcept": "old1"})
+    (tmp_path / "train.json").write_text(json.dumps(rows), encoding="utf-8")
+    assert main(arguments) == 0
+    assert len(load_mapping(tmp_path / "out" / "train.jsonl")) == len(before)
+
+
+def test_easy_problems_do_not_fill_the_set(tmp_path: Path) -> None:
+    assert main(corpus(tmp_path)) == 0
+    train = [p for p in load_mapping(tmp_path / "out" / "train.jsonl") if p.match]
+    easy = sum(closest(p.question) == p.match for p in train)
+    assert 0 < easy < len(train) / 2
+
+
+def test_a_company_in_both_lists_is_an_error(tmp_path: Path) -> None:
+    arguments = corpus(tmp_path)
+    (tmp_path / "eval.json").write_text('[{"corp": "1", "rcept": "r1"}]', encoding="utf-8")
+    with pytest.raises(OverlapError):
+        main(arguments)
+
+
+def test_the_closest_name_is_the_code_only_answer(tmp_path: Path) -> None:
+    pairs = {p.names[0]: p for p in find_pairs(filing(tmp_path / "a.zip"))}
+    assert closest(pairs["유동재고자산"].question(with_match=True)) == "C01"
