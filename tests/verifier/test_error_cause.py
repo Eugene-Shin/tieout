@@ -75,3 +75,46 @@ def test_a_row_outside_the_table_is_not_possible() -> None:
 
 def test_no_error_is_never_a_possible_cause() -> None:
     assert not is_possible(broken(), ErrorCause.NONE, "R03")
+
+
+def test_a_missing_amount_is_the_empty_row_that_balances_the_table() -> None:
+    table = _replaced(2, 0)
+    assert is_possible(table, ErrorCause.MISSING, "R03")
+    assert not is_possible(table, ErrorCause.MISSING, "R02")
+    # 채워야 할 금액이 전기와 비슷해 흔적이 있다.
+    (missing,) = [e for e in explanations(table) if e.cause is ErrorCause.MISSING]
+    assert missing.traced
+
+
+def test_an_amount_moved_from_another_row_is_told_apart_by_the_prior_year() -> None:
+    # 재고(R03) 칸에 현금(R02)의 862를 옮겨 적었다. 어느 쪽을 고쳐도 합계는 맞는다.
+    table = _replaced(2, 862)
+    assert is_possible(table, ErrorCause.MOVED, "R03")
+    assert is_possible(table, ErrorCause.MOVED, "R02")
+    traced = {e.rows for e in explanations(table) if e.cause is ErrorCause.MOVED and e.traced}
+    assert traced == {frozenset({2})}
+
+
+def test_a_total_not_updated_for_one_item_points_at_the_total_and_the_item() -> None:
+    table = _replaced(0, 1204 - 415)
+    assert is_possible(table, ErrorCause.SUBTOTAL, "R01")
+    assert is_possible(table, ErrorCause.SUBTOTAL, "R03")
+    assert not is_possible(table, ErrorCause.SUBTOTAL, "R02")
+
+
+def test_unlisted_is_never_a_possible_cause() -> None:
+    assert not is_possible(_replaced(2, 0), ErrorCause.UNLISTED, "R03")
+
+
+def test_an_empty_row_that_cannot_balance_the_table_is_not_a_missing_amount() -> None:
+    # 1을 3배 항목 하나로 메우려면 1/3이 필요해 한 행의 잘못으로 볼 수 없다.
+    lines = (line("합계", 1205), *clean().lines[1:], line("기타", 0, weight=3))
+    table = clean().model_copy(update={"lines": lines})
+    assert not is_possible(table, ErrorCause.MISSING, "R05")
+
+
+def test_a_moved_amount_without_the_prior_year_leaves_no_trace() -> None:
+    lines = tuple(item.model_copy(update={"prior": None}) for item in _replaced(2, 862).lines)
+    table = clean().model_copy(update={"lines": lines})
+    assert is_possible(table, ErrorCause.MOVED, "R03")
+    assert not any(e.traced for e in explanations(table) if e.cause is ErrorCause.MOVED)
