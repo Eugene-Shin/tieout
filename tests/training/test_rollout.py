@@ -1,0 +1,160 @@
+"""vLLM과 학습을 번갈아 하는 생성기. vLLM은 GPU가 있어야 해서 가짜 생성기로 바꿔 확인한다."""
+
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+
+pytest.importorskip("trl")
+
+from safetensors.torch import load_file
+
+from tests.training.test_grpo import config_file, rollouts
+from training import grpo, rollout
+from training.grpo import main, read_tokenizer
+from training.rollout import Answers, VllmRollout
+
+PROMPT_A = [{"role": "user", "content": "가"}]
+PROMPT_B = [{"role": "user", "content": "나"}]
+
+
+class FakeTokenizer:
+    def apply_chat_template(self, messages: list[dict[str, str]], **_: object) -> list[int]:
+        return [ord(character) for character in messages[0]["content"]]
+
+
+class Recorder:
+    def __init__(self, fail: bool = False) -> None:
+        self.events: list[str] = []
+        self.calls: list[tuple[list[list[int]], int, Any]] = []
+        self.fail = fail
+
+    def generate(self, prompts: list[list[int]], n: int, _: int, adapter: Any) -> Answers:  # noqa: ANN401
+        self.events.append("generate")
+        self.calls.append((prompts, n, adapter))
+        if self.fail:
+            raise RuntimeError("생성 실패")
+        return [[([index, k], [-0.5, -0.1]) for k in range(n)] for index in range(len(prompts))]
+
+    def sleep(self) -> None:
+        self.events.append("sleep")
+
+    def wake(self) -> None:
+        self.events.append("wake")
+
+
+class FakeModel:
+    def save_pretrained(self, folder: str) -> None:
+        Path(folder).mkdir(parents=True)
+
+
+def trainer(step: int) -> Any:  # noqa: ANN401
+    return SimpleNamespace(state=SimpleNamespace(global_step=step), model=FakeModel())
+
+
+@pytest.fixture(autouse=True)
+def no_vllm(monkeypatch: pytest.MonkeyPatch) -> None:
+    """vLLM이 없는 곳에서는 LoRARequest 대신 저장한 폴더를 넘긴다."""
+    monkeypatch.setattr(rollout, "adapter_request", lambda folder, step: (folder, step))
+
+
+def generator(recorder: Recorder, folder: Path) -> VllmRollout:
+    return VllmRollout(
+        FakeTokenizer(), folder, 64, recorder.generate, recorder.sleep, recorder.wake
+    )
+
+
+def test_each_prompt_is_sent_once_and_answered_per_copy(tmp_path: Path) -> None:
+    recorder = Recorder()
+    result = generator(recorder, tmp_path)([PROMPT_A] * 3 + [PROMPT_B] * 3, trainer(0))
+    ((prompts, n, _),) = recorder.calls
+    assert prompts == [[ord("가")], [ord("나")]]
+    assert n == 3
+    assert result["prompt_ids"] == [[ord("가")]] * 3 + [[ord("나")]] * 3
+    assert result["completion_ids"] == [[0, 0], [0, 1], [0, 2], [1, 0], [1, 1], [1, 2]]
+    assert result["logprobs"] == [[-0.5, -0.1]] * 6
+    assert recorder.events == ["wake", "generate", "sleep"]
+
+
+def test_a_new_adapter_is_sent_after_each_step(tmp_path: Path) -> None:
+    recorder = Recorder()
+    generate = generator(recorder, tmp_path)
+    for step in (0, 0, 1):
+        generate([PROMPT_A] * 2, trainer(step))
+    adapters = [call[2] for call in recorder.calls]
+    assert adapters == [(tmp_path / "step-0", 0)] * 2 + [(tmp_path / "step-1", 1)]
+    # 다 쓴 어댑터는 지운다.
+    assert [folder.name for folder in tmp_path.iterdir()] == ["step-1"]
+
+
+def test_each_step_gets_its_own_lora_number(tmp_path: Path) -> None:
+    pytest.importorskip("vllm")
+    first, second = (rollout.adapter_request(tmp_path, step) for step in (0, 1))
+    assert first.lora_int_id != second.lora_int_id
+
+
+def test_vllm_sleeps_again_when_generation_fails(tmp_path: Path) -> None:
+    recorder = Recorder(fail=True)
+    with pytest.raises(RuntimeError):
+        generator(recorder, tmp_path)([PROMPT_A] * 2, trainer(0))
+    assert recorder.events == ["wake", "generate", "sleep"]
+
+
+def test_prompts_with_different_answer_counts_are_refused(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="응답 수"):
+        generator(Recorder(), tmp_path)([PROMPT_A] * 2 + [PROMPT_B], trainer(0))
+
+
+def fake_vllm(model: Path, monkeypatch: pytest.MonkeyPatch) -> list[Any]:
+    """vLLM 대신 정해진 답을 낸다. 어댑터 경로만 기록한다."""
+    tokenizer = read_tokenizer(str(model))
+    reply = tokenizer.encode("<|channel>thought\n짧게<channel|>{}<turn|>", add_special_tokens=False)
+    adapters: list[Any] = []
+
+    def start(*_: object) -> Any:  # noqa: ANN401
+        def generate(prompts: list[list[int]], n: int, _: int, adapter: Any) -> Answers:  # noqa: ANN401
+            adapters.append(adapter)
+            return [[(reply, [-1.0] * len(reply)) for _ in range(n)] for _ in prompts]
+
+        return generate, lambda: None, lambda: None
+
+    monkeypatch.setattr(grpo, "start_vllm", start)
+    return adapters
+
+
+def test_grpo_trains_on_answers_from_the_generator(
+    tiny: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    adapters = fake_vllm(tiny, monkeypatch)
+    # 48GB 설정처럼 4비트 전문가 층, 활성값 다시 계산하기와 함께 돌린다.
+    path = config_file(
+        tmp_path, tiny, eval_strategy="no", eval_on_start=False, gradient_checkpointing=True
+    )
+    extra = "generator: vllm\nexperts_4bit: true\n"
+    path.write_text(path.read_text(encoding="utf-8") + extra, encoding="utf-8")
+    assert main(["train", str(path)]) == 0
+    assert [row["step"] for row in rollouts(tmp_path, "train")] == [0, 0, 1, 1]
+    assert all(row["content"] == "{}" for row in rollouts(tmp_path, "train"))
+    assert [step for _, step in adapters] == [0, 1]
+
+
+def test_training_continues_from_a_given_adapter(
+    tiny: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    first = tmp_path / "first"
+    path = config_file(first, tiny, max_steps=1, eval_strategy="no", eval_on_start=False)
+    assert main(["train", str(path)]) == 0
+    start = first / "run" / "adapter"
+
+    adapters = fake_vllm(tiny, monkeypatch)
+    second = tmp_path / "second"
+    path = config_file(second, tiny, max_steps=1, eval_strategy="no", eval_on_start=False)
+    extra = f"generator: vllm\ninit_adapter: {start}\n"
+    path.write_text(path.read_text(encoding="utf-8") + extra, encoding="utf-8")
+    assert main(["train", str(path)]) == 0
+    # 첫 생성에 붙는 어댑터가 넘겨받은 어댑터와 같다.
+    given = load_file(start / "adapter_model.safetensors")
+    used = load_file(adapters[0][0] / "adapter_model.safetensors")
+    assert given.keys() == used.keys()
+    assert all(given[name].equal(used[name]) for name in given)
