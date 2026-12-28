@@ -56,7 +56,7 @@ COMPARISON_CORPS = frozenset(
 # 합계를 뺀 세부 항목 수. 너무 적으면 추측으로 맞고, 많으면 프롬프트가 길어진다.
 MIN_ITEMS, MAX_ITEMS = 3, 30
 # 목록에 없음, 후보 여럿, 오류 둘은 설명이 겹치는 표에서만 만들어져 비율(--shares)로만 넣는다.
-ERRORS: tuple[Kind, ...] = LISTED
+ERRORS: tuple[Cause, ...] = LISTED
 # 원인 하나에 살펴볼 표의 수.
 _MAX_TABLES = 6
 _WORKERS = 4

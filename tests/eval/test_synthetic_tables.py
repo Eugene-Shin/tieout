@@ -10,6 +10,7 @@ from tests.training.test_build import spec
 from tests.xbrl_builder import build
 from training.inject.calculation import is_decidable
 from training.problem import Cause, Problem, load_problems
+from worker.verifier.error_cause import UNPLACED
 
 COUNT = 12
 
@@ -31,7 +32,7 @@ def test_every_type_gets_the_same_number(tmp_path: Path) -> None:
     out = tmp_path / "out"
     assert main([*_corpus(tmp_path), "--out", str(out), "--each", "3"]) == 0
     clear = load_problems(out / "clear.jsonl")
-    listed = [cause for cause in Cause if cause is not Cause.UNLISTED]
+    listed = [cause for cause in Cause if cause not in UNPLACED]
     assert Counter(p.cause for p in clear) == dict.fromkeys(listed, 3)
     assert all(is_decidable(p) for p in clear if p.cause is not Cause.NONE)
     unclear = load_problems(out / "unclear.jsonl")
