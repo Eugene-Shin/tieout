@@ -166,14 +166,14 @@ def test_verify_runs_rules_only_on_their_reports(
     half = replace(spec, document={"DocumentTitle": [("ko", "반기보고서")]})
     assert main(["verify", str(build(tmp_path / "h.zip", half))]) == 1
     out = capsys.readouterr().out
-    # 합계 규칙은 반기보고서에도 쓰고, 나머지 다섯은 사업보고서에만 쓴다.
+    # 합계 규칙은 반기보고서에도 쓰고, 나머지 여섯은 사업보고서에만 쓴다.
     assert "[오류]" in out
-    assert out.count("반기보고서에는 적용하지 않는 규칙 1건") == 5
+    assert out.count("반기보고서에는 적용하지 않는 규칙 1건") == 6
     unknown = replace(spec, document={})
     assert main(["verify", str(build(tmp_path / "u.zip", unknown))]) == 0
     out = capsys.readouterr().out
     assert "[오류]" not in out
-    assert out.count("보고서 종류를 알 수 없음: 표시 없음 1건") == 10
+    assert out.count("보고서 종류를 알 수 없음: 표시 없음 1건") == 11
 
 
 def test_verify_groups_periods_and_counts_what_was_not_checked(
