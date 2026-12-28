@@ -74,7 +74,7 @@ class PairDiff:
     compared: int
     # 합계는 같은데 더하는 항목이나 더하고 빼는 방향을 고친 계산식의 수.
     formulas: int
-    # 고치기 전 공시의 가장 최근 자산총계. 연결이 있으면 연결이다.
+    # 고친 뒤의 가장 최근 자산총계. 연결이 있으면 연결이다. 고치기 전 값은 틀렸을 수 있다.
     assets: Decimal | None
 
     @property
@@ -96,7 +96,7 @@ def compare_reports(before: Path, after: Path) -> PairDiff:
         _changes(*amounts, statements, labels),
         compared=len(amounts[0].keys() & amounts[1].keys()),
         formulas=_changed_formulas(old, new),
-        assets=_total_assets(amounts[0]),
+        assets=_total_assets(amounts[1]),
     )
 
 

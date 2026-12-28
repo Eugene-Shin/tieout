@@ -120,6 +120,8 @@ def test_decodes_cp949_even_if_declared_utf8() -> None:
         ("전기 오류 수정으로 재무제표 재작성", Reason.RESTATEMENT),
         ("증권선물위원회의 감리 지적사항", Reason.RESTATEMENT),
         ("매출인식시기 오류와 관련하여 재무제표를 재작성", Reason.RESTATEMENT),
+        ("수익인식기준 오류로 인한 정정", Reason.RESTATEMENT),
+        ("공사진행률 오류에 대한 영향 조정", Reason.RESTATEMENT),
         ("기재 오류, 재무제표 재작성", Reason.REISSUE),
         ("재감사에 따른 재무제표 재작성", Reason.REISSUE),
         ("감사보고서 제출에 따른 정정", Reason.AUDIT),
@@ -297,7 +299,7 @@ def test_legacy_filing_lists_only_changed_items(tmp_path: Path) -> None:
         "ifrs-full_Assets": ("재무상태표",),
         "ifrs-full_Unlisted": (),
     }
-    assert result.assets == Decimal(5000000)
+    assert result.assets == Decimal(-5000000)
 
 
 def test_notes_and_missing_zeros_are_ignored(tmp_path: Path) -> None:
