@@ -7,7 +7,7 @@ from tests.harness.test_explain import Script
 from training.measure_coverage import Question, main, measure, summary
 from worker.harness.model import ModelError, Reply
 
-LIMITS = (100, 200)
+LIMIT = 100
 
 
 def _priced(content: str, cost: float) -> Reply:
@@ -35,8 +35,8 @@ def test_the_summary_counts_answers_and_chance(tmp_path: Path) -> None:
     questions, out = _questions(3), tmp_path / "r.jsonl"
     answers = [answer(["P01"], ALL), answer(["P01"], ["A01"]), answer(["P01"], ALL), answer([], [])]
     measure(questions, out, Script(*answers))
-    text = summary(questions, out, LIMITS)
-    assert "상한 100토큰: 3개 물음, 묶음을 찾음 2 (첫 답 1)" in text
+    text = summary(questions, out, LIMIT)
+    assert "답함 3/3, 묶음을 찾음 2\n  첫 답 1, 되물은 답 1\n" in text
     assert "금액을 무작위로 바꿔도 맞은 것 0/2000" in text
 
 
@@ -46,7 +46,7 @@ def test_only_failed_questions_are_asked_again(tmp_path: Path) -> None:
     model = Script(answer(["P01"], ALL))
     measure(questions, out, model)
     assert len(model.asked) == 1
-    assert "2개 물음, 묶음을 찾음 1" in summary(questions, out, LIMITS)
+    assert "답함 2/2, 묶음을 찾음 1" in summary(questions, out, LIMIT)
 
 
 @pytest.mark.parametrize(("budget", "asked"), [(0.25, 3), (None, 4)])
@@ -55,36 +55,29 @@ def test_asking_stops_at_the_budget(tmp_path: Path, budget: float | None, asked:
     out = tmp_path / "r.jsonl"
     measure(_questions(4), out, model, budget=budget)
     assert len(model.asked) == asked
-    assert f"비용 {asked / 10:.4f}달러" in summary(_questions(4), out, LIMITS)
+    assert f"비용 {asked / 10:.4f}달러" in summary(_questions(4), out, LIMIT)
 
 
-def test_only_cut_questions_are_asked_with_a_longer_limit(tmp_path: Path) -> None:
+def test_groups_found_by_answers_over_the_service_limit_are_counted_apart(tmp_path: Path) -> None:
     questions, out = _questions(3), tmp_path / "r.jsonl"
-    cut = Reply("", False, "base", {"completion_tokens": 100}, 0.1)
-    # 0번은 두 번 모두 잘리고, 1번은 잘린 뒤 찾고, 2번은 잘리지 않고 없다고 답한다.
-    measure(questions, out, Script(cut, cut, cut, answer(["P01"], ALL), answer([], [])))
-    longer = Script(answer(["P01"], ALL))
-    measure(questions, out, longer, longer=True)
-    assert len(longer.asked) == 1
-    text = summary(questions, out, LIMITS)
-    assert "상한 100토큰: 3개 물음, 묶음을 찾음 1" in text
+    long = Reply(answer(["P01"], ALL), True, "base", {"completion_tokens": 101}, 0.1)
+    cut = Reply("", False, "base", {"completion_tokens": 200}, 0.1)
+    measure(questions, out, Script(answer(["P01"], ALL), long, cut, cut))
+    text = summary(questions, out, LIMIT)
+    assert "100토큰 안에서 1, 넘겨서 1" in text
+    assert "100토큰을 넘긴 답이 있는 질문 2" in text
     assert "답이 잘려 찾지 못함 1," in text
-    assert "상한 200토큰: 1개 물음, 묶음을 찾음 1" in text
-    assert "모두 합쳐 묶음을 찾음 2/3" in text
-    # 다시 실행해도 이미 답한 질문은 묻지 않는다.
-    measure(questions, out, Script(), longer=True)
 
 
 def test_groups_are_counted_with_and_without_needless_lines(tmp_path: Path) -> None:
     question = Question(id="0", table=table(("이자수익", 500, 3)))
     questions, out = [question, question.model_copy(update={"id": "1"})], tmp_path / "r.jsonl"
     measure(questions, out, Script(answer(["P01"], ALL), answer(["P01"], [*ALL, "A05"])))
-    assert "고른 줄이 모두 필요함 1, 필요 없는 줄을 뺀 뒤 맞음 1" in summary(questions, out, LIMITS)
+    assert "고른 줄이 모두 필요함 1, 필요 없는 줄을 뺀 뒤 맞음 1" in summary(questions, out, LIMIT)
 
 
 def test_an_answer_of_no_group_after_a_cut_one_is_not_cut(tmp_path: Path) -> None:
     questions, out = _questions(1), tmp_path / "r.jsonl"
     cut = Reply("", False, "base", {"completion_tokens": 100}, 0.1)
     measure(questions, out, Script(cut, answer([], [])))
-    measure(questions, out, Script(), longer=True)
-    assert "답이 잘려 찾지 못함 0," in summary(questions, out, LIMITS)
+    assert "답이 잘려 찾지 못함 0," in summary(questions, out, LIMIT)

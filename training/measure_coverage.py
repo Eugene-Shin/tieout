@@ -6,7 +6,7 @@
 
 묻는 말과 확인은 서비스(worker/harness/coverage.py)의 것을 그대로 쓴다. 질문 파일에는 실제 공시의
 줄 이름과 금액이 들어가므로 커밋하지 않는다. ask를 다시 실행하면 이미 답한 질문은 건너뛴다.
---longer를 주면 답이 잘려 묶음을 찾지 못한 질문만 그 길이까지 다시 묻고 결과를 따로 센다.
+--max-tokens로 서비스보다 길게 답하게 하면, 서비스의 상한을 넘긴 답으로 찾은 묶음을 따로 센다.
 """
 
 import argparse
@@ -62,8 +62,6 @@ class Result(BaseModel):
     finished: tuple[bool, ...] = ()
     tokens: tuple[int, ...] = ()
     cost: float = 0
-    # 답이 잘린 질문을 더 긴 상한으로 다시 물은 것.
-    longer: bool = False
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -79,7 +77,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     ask.add_argument("--sample", type=int, help="무작위로 고를 질문 수. 없으면 모두")
     ask.add_argument("--budget", type=float, help="쓴 돈이 이 달러를 넘으면 더 묻지 않는다")
     ask.add_argument("--workers", type=int, default=8)
-    ask.add_argument("--longer", type=int, help="잘린 질문만 다시 물을 때의 답 토큰 상한")
+    ask.add_argument("--max-tokens", type=int, help="답 토큰 상한. 없으면 서비스와 같다")
     args = parser.parse_args(argv)
     if args.command == "build":
         count = _build(args.documents, args.questions)
@@ -89,20 +87,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.sample is not None:
         questions = random.Random(0).sample(questions, min(args.sample, len(questions)))  # noqa: S311
     endpoint = load_endpoints()[args.model]
-    limits = [endpoint.max_tokens, *([args.longer] if args.longer else [])]
+    limit = args.max_tokens or endpoint.max_tokens
     with httpx.Client(timeout=_TIMEOUT) as http:
-        for limit in limits:
-            model = ChatModel(endpoint.model_copy(update={"max_tokens": limit}), http)
-            longer = limit != endpoint.max_tokens
-            measure(
-                questions,
-                args.results,
-                model,
-                budget=args.budget,
-                workers=args.workers,
-                longer=longer,
-            )
-    print(summary(questions, args.results, limits))
+        model = ChatModel(endpoint.model_copy(update={"max_tokens": limit}), http)
+        measure(questions, args.results, model, budget=args.budget, workers=args.workers)
+    print(summary(questions, args.results, endpoint.max_tokens))
     return 0
 
 
@@ -149,15 +138,10 @@ def measure(
     *,
     budget: float | None = None,
     workers: int = 1,
-    longer: bool = False,
 ) -> None:
-    """longer면 앞서 답이 잘려 묶음을 찾지 못한 질문만 묻는다."""
     before = _results(results)
     # 답을 받지 못한 질문은 다시 묻는다.
-    done = {row.id for row in before if row.longer is longer and row.state is not State.FAILED}
-    if longer:
-        cut = {row.id for row in before if not row.longer and _is_cut(row)}
-        questions = [question for question in questions if question.id in cut]
+    done = {row.id for row in before if row.state is not State.FAILED}
     lock, costs = Lock(), [row.cost for row in before]
     results.parent.mkdir(parents=True, exist_ok=True)
 
@@ -165,7 +149,6 @@ def measure(
         if budget is not None and sum(costs) >= budget:
             return
         row = _result(question, *choose(question.table, model))
-        row = row.model_copy(update={"longer": longer})
         with lock, results.open("a", encoding="utf-8") as file:
             costs.append(row.cost)
             file.write(f"{row.model_dump_json()}\n")
@@ -204,36 +187,34 @@ def _is_cut(row: Result) -> bool:
     return not all(row.finished) and bool(row.problems[-1])
 
 
-def summary(questions: Sequence[Question], results: Path, limits: Sequence[int]) -> str:
-    """limits는 처음 물을 때와 잘린 질문을 다시 물을 때의 답 토큰 상한."""
+def summary(questions: Sequence[Question], results: Path, limit: int) -> str:
+    """limit은 서비스의 답 토큰 상한. 이보다 긴 답이 있어야 찾은 묶음을 나눠 센다."""
     tables = {question.id: question.table for question in questions}
     # 답을 받지 못해 다시 물은 질문은 마지막 답만 센다.
-    rows = {(row.longer, row.id): row for row in _results(results) if row.id in tables}.values()
-    parts = [[row for row in rows if row.longer is longer] for longer in (False, True)]
-    lines = [f"질문 {len(questions)}개"]
-    for limit, asked in zip(limits, parts, strict=False):
-        found = [row for row in asked if row.audited]
-        exact = sum(_is_exact(row) for row in found)
-        lines += [
-            f"상한 {limit:,}토큰: {len(asked)}개 물음, 묶음을 찾음 {len(found)}"
-            f" (첫 답 {sum(len(row.answers) == 1 for row in found)})",
-            f"  고른 줄이 모두 필요함 {exact}, 필요 없는 줄을 뺀 뒤 맞음 {len(found) - exact}",
-            f"  답이 잘려 찾지 못함 {sum(map(_is_cut, asked))},"
-            f" 답을 받지 못함 {sum(row.state is State.FAILED for row in asked)}",
-        ]
-    # 처음에 찾은 질문은 다시 묻지 않으므로 겹치지 않는다.
+    rows = {row.id: row for row in _results(results) if row.id in tables}.values()
     found = [row for row in rows if row.audited]
+    first = sum(len(row.answers) == 1 for row in found)
+    short = sum(max(row.tokens) <= limit for row in found)
+    exact = sum(_is_exact(row) for row in found)
     rng = random.Random(0)  # noqa: S311
     changed = sum(_with_other_amount(tables[r.id], r, rng) for r in found for _ in range(_TRIALS))
     picked = sum(_with_other_lines(tables[r.id], r, rng) for r in found for _ in range(_TRIALS))
     trials = len(found) * _TRIALS
-    lines += [
-        f"모두 합쳐 묶음을 찾음 {len(found)}/{len(questions)}",
-        f"설명할 줄의 금액을 무작위로 바꿔도 맞은 것 {changed}/{trials}",
-        f"같은 수의 다른 줄을 무작위로 골라 맞은 것 {picked}/{trials}",
-        f"비용 {sum(row.cost for row in _results(results)):.4f}달러",
-    ]
-    return "\n".join(lines)
+    return "\n".join(
+        [
+            f"답함 {len(rows)}/{len(questions)}, 묶음을 찾음 {len(found)}",
+            f"  첫 답 {first}, 되물은 답 {len(found) - first}",
+            f"  {limit:,}토큰 안에서 {short}, 넘겨서 {len(found) - short}",
+            f"  고른 줄이 모두 필요함 {exact}, 필요 없는 줄을 뺀 뒤 맞음 {len(found) - exact}",
+            f"{limit:,}토큰을 넘긴 답이 있는 질문"
+            f" {sum(max(row.tokens, default=0) > limit for row in rows)}",
+            f"답이 잘려 찾지 못함 {sum(map(_is_cut, rows))},"
+            f" 답을 받지 못함 {sum(row.state is State.FAILED for row in rows)}",
+            f"설명할 줄의 금액을 무작위로 바꿔도 맞은 것 {changed}/{trials}",
+            f"같은 수의 다른 줄을 무작위로 골라 맞은 것 {picked}/{trials}",
+            f"비용 {sum(row.cost for row in _results(results)):.4f}달러",
+        ]
+    )
 
 
 def _is_exact(row: Result) -> bool:
