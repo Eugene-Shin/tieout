@@ -6,6 +6,7 @@ DART는 재무제표 표를 `{XBRL}BS_C`처럼 이름이 붙은 묶음으로 나
 """
 
 import re
+from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import date
 from enum import StrEnum
@@ -109,12 +110,12 @@ def _read_group(source: str, statement: Statement, lines_before: int) -> BodyTab
         dates = _column_dates(title, columns)
 
     rows: list[BodyRow] = []
-    for row in grids[0].iterfind("TBODY/TR"):
-        label, *cells = [cell_text(cell) for cell in row.iterchildren(*CELL_TAGS)] or [""]
-        if len(cells) != len(columns):
-            raise DocumentFormatError(f"'{label}' 행의 칸 수가 머리글과 다름")
+    for row, label, cells in read_rows(grids[0], len(columns)):
         line = lines_before + _line(row)
-        rows.append(BodyRow(label, tuple(read_cell(text, precision) for text in cells), line))
+        amounts = tuple(read_cell(cell_text(cell), precision) for cell in cells)
+        if not amounts:
+            raise DocumentFormatError(f"'{label}' 행의 칸 수가 머리글과 다름")
+        rows.append(BodyRow(label, amounts, line))
     return BodyTable(columns, dates, tuple(rows), precision)
 
 
@@ -128,7 +129,7 @@ def _precision(title: list[str]) -> Precision:
 
 
 def read_columns(table: etree._Element) -> tuple[str, ...]:
-    """머리글의 병합된 칸을 펼쳐 각 열의 맨 아래 이름을 돌려준다. 첫 열은 행 이름이라 뺀다."""
+    """머리글의 병합된 칸을 펼쳐 각 열의 맨 아래 이름을 돌려준다. 행 이름의 열은 뺀다."""
     header = table.findall("THEAD/TR")
     grid: dict[tuple[int, int], str] = {}
     for y, row in enumerate(header):
@@ -142,7 +143,47 @@ def read_columns(table: etree._Element) -> tuple[str, ...]:
     width = max((x for _, x in grid), default=-1) + 1
     if len(grid) != width * len(header) or any(y >= len(header) for y, _ in grid):
         raise DocumentFormatError("머리글의 병합된 칸이 맞지 않음")
-    return tuple(grid[(len(header) - 1, x)] for x in range(1, width))
+    return tuple(grid[(len(header) - 1, x)] for x in range(_label_width(table), width))
+
+
+def _label_width(table: etree._Element) -> int:
+    """행 이름이 차지하는 열의 수. 머리글의 첫 칸이 그만큼 병합되어 있다."""
+    first = next((cell for cell in table.iterfind("THEAD/TR/*") if cell.tag in CELL_TAGS), None)
+    return 1 if first is None else span(first, "COLSPAN")
+
+
+def read_rows(
+    table: etree._Element, columns: int
+) -> Iterator[tuple[etree._Element, str, list[etree._Element]]]:
+    """내용의 행마다 이름과 금액 칸을 돌려준다. 금액 없이 칸도 모자란 행은 칸이 비어 있다.
+
+    `자본의 변동`처럼 여러 행을 묶은 이름을 왼쪽 열에 병합한 표에서는 가장 오른쪽 이름을 쓴다.
+    """
+    width = _label_width(table)
+    names = [""] * width
+    # 위 행에서 병합되어 내려온 칸이 앞으로 몇 행 더 이어지는지.
+    below = [0] * width
+    for row in table.iterfind("TBODY/TR"):
+        cells = list(row.iterchildren(*CELL_TAGS))
+        amounts = cells[:]
+        x = 0
+        while x < width and (below[x] or amounts):
+            if below[x]:
+                below[x] -= 1
+                x += 1
+                continue
+            cell = amounts.pop(0)
+            merged = span(cell, "COLSPAN") if width > 1 else 1
+            names[x : x + merged] = [cell_text(cell), *[""] * (merged - 1)]
+            below[x : x + merged] = [span(cell, "ROWSPAN") - 1] * merged
+            x += merged
+        label = next((name for name in reversed(names) if name), "")
+        if x != width or len(amounts) != columns:
+            if any(cell_text(cell) for cell in cells[1:]):
+                label = cell_text(cells[0])
+                raise DocumentFormatError(f"'{label}' 행의 칸 수가 머리글과 다름")
+            amounts = []
+        yield row, label, amounts
 
 
 def _column_dates(title: list[str], columns: tuple[str, ...]) -> tuple[date, ...]:

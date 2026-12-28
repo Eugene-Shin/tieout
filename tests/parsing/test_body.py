@@ -71,6 +71,43 @@ def test_unmarked_tables_are_consolidated_next_to_separate_ones(tmp_path: Path) 
     assert values == {Scope.CONSOLIDATED: Decimal(900), Scope.SEPARATE: Decimal(700)}
 
 
+def test_row_names_in_several_merged_columns(tmp_path: Path) -> None:
+    # 묶음 이름을 왼쪽 칸에 세로로 병합한 자본변동표.
+    header = (
+        '<TR><TH COLSPAN="3" ROWSPAN="2"> </TH><TH COLSPAN="2">자본</TH></TR>'
+        "<TR><TH>자본금</TH><TH>자본 합계</TH></TR>"
+    )
+    rows = (
+        '<TR><TE COLSPAN="3">2025.01.01 (기초자본)</TE><TE>1</TE><TE>2</TE></TR>'
+        '<TR><TE ROWSPAN="3">자본의 변동</TE><TE COLSPAN="2">배당</TE><TE></TE><TE>3</TE></TR>'
+        '<TR><TE ROWSPAN="2">포괄손익</TE><TE>당기순이익</TE><TE></TE><TE>4</TE></TR>'
+        "<TR><TE></TE><TE></TE><TE>5</TE></TR>"
+        '<TR><TE COLSPAN="3">2025.12.31 (기말자본)</TE><TE>6</TE><TE>7</TE></TR>'
+    )
+    table = equity_statement(("자본금",), ("기말", "1"))
+    group = table_group(table).replace(table.header, header)
+    group = group.replace("<TR><TE>기말</TE><TE>1</TE></TR>", rows)
+    read = load_body(write_zip(tmp_path / "b.zip", {f"{RCEPT_NO}.xml": document(group)}))
+    assert read.problems == {}
+    assert read.tables[EF].columns == ("자본금", "자본 합계")
+    assert [(row.label, row.cells[1].value) for row in read.tables[EF].rows] == [
+        ("2025.01.01 (기초자본)", Decimal(2)),
+        ("배당", Decimal(3)),
+        ("당기순이익", Decimal(4)),
+        ("포괄손익", Decimal(5)),
+        ("2025.12.31 (기말자본)", Decimal(7)),
+    ]
+
+
+@pytest.mark.parametrize("name", ["<TE>기말</TE>", '<TE COLSPAN="3">기말</TE>'])
+def test_row_name_of_another_width_is_not_read(tmp_path: Path, name: str) -> None:
+    table = equity_statement(("자본금",), ("기말", "1"))
+    group = table_group(table).replace('<TH ROWSPAN="2">', '<TH ROWSPAN="2" COLSPAN="2">')
+    group = group.replace("<TE>기말</TE>", name)
+    read = load_body(write_zip(tmp_path / "b.zip", {f"{RCEPT_NO}.xml": document(group)}))
+    assert read.problems == {EF: "'기말' 행의 칸 수가 머리글과 다름"}
+
+
 @pytest.mark.parametrize("marked", ["BS_C", ""])
 def test_unmarked_table_is_not_guessed(tmp_path: Path, marked: str) -> None:
     tables = [replace(balance_sheet(("자산총계", "900", "800")), code="BS")]
