@@ -11,7 +11,7 @@ from decimal import Decimal
 from itertools import combinations
 
 # 줄이 많을수록 우연히 맞기 쉽고 사람이 확인하기도 어렵다.
-_MAX_LINES = 4
+MAX_LINES = 4
 
 
 @dataclass(frozen=True, slots=True)
@@ -60,7 +60,7 @@ def _zero_sums(lines: Sequence[Amounts], target: int) -> list[tuple[int, ...]]:
     amounts = [lines[i].values[0] for i in order]
     widest = max((lines[i].tolerance for i in others), default=Decimal(0))
     found: list[tuple[int, ...]] = []
-    for size in range(_MAX_LINES - 1):
+    for size in range(MAX_LINES - 1):
         for some in combinations(others, size):
             chosen = [lines[i] for i in (target, *some)]
             current = sum((line.values[0] for line in chosen), Decimal(0))
@@ -77,3 +77,42 @@ def _zero_sums(lines: Sequence[Amounts], target: int) -> list[tuple[int, ...]]:
                 ):
                     found.append(tuple(sorted((target, *some, last))))
     return found
+
+
+def chosen_group(
+    printed: Sequence[Amounts],
+    audited: Sequence[Amounts],
+    mine: Sequence[int],
+    theirs: Sequence[int],
+    target: int,
+) -> Group | None:
+    """고른 줄 안에서 target을 담고 두 기간 모두 맞는 묶음. 하나일 때만 돌려준다.
+
+    없어도 합이 맞는 줄은 설명에 필요 없으므로 뺀다. 줄 수는 부르는 쪽이 제한한다.
+    """
+    found: dict[frozenset[tuple[bool, int]], Group] = {}
+    for sign in (-1, 1):
+        rest = [
+            *((True, i, printed[i]) for i in mine if i != target),
+            *((False, i, _scaled(audited[i], sign)) for i in theirs),
+        ]
+        for size in range(1, len(rest) + 1):
+            for some in combinations(rest, size):
+                members = frozenset((ours, i) for ours, i, _ in some)
+                if any(smaller <= members for smaller in found):
+                    continue
+                if _is_zero([printed[target], *(line for _, _, line in some)]):
+                    ours = {target, *(i for is_ours, i, _ in some if is_ours)}
+                    others = tuple(i for is_ours, i, _ in some if not is_ours)
+                    found[members] = Group(tuple(sorted(ours)), others, opposite=sign > 0)
+    if len(found) != 1:
+        return None
+    (group,) = found.values()
+    return group if group.audited else None
+
+
+def _is_zero(lines: Sequence[Amounts]) -> bool:
+    tolerance = sum((line.tolerance for line in lines), Decimal(0))
+    return all(
+        abs(sum((line.values[year] for line in lines), Decimal(0))) <= tolerance for year in (0, 1)
+    )

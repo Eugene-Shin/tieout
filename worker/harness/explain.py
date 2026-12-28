@@ -3,7 +3,7 @@
 판정은 규칙 엔진이 낸 그대로 둔다. 모델이 끝내 맞히지 못하면 원인만 "확인 못 함"으로 남긴다.
 """
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Protocol
@@ -17,7 +17,7 @@ from worker.verifier.error_cause import (
     explanations,
     is_possible,
 )
-from worker.verifier.finding import Cause, Finding
+from worker.verifier.finding import Cause, Coverage, Finding
 from worker.verifier.table import RULE_ID, SumTable, SumTables
 
 MAX_CORRECTIONS = 2
@@ -46,6 +46,8 @@ class Explanation:
     cause: ErrorCause | None = None
     row: str | None = None
     label: str = ""
+    # 모델이 고르고 코드가 합을 확인한 줄 묶음.
+    coverage: Coverage | None = None
     # 모델이 쓴 문장. 문장 속 숫자는 확인하지 않는다.
     text: str = ""
     attempts: tuple[Attempt, ...] = ()
@@ -77,34 +79,49 @@ def explain(finding: Finding, tables: SumTables, model: Model) -> Explanation | 
 
 
 def _ask(table: SumTable, model: Model) -> Explanation:
-    asked = messages(table)
+    def check(content: str) -> tuple[Answer | None, tuple[str, ...]]:
+        answer = parse(content)
+        return answer, _problems(table, answer)
+
+    answer, attempts, failure = converse(messages(table), model, check)
+    if answer is None:
+        return failed(attempts, failure)
+    if answer.row is None:
+        # 코드가 확인할 행이 없어 가능한 원인으로 두지 않는다.
+        return Explanation(
+            State.UNCONFIRMED,
+            _UNPLACED_REASONS[answer.cause],
+            cause=answer.cause,
+            text=answer.explanation,
+            attempts=attempts,
+        )
+    return Explanation(
+        State.POSSIBLE,
+        cause=answer.cause,
+        row=answer.row,
+        label=table.lines[table.row_ids.index(answer.row)].label,
+        text=answer.explanation,
+        attempts=attempts,
+    )
+
+
+def converse[A](
+    asked: list[dict[str, str]],
+    model: Model,
+    check: Callable[[str], tuple[A | None, tuple[str, ...]]],
+    corrections: int = MAX_CORRECTIONS,
+) -> tuple[A | None, tuple[Attempt, ...], str]:
+    """코드의 확인을 통과할 때까지 되돌려 묻는다. 통과한 답, 주고받은 것, 모델 오류를 돌려준다."""
     attempts: list[Attempt] = []
-    for _ in range(1 + MAX_CORRECTIONS):
+    for _ in range(1 + corrections):
         try:
             reply = model.ask(asked)
         except ModelError as error:
-            return Explanation(State.FAILED, str(error), attempts=tuple(attempts))
-        answer = parse(reply.content)
-        problems = _problems(table, answer)
+            return None, tuple(attempts), str(error)
+        answer, problems = check(reply.content)
         attempts.append(Attempt(tuple(asked), reply, problems))
-        if answer is not None and answer.cause in UNPLACED and not problems:
-            # 코드가 확인할 행이 없어 가능한 원인으로 두지 않는다.
-            return Explanation(
-                State.UNCONFIRMED,
-                _UNPLACED_REASONS[answer.cause],
-                cause=answer.cause,
-                text=answer.explanation,
-                attempts=tuple(attempts),
-            )
-        if answer is not None and answer.row is not None and not problems:
-            return Explanation(
-                State.POSSIBLE,
-                cause=answer.cause,
-                row=answer.row,
-                label=table.lines[table.row_ids.index(answer.row)].label,
-                text=answer.explanation,
-                attempts=tuple(attempts),
-            )
+        if answer is not None and not problems:
+            return answer, tuple(attempts), ""
         # 끝맺지 못한 답에는 고칠 내용이 없어 처음부터 다시 묻는다.
         if reply.finished and reply.content:
             asked = [
@@ -112,8 +129,14 @@ def _ask(table: SumTable, model: Model) -> Explanation:
                 {"role": "assistant", "content": reply.content},
                 {"role": "user", "content": _feedback(problems)},
             ]
+    return None, tuple(attempts), ""
+
+
+def failed(attempts: tuple[Attempt, ...], failure: str) -> Explanation:
+    if failure:
+        return Explanation(State.FAILED, failure, attempts=attempts)
     reason = f"모델의 답이 {len(attempts)}번 모두 확인을 통과하지 못함"
-    return Explanation(State.UNCONFIRMED, reason, attempts=tuple(attempts))
+    return Explanation(State.UNCONFIRMED, reason, attempts=attempts)
 
 
 def _problems(table: SumTable, answer: Answer | None) -> tuple[str, ...]:
@@ -138,5 +161,5 @@ def _feedback(problems: Sequence[str]) -> str:
     listed = "\n".join(f"- {problem}" for problem in problems)
     return (
         f"코드로 확인했더니 답에 틀린 점이 있다.\n{listed}\n"
-        "표를 다시 보고 같은 출력 형식의 JSON 객체 하나만 출력한다."
+        "질문을 다시 보고 같은 출력 형식의 JSON 객체 하나만 출력한다."
     )
