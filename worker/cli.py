@@ -13,7 +13,7 @@ from worker.parsing.model import XbrlReport
 from worker.parsing.xbrl import XbrlFormatError, load_report
 from worker.verifier.calculation import verify_calculations
 from worker.verifier.finding import Finding, Verdict
-from worker.verifier.rule import RuleError, load_rules
+from worker.verifier.rule import Check, RuleError, load_rules
 
 ROOT = Path(__file__).resolve().parent.parent
 CACHE_DIR = ROOT / "data" / "raw" / "opendart"
@@ -97,7 +97,10 @@ def _relations(report: XbrlReport) -> int:
 
 def _verify(report: XbrlReport, show_all: bool) -> int:
     findings = [
-        finding for rule in load_rules(ROOT) for finding in verify_calculations(report, rule)
+        finding
+        for rule in load_rules(ROOT)
+        if rule.check is Check.CALCULATION_LINKBASE
+        for finding in verify_calculations(report, rule)
     ]
     for finding in findings:
         if show_all or finding.verdict is not Verdict.CONSISTENT:

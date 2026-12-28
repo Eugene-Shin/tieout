@@ -28,16 +28,21 @@ class Check(StrEnum):
     """규칙이 쓰는 검증 방식. 구현은 verifier/ 안에 있다."""
 
     CALCULATION_LINKBASE = "calculation_linkbase"
+    KISA_INVESTMENT_RATIO = "kisa_investment_ratio"
+    KISA_STAFF_RATIO = "kisa_staff_ratio"
 
 
 class ToleranceMethod(StrEnum):
     ROUND_TO_NEAREST = "xbrl_calculation_1_1_round_to_nearest"
+    ONE_DECIMAL = "one_decimal_unit"
+    LAST_DIGIT = "last_reported_digit_unit"
 
 
 class Report(StrEnum):
     ANNUAL = "사업보고서"
     HALF = "반기보고서"
     QUARTER = "분기보고서"
+    SECURITY = "정보보호 공시"
 
 
 class _Strict(BaseModel):
@@ -56,7 +61,8 @@ class Tolerance(_Strict):
 
 
 class AppliesTo(_Strict):
-    scopes: Annotated[tuple[Scope, ...], Field(min_length=1)]
+    # 비어 있으면 연결·별도 구분이 없는 공시.
+    scopes: tuple[Scope, ...]
     reports: Annotated[tuple[Report, ...], Field(min_length=1)]
     # 비어 있으면 모든 택사노미 버전.
     taxonomies: tuple[NonEmpty, ...] = ()

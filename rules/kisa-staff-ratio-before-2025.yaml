@@ -1,0 +1,26 @@
+id: kisa-staff-ratio-before-2025
+version: 1
+description: 정보보호부문 인력 비율은 정보보호부문 전담인력(D)을 정보기술부문 인력(C)으로 나눈 값이어야 한다.
+# 당시 가이드라인의 소수점 처리와 산정 기준을 확인하지 못해 D등급이다.
+tier: D
+check: kisa_staff_ratio
+source:
+  document: 정보보호 공시에 관한 고시(과학기술정보통신부고시 제2024-1호)
+  clause: "[별표3] 정보보호 공시내용 양식의 D / C 항목"
+  url: https://www.law.go.kr/행정규칙/정보보호공시에관한고시
+valid_from: 2016-01-01
+valid_to: 2024-12-31
+# 정수로 적은 공시와 소수 첫째 자리로 적은 공시가 섞여 있어, 적힌 자릿수의 1단위까지 허용한다.
+tolerance:
+  method: last_reported_digit_unit
+  source:
+    document: KISA 정보보호 공시 종합 포털 공시통계 "공시정보 다운로드" Excel
+    clause: 인력현황_비율(D/C) 열에 적힌 자릿수. 자릿수를 정한 조항은 미확인
+    url: https://isds.kisa.or.kr/kr/member/publish/corp/statistice.do?menuNo=204944
+applies_to:
+  scopes: []
+  reports: [정보보호 공시]
+  taxonomies: []
+tests:
+  valid: tests/fixtures/kisa_staff_ratio/valid_before_2025.json
+  violation: tests/fixtures/kisa_staff_ratio/violation_before_2025.json
