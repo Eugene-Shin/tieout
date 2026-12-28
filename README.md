@@ -2,7 +2,7 @@
 
 상장사 공시의 숫자 불일치를 찾는 공시 정합성 검증 에이전트. 모든 지적에 원문 위치, 규칙, 재계산 식을 붙인다.
 
-> 개발 1주차. 지금은 DART XBRL의 계산 링크베이스에 선언된 합계만 검증한다.
+> 개발 1주차. 지금은 DART XBRL의 계산 링크베이스에 선언된 합계와 정보보호 공시의 비율을 검증한다. 비율 검증은 아직 명령줄에 연결하지 않았다.
 
 ## 시작하기
 
@@ -45,9 +45,9 @@ uv run tieout verify <압축 파일>             # 합계 검증. 오류가 있�
 
 | 경로 | 내용 | 상태 |
 |---|---|---|
-| `rules/` | 규칙 YAML | 1개 |
+| `rules/` | 규칙 YAML | 5개 |
 | `worker/collectors/` | OpenDART 수집기 | 동작 |
-| `worker/parsing/` | XBRL 파서 | 본문 숫자와 계산 관계 |
-| `worker/verifier/` | 규칙 엔진. 산술은 여기서만 한다 | 계산 관계 |
+| `worker/parsing/` | XBRL, KISA Excel 파서 | 본문 숫자와 계산 관계, 정보보호 공시 |
+| `worker/verifier/` | 규칙 엔진. 산술은 여기서만 한다 | 계산 관계, 정보보호 비율 |
 | `worker/normalize/`, `worker/harness/`, `worker/mcp_server/` | 정규화, 하네스, MCP | 예정 |
 | `api/`, `web/`, `training/`, `eval/` | Spring Boot, Next.js, 학습, 평가 | 예정 |
