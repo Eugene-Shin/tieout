@@ -14,7 +14,7 @@ from pathlib import Path
 
 from lxml import etree
 
-from worker.parsing.body import Statement, TableKey, read_columns
+from worker.parsing.body import Statement, TableKey, read_columns, read_rows
 from worker.parsing.document import (
     CELL_TAGS,
     UNMARKED_SCOPE,
@@ -107,14 +107,10 @@ def _read_group(source: str, statement: Statement, lines_before: int) -> list[Pr
     order = sorted({period.end for period in periods.values()}, reverse=True)
 
     rows: list[PrintedRow] = []
-    for row in grids[0].iterfind("TBODY/TR"):
-        label, *cells = list(row.iterchildren(*CELL_TAGS))
+    for row, name, cells in read_rows(grids[0], len(columns)):
         concept = next((code for cell in cells if (code := cell.get("ACODE"))), "")
         if not concept and not any(cell_text(cell) for cell in cells):
             continue
-        name = cell_text(label)
-        if len(cells) != len(columns):
-            raise DocumentFormatError(f"'{name}' 행의 칸 수가 머리글과 다름")
         unit = Precision(0) if _OWN_UNIT.search(name) else precision
         printed = []
         for column, cell in zip(columns, cells, strict=True):
