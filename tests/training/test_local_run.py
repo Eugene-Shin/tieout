@@ -320,6 +320,12 @@ def test_the_main_run_adds_mapping_and_long_answers_when_planned(machine: Machin
     (machine.root / "data/training/mapping").mkdir(parents=True)
     (machine.root / "data/training/mapping/eval.jsonl").write_text("{}", encoding="utf-8")
     (machine.root / "data/training/mapping/eval-service.jsonl").write_text("{}", encoding="utf-8")
+    (machine.root / "data/training/coverage").mkdir(parents=True)
+    (machine.root / "data/training/coverage/questions-206.jsonl").write_text("{}", encoding="utf-8")
+    (machine.root / "training/local").mkdir(parents=True)
+    (machine.root / "training/local/measure_coverage.sh").write_text(
+        'echo "$@" > coverage.args', encoding="utf-8"
+    )
     machine.python(
         PLAN.replace("SFT", "true") + '\nif [[ "$*" == *training.plan* && "$*" != *--out* ]]; then '
         "echo '--role 항목 매핑' > data/training/runs/plan/sample-mapping.args; "
@@ -333,3 +339,8 @@ def test_the_main_run_adds_mapping_and_long_answers_when_planned(machine: Machin
     assert "data/training/runs/plan/long.jsonl data/training/runs/sample-long" in calls
     assert "--max-tokens 32768" in calls
     assert "--role 항목 매핑" in calls
+    assert "coverage" in states
+    assert (machine.root / "coverage.args").read_text(encoding="utf-8").split() == [
+        "data/training/coverage/questions-206.jsonl",
+        "result/coverage",
+    ]

@@ -23,6 +23,7 @@ RUNS=data/training/runs
 MAIN=data/training/main
 # 항목 매핑 문제. 있으면 본 학습에서 원인 추정과 섞는다(training/roles.py).
 MAPPING=data/training/mapping
+COVERAGE=data/training/coverage/questions-206.jsonl
 # 시험에서 답을 만들어 볼 학습 문제 수. 본 학습의 풀이 예시에도 그대로 쓴다.
 PILOT_PROBLEMS=128
 
@@ -265,7 +266,12 @@ main_run() {
   # 정기 평가에서 점수가 가장 높았던 어댑터로 잰다. 평가가 한 번도 없었으면 마지막 것.
   local final=$RUNS/main/best-adapter
   [[ -d $final ]] || final=$RUNS/main/adapter
-  evaluate eval-final "$length" --adapter "$final"
+  evaluate eval-final "$length" --adapter "$final" || return
+  # 모델이 고른 범위 차이 묶음 전체 측정(학습에 쓰지 않음, 유진 요청 12-29). 본 학습을 늦추지
+  # 않도록 마지막에 한다.
+  if [[ -f $COVERAGE ]]; then
+    gpu_stage coverage 12h bash training/local/measure_coverage.sh $COVERAGE result/coverage
+  fi
 }
 
 # 평가 문제를 역할마다 4번씩 푼다. 매핑 문제가 있으면 따로 잰다.
