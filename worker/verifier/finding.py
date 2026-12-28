@@ -20,6 +20,7 @@ class Cause(StrEnum):
 
     AMOUNT = "금액"
     UNIT = "단위"
+    SCOPE = "연결·별도"
     SIGN = "부호"
     RELATION = "계산식"
     LABEL = "이름·열"
@@ -35,7 +36,7 @@ class Group(StrEnum):
     CHECK = "확인 필요"
 
 
-_AMOUNT_CAUSES = frozenset({Cause.AMOUNT, Cause.UNIT})
+_AMOUNT_CAUSES = frozenset({Cause.AMOUNT, Cause.UNIT, Cause.SCOPE})
 _XBRL_CAUSES = frozenset({Cause.SIGN, Cause.RELATION, Cause.LABEL, Cause.XBRL_VALUE})
 
 

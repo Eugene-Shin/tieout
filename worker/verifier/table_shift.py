@@ -4,13 +4,15 @@
 audited-statement-amount는 두 기간이 모두 다르면 담은 범위가 다른 것으로 보아 "검토 필요"로 낮춘다.
 """
 
+from collections import defaultdict
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, replace
 from decimal import Decimal
 
-from worker.parsing.audited import YEARS, AuditedStatements
+from worker.parsing.audited import YEARS, AuditedRow, AuditedStatements
 from worker.parsing.statements import FilingStatements
 from worker.verifier.audited_table import (
+    OPPOSITE,
     Pair,
     Relation,
     Table,
@@ -44,7 +46,9 @@ class Shift:
 
 
 def table_shifts(table: Table) -> tuple[Shift, ...]:
-    return tuple(s for year in range(YEARS) if (s := _unit_shift(table, year)))
+    return tuple(
+        s for year in range(YEARS) if (s := _unit_shift(table, year) or _scope_shift(table, year))
+    )
 
 
 def shift_finding(table: Table, shift: Shift, verdict: Verdict) -> Finding:
@@ -83,9 +87,39 @@ def _verify_units(table: Table) -> Iterator[Finding]:
         yield _agreement(table, year, same, "감사보고서와 금액 단위가 같음")
 
 
+def verify_statement_scopes(
+    rule: Rule, statements: FilingStatements | None, audited: AuditedStatements | None
+) -> tuple[Finding, ...]:
+    """연결 표에 별도 금액을 적거나 그 반대로 적었는지 기간마다 하나씩 판정한다."""
+    findings: list[Finding] = []
+    for table in compared_tables(rule, statements, audited):
+        if isinstance(table, Finding):
+            findings.append(table)
+        elif not table.opposite:
+            reason = f"{OPPOSITE[table.scope]} 감사보고서의 같은 표가 없어 가릴 수 없음"
+            findings.append(whole(rule, table.statement, table.scope, reason))
+        else:
+            findings.extend(_verify_scopes(table))
+    return tuple(findings)
+
+
+def _verify_scopes(table: Table) -> Iterator[Finding]:
+    for year in range(YEARS):
+        if shift := _scope_shift(table, year):
+            yield shift_finding(table, shift, table.mismatch)
+            continue
+        same = [
+            pair
+            for pair, _ in _distinct(table, year)
+            if pair.years[year].relation in (Relation.SAME, Relation.OPPOSITE)
+        ]
+        reason = f"{table.scope} 감사보고서의 금액과 같고 {OPPOSITE[table.scope]} 금액과 다름"
+        yield _agreement(table, year, same, reason)
+
+
 def _agreement(table: Table, year: int, same: Sequence[Pair], reason: str) -> Finding:
     if len(same) < _LINES:
-        reason = f"{'전기' if year else '당기'}에 감사보고서와 금액이 맞는 줄이 {_LINES}개보다 적음"
+        reason = f"{'전기' if year else '당기'}에 가릴 수 있는 줄이 {_LINES}개보다 적음"
         return whole(table.rule, table.statement, table.scope, reason)
     found = compare(table, same[0], same[0].years[year], Verdict.CONSISTENT, reason, None)
     return replace(found, total_concept="", total_label="표 전체")
@@ -107,7 +141,60 @@ def _unit_shift(table: Table, year: int) -> Shift | None:
     return None
 
 
-def _is_whole(lines: Sequence[Pair], compared: Sequence[Pair]) -> bool:
+def _scope_shift(table: Table, year: int) -> Shift | None:
+    pairs = _distinct(table, year)
+    lines = [pair for pair, other in pairs if _is_same(pair, other, year)]
+    if not _is_whole(lines, pairs):
+        return None
+    reason = (
+        f"연결과 별도의 금액이 다른 {len(pairs)}줄 중 {len(lines)}줄이 "
+        f"{OPPOSITE[table.scope]} 감사보고서의 금액과 같음. "
+        "표에 연결과 별도 금액이 바뀌어 적힌 것일 수 있음"
+    )
+    return Shift(year, lines, reason, Cause.SCOPE)
+
+
+def is_opposite_amount(table: Table, pair: Pair, year: int) -> bool:
+    """줄 하나의 금액이 반대 범위의 같은 항목과 같은지. 옆줄 금액이 밀려 적힌 것이면 아니다."""
+    others = [row for row in table.audited if row is not pair.audited]
+    return any(
+        _is_same(mine, other, year)
+        for mine, other in _distinct(table, year)
+        if mine is pair and not any(_is_same(pair, row, year) for row in others)
+    )
+
+
+def _distinct(table: Table, year: int) -> list[tuple[Pair, AuditedRow]]:
+    """연결과 별도의 감사 금액이 서로 다른 줄과, 반대 범위의 감사보고서에서 이름이 같은 줄.
+
+    두 금액이 원래 같은 줄은 섞였는지 가릴 수 없다. 반올림이 쌓인 만큼의 차이도 같다고 본다.
+    """
+    rows: dict[str, list[AuditedRow]] = defaultdict(list)
+    for row in table.opposite:
+        rows[plain_name(row.label)].append(row)
+    found: list[tuple[Pair, AuditedRow]] = []
+    for pair in _named(table, year):
+        same_name = rows[plain_name(pair.audited.label)]
+        other = same_name[0].cells[year] if len(same_name) == 1 else None
+        if other is None or not other.value:
+            continue
+        mine = pair.years[year]
+        gap = abs(abs(mine.audited.value or Decimal(0)) - abs(other.value))
+        if gap > mine.tolerance * len(table.printed):
+            found.append((pair, same_name[0]))
+    return found
+
+
+def _is_same(pair: Pair, row: AuditedRow, year: int) -> bool:
+    """본문의 금액이 감사보고서의 다른 줄과 크기가 같은지."""
+    printed, cell = pair.years[year].printed, row.cells[year]
+    if cell is None or not cell.value:
+        return False
+    mine = Interval.of(abs(printed.value or Decimal(0)), printed.precision)
+    return mine.overlaps(Interval.of(abs(cell.value), row.precision))
+
+
+def _is_whole(lines: Sequence[Pair], compared: Sequence[object]) -> bool:
     return len(lines) >= _LINES and len(lines) >= _SHARE * len(compared)
 
 
@@ -123,13 +210,20 @@ def _shown(table: Table, year: int) -> list[Pair]:
     ]
 
 
-def _comparable(table: Table, year: int) -> list[Pair]:
-    """표 전체의 문제인지 가릴 줄. 다른 항목이 짝지어졌을 수 있는 줄은 뺀다."""
+def _named(table: Table, year: int) -> list[Pair]:
+    """이름까지 같은 줄. 금액만으로 짝지은 줄은 다른 항목일 수 있어 뺀다."""
     return [
         pair
         for pair in _shown(table, year)
         if plain_name(pair.printed.label) == plain_name(pair.audited.label)
-        and _digits(pair.years[year].audited.value or Decimal(0)) >= _DIGITS
+    ]
+
+
+def _comparable(table: Table, year: int) -> list[Pair]:
+    return [
+        pair
+        for pair in _named(table, year)
+        if _digits(pair.years[year].audited.value or Decimal(0)) >= _DIGITS
     ]
 
 

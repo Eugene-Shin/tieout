@@ -17,6 +17,10 @@ from worker.verifier.pairing import cell_at, is_unreadable, pair_rows
 from worker.verifier.rule import Rule
 
 _ZERO = Decimal(0)
+OPPOSITE = {
+    Scope.CONSOLIDATED: Scope.SEPARATE,
+    Scope.SEPARATE: Scope.CONSOLIDATED,
+}
 
 
 class Relation(Enum):
@@ -62,6 +66,8 @@ class Table:
     pairs: dict[int, Pair]
     # 짝을 찾지 못한 감사보고서 행.
     unpaired: Sequence[AuditedRow]
+    # 연결 표라면 별도, 별도 표라면 연결 감사보고서의 같은 재무제표. 없으면 비어 있다.
+    opposite: Sequence[AuditedRow]
     # 금액이나 부호가 다를 때의 판정.
     mismatch: Verdict
 
@@ -121,6 +127,7 @@ def _table(
         others,
         {i: _pair(printed[i], others[j]) for i, j in pairs.items()},
         [row for j, row in enumerate(others) if j not in pairs.values()],
+        audited.rows.get((statement, OPPOSITE[scope]), ()),
         _mismatch_verdict(rule, printed),
     )
 

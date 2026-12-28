@@ -13,6 +13,7 @@ from worker.parsing.audited import YEARS, AuditedStatements
 from worker.parsing.body import Statement
 from worker.parsing.statements import FilingStatements, PrintedRow
 from worker.verifier.audited_table import (
+    OPPOSITE,
     Pair,
     Relation,
     Table,
@@ -30,7 +31,7 @@ from worker.verifier.pairing import (
     swapped_label,
 )
 from worker.verifier.rule import Rule
-from worker.verifier.table_shift import shift_finding, table_shifts
+from worker.verifier.table_shift import is_opposite_amount, shift_finding, table_shifts
 
 _ZERO = Decimal(0)
 
@@ -52,7 +53,7 @@ def verify_audited_amounts(
 
 
 def _folded(table: Table, findings: list[Finding]) -> list[Finding]:
-    """표 전체의 단위가 다르면 줄마다 나온 지적을 하나로 묶는다. 판정은 가장 무거운 것을 따른다."""
+    """표 전체의 단위나 범위가 다르면 줄별 지적을 하나로 묶는다. 판정은 가장 무거운 것이다."""
     for shift in table_shifts(table):
         lines = {pair.printed.line for pair in shift.lines}
         period = shift.lines[0].years[shift.year].printed.period
@@ -160,6 +161,9 @@ def _judge_confirmed(table: Table, pair: Pair, number: int, other: Relation) -> 
         ):
             reason = f"{reason}. {moved.printed.label} 항목과 분류가 달라진 금액일 수 있음"
             return mismatch, reason, Cause.AMOUNT
+    if is_opposite_amount(table, pair, number):
+        reason = f"{reason}. {OPPOSITE[table.scope]} 감사보고서의 같은 항목 금액과 같음"
+        return mismatch, reason, Cause.SCOPE
     return mismatch, reason, Cause.AMOUNT
 
 
