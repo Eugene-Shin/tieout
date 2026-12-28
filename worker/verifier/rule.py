@@ -90,6 +90,8 @@ class Link(_Strict):
     period_from: NonEmpty | None = None
     # 비어 있으면 규칙이 다루는 모든 범위. 별도재무제표에 없는 항목은 연결로 좁힌다.
     scopes: tuple[Scope, ...] = ()
+    # 회사에 따라 left가 함께 담을 수 있는 right 쪽 재무제표의 다른 줄.
+    may_include: tuple[NonEmpty, ...] = ()
 
 
 class AllowedDifference(_Strict):

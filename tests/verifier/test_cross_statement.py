@@ -157,6 +157,39 @@ def test_component_mismatch_is_an_error(tmp_path: Path) -> None:
     assert error.total_label == "이익잉여금 기말 잔액"
 
 
+CAPITAL = "ifrs-full_IssuedCapital"
+PREMIUM = "ifrs-full_SharePremium"
+OTHER_EQUITY = "dart_ElementsOfOtherStockholdersEquity"
+
+
+@pytest.mark.parametrize(
+    ("column", "verdict", "named"),
+    [
+        ("20259000000", Verdict.POSSIBLE, (PREMIUM,)),
+        ("28361000000", Verdict.POSSIBLE, (PREMIUM, OTHER_EQUITY)),
+        ("20300000000", Verdict.ERROR, ()),
+    ],
+)
+def test_column_that_bundles_other_lines_is_not_confirmed(
+    tmp_path: Path, column: str, verdict: Verdict, named: tuple[str, ...]
+) -> None:
+    # "납입자본" 열이 자본금으로 태깅되고 주식발행초과금까지 담은 실제 공시가 있다.
+    findings = _verify(
+        tmp_path,
+        COMPONENTS,
+        FactSpec(EQUITY, column, component="ifrs-full_IssuedCapitalMember"),
+        FactSpec(CAPITAL, "8829000000"),
+        FactSpec(PREMIUM, "11430000000"),
+        FactSpec(OTHER_EQUITY, "8102000000"),
+        FactSpec("dart_CapitalSurplus", "1000000"),
+        FactSpec("dart_CapitalSurplus", "9000000"),
+    )
+    (capital,) = [f for f in findings if f.total_label == "자본금 기말 잔액"]
+    assert capital.verdict is verdict
+    assert tuple(e.concept for e in capital.evidence[2:]) == named
+    assert all(concept in capital.reason for concept in named)
+
+
 def test_opposite_sign_is_not_confirmed(tmp_path: Path) -> None:
     # XBRL 태깅에서 부호만 뒤집힌 경우가 많아 본문 숫자의 오류라고 확정할 수 없다.
     findings = _verify(

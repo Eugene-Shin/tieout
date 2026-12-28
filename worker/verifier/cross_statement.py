@@ -2,6 +2,7 @@
 
 from datetime import date, timedelta
 from decimal import Decimal
+from itertools import combinations
 
 from worker.parsing.model import Fact, Period, Scope, XbrlReport
 from worker.verifier.calculation import (
@@ -13,7 +14,7 @@ from worker.verifier.calculation import (
     statement_facts,
 )
 from worker.verifier.finding import Evidence, Finding, Recalculation, Verdict
-from worker.verifier.interval import total
+from worker.verifier.interval import sum_intervals, total
 from worker.verifier.rule import CompareAt, Link, Rule, StatementItem
 
 type _Facts = dict[FactKey, list[Fact]]
@@ -79,6 +80,16 @@ def _verify_binding(
         return _not_verifiable(rule, link, scope, period, reason, (link.right.concept,))
 
     verdict, reason = _judge(rule, left, right)
+    included: tuple[Amount, ...] = ()
+    if verdict is Verdict.ERROR:
+        others = _other_lines(link, right_facts, right_period, unit)
+        included = _included_lines(left, right, others)
+        if included:
+            names = ", ".join(_name(report, amount) for amount in included)
+            verdict = Verdict.POSSIBLE
+            reason = (
+                f"차이가 {names} 금액과 같음. {link.left.statement}의 열이 함께 담은 것일 수 있음"
+            )
     return Finding(
         rule_id=rule.id,
         rule_version=rule.version,
@@ -96,7 +107,7 @@ def _verify_binding(
             tolerance=total((left.interval.half_width, right.interval.half_width)),
             expression=f"{_right_name(link)} {right.value:,f}",
         ),
-        evidence=(_evidence(report, left), _evidence(report, right)),
+        evidence=tuple(_evidence(report, amount) for amount in (left, right, *included)),
     )
 
 
@@ -131,6 +142,32 @@ def _judge(rule: Rule, left: Amount, right: Amount) -> tuple[Verdict, str]:
         allowed = rule.allowed_difference
         return Verdict.POSSIBLE, f"{reason}. {allowed.reason} ({allowed.source.clause})"
     return verdict, reason
+
+
+def _other_lines(link: Link, facts: _Facts, period: Period, unit: str) -> list[Amount]:
+    lines: list[Amount] = []
+    for concept in link.may_include:
+        try:
+            amount = amount_of(facts.get((concept, period, unit), ()))
+        except Unusable:
+            continue
+        if amount is not None:
+            lines.append(amount)
+    return lines
+
+
+def _included_lines(left: Amount, right: Amount, others: list[Amount]) -> tuple[Amount, ...]:
+    """right에 더하면 left와 같아지는 가장 적은 수의 줄. 없으면 빈 튜플."""
+    for count in range(1, len(others) + 1):
+        for lines in combinations(others, count):
+            bundled = sum_intervals(amount.interval for amount in (right, *lines))
+            if left.interval.overlaps(bundled):
+                return lines
+    return ()
+
+
+def _name(report: XbrlReport, amount: Amount) -> str:
+    return report.label(amount.fact.concept)
 
 
 def _statement(link: Link, scope: Scope) -> str:

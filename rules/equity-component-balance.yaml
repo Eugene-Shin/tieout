@@ -1,5 +1,5 @@
 id: equity-component-balance
-version: 1
+version: 2
 description: 자본변동표에 실린 자본 구성요소의 기말 장부금액은 재무상태표의 같은 항목과 같아야 한다.
 tier: B
 check: cross_statement
@@ -23,13 +23,25 @@ applies_to:
   taxonomies: []
 # 기타자본구성요소, 기타포괄손익누계액, 자본잉여금은 넣지 않는다. 회사마다 자본변동표의 열이
 # 재무상태표의 여러 줄을 묶고 있어, 항목 이름이 같아도 범위가 다르다.
+# 자본금 열과 이익잉여금 열도 드물게 다른 줄을 묶는다(예: "납입자본" = 자본금 + 주식발행초과금).
+# 차이가 may_include 줄의 금액이나 그 합과 같으면 "오류"로 확정하지 않는다.
 links:
   - name: 자본금 기말 잔액
     left: {statement: 자본변동표, concept: ifrs-full_Equity, component: ifrs-full_IssuedCapitalMember}
     right: {statement: 재무상태표, concept: ifrs-full_IssuedCapital}
+    may_include:
+      - ifrs-full_SharePremium
+      - dart_CapitalSurplus
+      - dart_ElementsOfOtherStockholdersEquity
+      - dart_OtherComprehensiveIncomeLossAccumulatedAmount
   - name: 이익잉여금 기말 잔액
     left: {statement: 자본변동표, concept: ifrs-full_Equity, component: ifrs-full_RetainedEarningsMember}
     right: {statement: 재무상태표, concept: ifrs-full_RetainedEarnings}
+    may_include:
+      - ifrs-full_SharePremium
+      - dart_CapitalSurplus
+      - dart_ElementsOfOtherStockholdersEquity
+      - dart_OtherComprehensiveIncomeLossAccumulatedAmount
   - name: 지배기업 소유주지분 기말 잔액
     left: {statement: 자본변동표, concept: ifrs-full_Equity, component: ifrs-full_EquityAttributableToOwnersOfParentMember}
     right: {statement: 재무상태표, concept: ifrs-full_EquityAttributableToOwnersOfParent}
