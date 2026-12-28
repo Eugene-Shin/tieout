@@ -140,11 +140,17 @@ def _info(normalized: Normalized) -> int:
 def _check(
     report: XbrlReport, body: FilingBody | None, notes: FilingNotes | None, rule: Rule
 ) -> tuple[Finding, ...]:
-    if rule.check is Check.NOTE_AMOUNT:
-        return verify_note_amounts(report, rule, notes)
-    if rule.check is Check.CROSS_STATEMENT:
-        return verify_links(report, rule, body)
-    return verify_calculations(report, rule)
+    # 새 검증 방식을 더하고 여기에 연결하지 않으면 타입 검사가 실패한다.
+    match rule.check:
+        case Check.CALCULATION_LINKBASE:
+            return verify_calculations(report, rule)
+        case Check.CROSS_STATEMENT:
+            return verify_links(report, rule, body)
+        case Check.NOTE_AMOUNT:
+            return verify_note_amounts(report, rule, notes)
+        case Check.KISA_INVESTMENT_RATIO | Check.KISA_STAFF_RATIO:
+            # XBRL이 아니라 정보보호 공시를 보는 규칙이다.
+            return ()
 
 
 def _verify(

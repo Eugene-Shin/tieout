@@ -124,3 +124,16 @@ def test_warns_about_an_unregistered_taxonomy(
     )
     assert main([command, str(build(tmp_path / "r.zip", spec))]) == 0
     assert "등록되지 않은 택사노미" in capsys.readouterr().out
+
+
+def test_ratio_rules_are_not_run_on_xbrl(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """정보보호 비율 규칙은 KISA 공시에만 쓴다. 섞이면 "검증 불가"가 규칙 수만큼 부풀려진다."""
+    spec = ReportSpec(
+        facts=[FactSpec("ifrs-full_Assets", "1")],
+        relations=[RelationSpec("ifrs-full_Assets", {"ifrs-full_Cash": "1"}, "http://x.test/r")],
+        roles={"http://x.test/r": "범위를 알 수 없는 표"},
+    )
+    main(["verify", str(build(tmp_path / "r.zip", spec))])
+    assert capsys.readouterr().out.count("연결·별도 구분을 알 수 없음") == 1

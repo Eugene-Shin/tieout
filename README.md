@@ -2,7 +2,7 @@
 
 상장사 공시의 숫자 불일치를 찾는 공시 정합성 검증 에이전트. 모든 지적에 원문 위치, 규칙, 재계산 식을 붙인다.
 
-> 개발 1주차. 지금은 DART XBRL의 계산 링크베이스에 선언된 합계와, 재무제표 사이에 이어지는 금액을 검증한다.
+> 개발 1주차. 지금은 DART XBRL의 계산 링크베이스에 선언된 합계와 재무제표 사이에 이어지는 금액, 정보보호 공시의 비율을 검증한다. 비율 검증은 아직 명령줄에 연결하지 않았다.
 
 ## 시작하기
 
@@ -44,6 +44,7 @@ uv run tieout verify <압축 파일> --body <본문 압축 파일>  # 자본변�
 | `equity-component-balance` | B | 자본변동표 구성요소 기말 잔액 = 재무상태표 같은 항목 | K-IFRS 1001 문단 106 ⑷ |
 | `note-amount` | C | 재무상태표·손익계산서 금액 = 주석 표의 같은 항목 금액 | K-IFRS 1001 문단 77 |
 | `opening-cash-balance`, `opening-equity-balance` | D | 당기 기초 = 전기 기말 | 일치를 직접 요구하는 문단을 찾지 못함 |
+| `kisa-investment-ratio`, `kisa-staff-ratio`와 연도별 규칙 | C, 2018년까지 D | 정보보호 투자·인력 비율 = 정보보호부문 ÷ 정보기술부문 | 정보보호 공시 가이드라인([기록](docs/kisa-format.md)) |
 
 기말현금은 B등급이지만 다르더라도 "불일치 가능성"으로 둔다. K-IFRS 1007 문단 45가 두 금액의 일치가 아니라 조정내용의 공시를 요구하고, 문단 8이 당좌차월을 현금에 포함할 수 있게 하기 때문이다.
 
@@ -65,10 +66,10 @@ uv run tieout verify <압축 파일> --body <본문 압축 파일>  # 자본변�
 
 | 경로 | 내용 | 상태 |
 |---|---|---|
-| `rules/` | 규칙 YAML | 6개 |
+| `rules/` | 규칙 YAML | 14개 |
 | `worker/collectors/` | OpenDART 수집기 | 동작 |
-| `worker/parsing/` | XBRL과 공시 본문 파서 | XBRL 숫자와 계산 관계, 본문의 재무상태표와 자본변동표, 주석 표 |
-| `worker/verifier/` | 규칙 엔진. 산술은 여기서만 한다 | 계산 관계, 표 간 연결, 공시 본문 대조, 주석 비교 |
+| `worker/parsing/` | XBRL과 공시 본문, KISA Excel 파서 | XBRL 숫자와 계산 관계, 본문의 재무상태표와 자본변동표, 주석 표, 정보보호 공시 |
+| `worker/verifier/` | 규칙 엔진. 산술은 여기서만 한다 | 계산 관계, 표 간 연결, 공시 본문 대조, 주석 비교, 정보보호 비율 |
 | `taxonomies/` | 택사노미 버전별 매핑표와 옛 공시용 기본 계산 관계 | 9개 버전 |
 | `worker/normalize/` | 항목 이름 표준화([기록](docs/taxonomy-normalization.md)) | 동작 |
 | `worker/harness/`, `worker/mcp_server/` | 하네스, MCP | 예정 |
