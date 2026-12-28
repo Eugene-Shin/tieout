@@ -132,6 +132,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     last = get_last_checkpoint(str(config.output_dir))
     trainer.train(resume_from_checkpoint=last or None)
+    # 본 학습 설정을 정할 때 학습 속도(토큰/초)를 이 기록에서 읽는다.
+    trainer.state.save_to_json(str(config.output_dir / "trainer_state.json"))
     trainer.save_model(str(config.output_dir / "adapter"))
     return 0
 

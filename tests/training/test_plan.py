@@ -1,0 +1,127 @@
+"""시험 측정값으로 본 학습 설정을 정하는 계산."""
+
+import json
+from pathlib import Path
+
+import pytest
+import yaml
+
+from tests.training.samples import broken, clean
+from training.plan import Plan, decide, main
+from training.problem import Cause, Problem, save_problems
+
+
+def summary(**changes: object) -> dict[str, object]:
+    base: dict[str, object] = {
+        "problems": 128,
+        "answers": 1024,
+        "well_formed": 0.95,
+        "false_alarm": 0.05,
+        "tokens": {"mean": 6000},
+        "tokens_per_second": 2000.0,
+        "finished": 0.99,
+        "finished_tokens": {"p99": 9000, "max": 9500},
+        "solved_by_cause": {"오류 없음": 0.99, "단위 착오": 0.97, "잘못된 계산식": 0.4},
+    }
+    return base | changes
+
+
+def runs(folder: Path, sample: dict[str, object] | None, fast: bool = True) -> Path:
+    def put(name: str, value: object) -> None:
+        path = folder / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(value if isinstance(value, str) else json.dumps(value), encoding="utf-8")
+
+    if sample is not None:
+        put("sample-pilot/summary.json", sample)
+    put("pilot-sft/examples.json", {"examples": 128, "problems": 64, "tokens": 128 * 8000})
+    put(
+        "pilot-sft/trainer_state.json",
+        {"log_history": [{"num_tokens": 512_000}, {"train_runtime": 512.0}]},
+    )
+    if fast:
+        steps = [{"generate_seconds": g, "update_seconds": 100} for g in (900, 200, 260)]
+        put("pilot-grpo/timing.jsonl", "\n".join(json.dumps(row) for row in steps))
+        (folder / "pilot-grpo" / "adapter").mkdir()
+    return folder
+
+
+def train(count: int = 3000) -> list[Problem]:
+    problems = [clean(), broken(), broken().model_copy(update={"cause": Cause.UNIT})]
+    return [problems[i % 3].model_copy(update={"id": f"P{i}"}) for i in range(count)]
+
+
+def test_every_finished_answer_fits_under_the_answer_length(tmp_path: Path) -> None:
+    plan = decide(runs(tmp_path, summary()), train(), 120)
+    # 9,500 × 1.1 = 10,450 → 1,024 단위로 올림
+    assert plan.max_completion_length == 11264
+    assert plan.generator == "vllm"
+    assert plan.sft
+    assert not plan.warnings
+
+
+def test_many_unfinished_answers_raise_a_warning(tmp_path: Path) -> None:
+    plan = decide(runs(tmp_path, summary(finished=0.9)), train(), 120)
+    assert any("되풀이" in warning for warning in plan.warnings)
+
+
+def test_steps_come_from_the_data_not_from_the_clock(tmp_path: Path) -> None:
+    plan = decide(runs(tmp_path, summary()), train(), 120)
+    # 단위 착오(1/3)는 95% 넘게 맞혀 빠진다. 남은 2,000문제를 한 번씩, 단계마다 4문제.
+    assert plan.dropped_causes == ["단위 착오"]
+    assert plan.grpo_problems == 2000
+    assert plan.grpo_steps == 500
+    assert plan.step_seconds == 330
+    assert plan.hours["grpo"] == round(500 * 330 / 3600, 1)
+    # 시험에서 풀지 않은 학습 문제를 모두 푼다.
+    assert plan.sample_problems == 3000 - 128
+
+
+@pytest.mark.parametrize(("count", "steps"), [(40, 100), (8000, 600)])
+def test_the_step_count_has_a_floor_and_a_ceiling(tmp_path: Path, count: int, steps: int) -> None:
+    plan = decide(runs(tmp_path, summary(solved_by_cause={})), train(count), 120)
+    assert plan.grpo_steps == steps
+
+
+def test_without_fast_generation_the_slow_step_is_used_with_a_warning(tmp_path: Path) -> None:
+    plan = decide(runs(tmp_path, summary(), fast=False), train(), 120)
+    assert plan.generator == "trainer"
+    assert plan.step_seconds == 2050
+    assert any("느린 방식" in warning for warning in plan.warnings)
+
+
+def test_without_any_vllm_measurement_rental_is_suggested(tmp_path: Path) -> None:
+    plan = decide(runs(tmp_path, None, fast=False), train(), 120)
+    assert (plan.generator, plan.sft, plan.max_completion_length) == ("trainer", False, 4096)
+    assert any("GPU 임대" in warning for warning in plan.warnings)
+
+
+def test_few_examples_skip_sft(tmp_path: Path) -> None:
+    folder = runs(tmp_path, summary())
+    (folder / "pilot-sft" / "examples.json").write_text(json.dumps({"examples": 0}))
+    plan = decide(folder, train(), 120)
+    assert not plan.sft
+    assert plan.sample_problems == 0
+
+
+def test_the_plan_files_are_written(tmp_path: Path) -> None:
+    folder = runs(tmp_path / "runs", summary())
+    problems = tmp_path / "main"
+    unit = broken().model_copy(update={"id": "U", "cause": Cause.UNIT})
+    save_problems(problems / "train.jsonl", [clean(), broken(), unit])
+    save_problems(problems / "eval.jsonl", [clean()])
+    assert main([str(folder), "--problems", str(problems)]) == 0
+    plan = folder / "plan"
+    grpo = yaml.safe_load((plan / "grpo.yaml").read_text(encoding="utf-8"))
+    assert grpo["init_adapter"] == str(folder / "sft" / "adapter")
+    assert grpo["grpo"]["max_completion_length"] == 11264
+    assert grpo["grpo"]["lr_scheduler_type"] == "cosine"
+    assert grpo["grpo"]["warmup_steps"] == 5
+    assert (grpo["patience"], grpo["grpo"]["eval_steps"]) == (4, 40)
+    assert grpo["generator"] == "vllm"
+    kept = [json.loads(line)["id"] for line in (plan / "grpo-train.jsonl").read_text().splitlines()]
+    assert kept == ["P1", "P2"]
+    args = (plan / "sample-train.args").read_text(encoding="utf-8").split()
+    assert args[:2] == ["--start", "128"]
+    assert "GRPO" in (plan / "plan.md").read_text(encoding="utf-8")
+    assert Plan(**json.loads((plan / "plan.json").read_text(encoding="utf-8")))

@@ -1,6 +1,7 @@
 """답 만들기와 채점, 요약. vLLM은 가짜 생성기로 바꾼다."""
 
 import json
+from importlib.util import find_spec
 from pathlib import Path
 from typing import Any
 
@@ -59,9 +60,10 @@ def test_the_summary_counts_cuts_by_length_and_solved_answers() -> None:
     assert summary["examples"] == 1
 
 
-pytest.importorskip("trl")
+needs_trl = pytest.mark.skipif(find_spec("trl") is None, reason="학습 도구가 없다")
 
 
+@needs_trl
 def test_answers_are_saved_and_a_rerun_skips_them(
     tiny: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

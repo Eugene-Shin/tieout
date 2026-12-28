@@ -73,6 +73,7 @@ def summarize(problems: Sequence[Problem], rows: Iterable[Mapping[str, Any]]) ->
         per_problem[row["id"]].append(row["solved"])
         per_cause[row["true_cause"]].append(row["solved"])
     counts = [sum(results) for results in per_problem.values()]
+    done = sorted(row["tokens"] for row in rows if row["finished"]) or [0]
     return {
         "problems": len(per_problem),
         "answers": len(rows),
@@ -85,6 +86,11 @@ def summarize(problems: Sequence[Problem], rows: Iterable[Mapping[str, Any]]) ->
             "mean": round(mean(lengths)),
             **{f"p{q}": lengths[min(len(lengths) - 1, len(lengths) * q // 100)] for q in (50, 90)},
             "max": lengths[-1],
+        },
+        # 끝까지 쓴 답의 길이. 본 학습의 답 길이 상한은 이 최댓값으로 정한다.
+        "finished_tokens": {
+            "p99": done[min(len(done) - 1, len(done) * 99 // 100)],
+            "max": done[-1],
         },
         # 이 길이에서 잘렸을 답의 비율. 상한에서 끝나지 못한 답은 모든 길이에서 잘린다.
         "cut_at": {
@@ -117,7 +123,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("out", type=Path)
     parser.add_argument("--answers", type=int, default=8)
     parser.add_argument("--max-tokens", type=int, default=16384)
-    parser.add_argument("--limit", type=int, help="앞에서부터 이만큼만 푼다")
+    parser.add_argument("--start", type=int, default=0, help="앞의 이만큼은 건너뛴다")
+    parser.add_argument("--limit", type=int, help="이만큼만 푼다")
     parser.add_argument("--adapter", type=Path)
     parser.add_argument("--memory", type=float, default=0.85, help="vLLM이 쓸 GPU 비율")
     args = parser.parse_args(argv)
@@ -127,7 +134,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     from training.grpo import PROMPT_ROOM, read_tokenizer, stop_ids
     from training.rollout import adapter_request, start_vllm
 
-    problems = load_problems(args.problems)[: args.limit]
+    end = None if args.limit is None else args.start + args.limit
+    problems = load_problems(args.problems)[args.start : end]
     args.out.mkdir(parents=True, exist_ok=True)
     answers = args.out / "answers.jsonl"
     done = {row["id"] for row in read_rows(answers)}

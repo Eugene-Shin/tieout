@@ -1,6 +1,7 @@
 """풀이 예시 고르기와 아주 작은 Gemma 4로 SFT를 끝까지 돌리기."""
 
 import json
+from importlib.util import find_spec
 from pathlib import Path
 
 import pytest
@@ -34,9 +35,10 @@ def test_problems_outside_the_training_file_are_not_used() -> None:
     assert choose([clean()], rows(), per_problem=2) == []
 
 
-pytest.importorskip("trl")
+needs_trl = pytest.mark.skipif(find_spec("trl") is None, reason="학습 도구가 없다")
 
 
+@needs_trl
 @pytest.mark.parametrize("quantized", [False, True])
 def test_sft_trains_only_on_the_answer_and_saves_an_adapter(
     tiny: Path, tmp_path: Path, quantized: bool
@@ -87,6 +89,7 @@ def test_sft_trains_only_on_the_answer_and_saves_an_adapter(
     PeftModel.from_pretrained(base, tmp_path / "sft" / "adapter")
 
 
+@needs_trl
 def test_sft_resumes_after_a_stop(tiny: Path, tmp_path: Path) -> None:
     from training.grpo import read_tokenizer
     from training.sft import load_config, main
@@ -128,6 +131,7 @@ def test_sft_resumes_after_a_stop(tiny: Path, tmp_path: Path) -> None:
     assert steps == [1, 2, 3]
 
 
+@needs_trl
 def test_an_eval_company_in_the_training_file_is_an_error(tmp_path: Path) -> None:
     from training.sft import main
 
