@@ -156,13 +156,26 @@ def _find_one(archive: zipfile.ZipFile, suffix: str) -> str:
 def _parse(archive: zipfile.ZipFile, name: str) -> etree._Element:
     if archive.getinfo(name).file_size > MAX_MEMBER_BYTES:
         raise XbrlFormatError(f"{name} 파일이 너무 크다")
-    parser = etree.XMLParser(
-        resolve_entities=False, no_network=True, load_dtd=False, remove_comments=True
-    )
+    content = archive.read(name)
+    parser = _parser()
     try:
-        return etree.fromstring(archive.read(name), parser)
+        return etree.fromstring(content, parser)
     except etree.XMLSyntaxError as error:
+        if {entry.type for entry in parser.error_log} == {etree.ErrorTypes.WAR_NS_URI}:
+            # 이름공간에 URI가 아닌 글자(예: "자체작성")를 적은 공시가 있다. XML 문법은 맞고
+            # 다른 오류도 없으므로 그대로 읽는다. 다른 오류가 하나라도 있으면 읽지 않는다.
+            return etree.fromstring(content, _parser(recover=True))
         raise XbrlFormatError(f"{name} 파일을 XML로 읽을 수 없다: {error}") from error
+
+
+def _parser(*, recover: bool = False) -> etree.XMLParser:
+    return etree.XMLParser(
+        resolve_entities=False,
+        no_network=True,
+        load_dtd=False,
+        remove_comments=True,
+        recover=recover,
+    )
 
 
 def _text(element: etree._Element, path: str) -> str:

@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
@@ -137,6 +138,26 @@ def test_location_keeps_the_name_written_in_the_filing(tmp_path: Path) -> None:
 def test_reads_namespaces(tmp_path: Path) -> None:
     namespaces = load_report(build(tmp_path / "r.zip", _spec())).namespaces
     assert NAMESPACES.items() <= namespaces.items()
+
+
+def test_reads_a_namespace_that_is_not_a_uri(tmp_path: Path) -> None:
+    # 2024년 반기 공시 일부는 작성 회사 이름을 이름공간 자리에 적었다.
+    namespaces = {**NAMESPACES, "XBRLConsultingFirm": "자체작성"}
+
+    report = load_report(build(tmp_path / "r.zip", _spec(namespaces=namespaces)))
+
+    assert report == replace(
+        load_report(build(tmp_path / "plain.zip", _spec())), namespaces=report.namespaces
+    )
+
+
+def test_still_rejects_broken_xml_next_to_a_namespace_that_is_not_a_uri(tmp_path: Path) -> None:
+    files = members(_spec(namespaces={**NAMESPACES, "XBRLConsultingFirm": "자체작성"}))
+    name = next(name for name in files if name.endswith(".xbrl"))
+    files[name] = files[name].replace("</xbrli:context>", "", 1)
+
+    with pytest.raises(XbrlFormatError, match="XML로 읽을 수 없다"):
+        load_report(write_zip(tmp_path / "r.zip", files))
 
 
 def test_rejects_a_prefix_that_changes_its_namespace(tmp_path: Path) -> None:
