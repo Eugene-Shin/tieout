@@ -4,7 +4,9 @@ from pathlib import Path
 
 import pytest
 
+from tests.body_builder import RCEPT_NO, document
 from tests.notes_builder import build_notes, paragraph, table, unit
+from tests.xbrl_builder import write_zip
 from worker.parsing.document import read_document
 from worker.parsing.model import Precision, Scope
 from worker.parsing.notes import (
@@ -255,3 +257,8 @@ def test_reads_items_printed_in_the_statements(tmp_path: Path) -> None:
         ),
         (Scope.CONSOLIDATED, "a_B"): PrintedItem(frozenset({"매출액"}), frozenset({Decimal(5000)})),
     }
+
+
+def test_a_document_without_titles_has_no_notes(tmp_path: Path) -> None:
+    path = write_zip(tmp_path / "d.zip", {f"{RCEPT_NO}.xml": document("<P>제목 없음</P>")})
+    assert load_notes(path).tables == ()

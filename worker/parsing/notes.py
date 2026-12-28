@@ -188,7 +188,8 @@ def _printed_items(text: str) -> dict[tuple[Scope, str], PrintedItem]:
 def _sections(text: str) -> Iterator[tuple[Scope, int, int]]:
     titles = list(_TITLE.finditer(text))
     ends = [title.start() for title in titles[1:]] + [len(text)]
-    for title, end in zip(titles, ends, strict=True):
+    # 제목이 하나도 없는 문서에서는 문서 끝만 남는다.
+    for title, end in zip(titles, ends, strict=False):
         name = "".join(re.sub(r"<[^>]+>", "", title[1]).split())
         if match := _SECTION.fullmatch(name):
             yield Scope.CONSOLIDATED if match[1] else Scope.SEPARATE, title.end(), end
