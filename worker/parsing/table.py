@@ -12,6 +12,8 @@ _STRAY_LESS_THAN = re.compile(r"<(?!/?[A-Z][A-Z0-9-]*[\s/>])")
 _STRAY_AMPERSAND = re.compile(r"&(?!(?:amp|lt|gt|quot|apos|#\d+|#x[0-9A-Fa-f]+);)")
 
 UNIT = re.compile(r"단위\s*[:：]?\s*([^)\]>]*)")
+# `천 원`처럼 띄어 쓴 단위. 붙이지 않으면 원으로 읽힌다.
+_SPACED_WON = re.compile(r"(천|백만)\s+원")
 HAS_AMOUNT = re.compile(r"\(?[-△]?\d{1,3}(?:,\d{3})+\)?")
 
 type Slot = tuple[str, bool]
@@ -75,14 +77,20 @@ def source_line(element: etree._Element) -> int:
     return line if isinstance(line, int) else 1
 
 
-def read_unit(captions: list[str]) -> Precision:
+def written_units(captions: list[str]) -> set[str]:
+    """표 앞에 적힌 단위. `(단위: 천 원, 주)`는 천원과 주다."""
     units: set[str] = set()
     for text in captions:
         for match in UNIT.finditer(text):
-            units.update(re.split(r"[,/·\s]+", match[1]))
+            units.update(re.split(r"[,/·\s]+", _SPACED_WON.sub(r"\1원", match[1])))
+    return units - {""}
+
+
+def read_unit(captions: list[str]) -> Precision:
+    units = written_units(captions)
     amounts = units & UNIT_EXPONENT.keys()
     if len(amounts) != 1:
         raise DocumentFormatError(
-            f"금액 단위를 알 수 없음: {', '.join(sorted(units - {''})) or '표시 없음'}"
+            f"금액 단위를 알 수 없음: {', '.join(sorted(units)) or '표시 없음'}"
         )
     return Precision(-UNIT_EXPONENT[amounts.pop()])

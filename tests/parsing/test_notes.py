@@ -53,6 +53,13 @@ def test_reads_a_note_table(tmp_path: Path) -> None:
     assert [cell.value for cell in row.cells] == [Decimal(1_200_000), Decimal(-3_400_000)]
 
 
+@pytest.mark.parametrize(
+    ("name", "digits"), [("천 원", -3), ("백만  원", -6), ("천 원, 주", -3), ("원", 0)]
+)
+def test_reads_a_unit_written_with_a_space(tmp_path: Path, name: str, digits: int) -> None:
+    assert _only(_load(tmp_path, unit(name), table(HEADER, ROW))).precision == Precision(digits)
+
+
 def test_records_where_each_row_is(tmp_path: Path) -> None:
     path = build_notes(tmp_path / "b.zip", unit(), table(HEADER, ROW, ("소계", "7,000", "8,000")))
     lines = read_document(path)[1].split("\n")
