@@ -7,7 +7,7 @@ from worker.verifier.finding import Verdict
 
 def test_the_rule_engine_judges_the_shown_values() -> None:
     assert clean().finding().verdict is Verdict.CONSISTENT
-    assert broken().finding().verdict is Verdict.ERROR
+    assert broken().finding().verdict is not Verdict.CONSISTENT
 
 
 def test_the_prompt_shows_the_table_and_the_engine_numbers() -> None:

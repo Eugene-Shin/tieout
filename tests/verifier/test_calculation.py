@@ -1,3 +1,4 @@
+from collections.abc import Mapping
 from decimal import Decimal
 from pathlib import Path
 
@@ -42,6 +43,18 @@ def _facts(total: str, current: str | None, noncurrent: str | None) -> list[Fact
     return [FactSpec(concept, value) for concept, value in values.items() if value is not None]
 
 
+def _verify_after_consistent_year(
+    tmp_path: Path, rule: Rule, facts: list[FactSpec], labels: Mapping[str, str] | None = None
+) -> Finding:
+    """전기 합계가 맞아 계산 관계를 믿을 수 있을 때의 당기 판정."""
+    values = {ASSETS: "1352000000", CURRENT: "601000000", NONCURRENT: "751000000"}
+    previous = [FactSpec(concept, value, period="2024-12-31") for concept, value in values.items()]
+    spec = ReportSpec([*previous, *facts], [RELATION], labels=labels or {})
+    before, after = _verify(tmp_path, rule, spec)
+    assert before.verdict is Verdict.CONSISTENT
+    return after
+
+
 @pytest.mark.parametrize("case", ["valid", "violation"])
 def test_rule_cases(tmp_path: Path, rule: Rule, case: str) -> None:
     spec, expected = load_case(getattr(rule.tests, case))
@@ -51,7 +64,7 @@ def test_rule_cases(tmp_path: Path, rule: Rule, case: str) -> None:
 
 def test_error_carries_everything_needed_to_recheck(tmp_path: Path, rule: Rule) -> None:
     facts = _facts("1532000000", "601000000", "751000000")
-    (finding,) = _verify(tmp_path, rule, ReportSpec(facts, [RELATION], labels={ASSETS: "자산"}))
+    finding = _verify_after_consistent_year(tmp_path, rule, facts, labels={ASSETS: "자산"})
 
     assert finding.verdict is Verdict.ERROR
     assert (finding.rule_id, finding.rule_version) == (rule.id, rule.version)
@@ -72,7 +85,7 @@ def test_error_carries_everything_needed_to_recheck(tmp_path: Path, rule: Rule) 
 def test_rounding_boundary(tmp_path: Path, rule: Rule, total: str, verdict: Verdict) -> None:
     # 백만원 단위 항목 2개와 합계 1개의 허용 오차는 1.5백만원이다.
     facts = _facts(total, "601000000", "751000000")
-    (finding,) = _verify(tmp_path, rule, ReportSpec(facts, [RELATION]))
+    finding = _verify_after_consistent_year(tmp_path, rule, facts)
     assert finding.verdict is verdict
 
 
@@ -134,7 +147,7 @@ def test_all_deducted_items_with_the_same_wrong_sign_are_not_confirmed(
 def test_sign_of_a_value_within_tolerance_explains_nothing(tmp_path: Path, rule: Rule) -> None:
     # 1백만원 항목의 부호는 허용 오차(1.5백만원) 안이라 차이의 원인으로 볼 수 없다.
     facts = _facts("603000000", "600000000", "1000000")
-    (finding,) = _verify(tmp_path, rule, ReportSpec(facts, [RELATION]))
+    finding = _verify_after_consistent_year(tmp_path, rule, facts)
     assert finding.verdict is Verdict.ERROR
 
 
@@ -189,6 +202,28 @@ def test_mismatch_in_every_period_points_at_the_relation(tmp_path: Path, rule: R
     assert found["2025-12-31"].recalculation is not None
 
 
+def test_mismatch_in_the_only_period_is_not_confirmed(tmp_path: Path, rule: Rule) -> None:
+    found = _by_period(tmp_path, rule, {"2025-12-31": "1777000000"})
+    assert found["2025-12-31"].verdict is Verdict.POSSIBLE
+    assert "하나뿐" in found["2025-12-31"].reason
+    assert "계산 관계가 잘못 선언된 것일 수 있음" in found["2025-12-31"].reason
+    assert found["2025-12-31"].recalculation is not None
+
+
+def test_a_period_that_cannot_be_compared_does_not_confirm_an_error(
+    tmp_path: Path, rule: Rule
+) -> None:
+    # 전기는 합계가 없어 비교하지 못한다. 관계가 맞는지 보여 주는 기간이 아니다.
+    facts = [
+        FactSpec(CURRENT, "601000000", period="2024-12-31"),
+        *_facts("1777000000", "601000000", "751000000"),
+    ]
+    before, after = _verify(tmp_path, rule, ReportSpec(facts, [RELATION]))
+    assert before.verdict is Verdict.NOT_VERIFIABLE
+    assert after.verdict is Verdict.POSSIBLE
+    assert "하나뿐" in after.reason
+
+
 def test_mismatch_in_one_of_the_periods_stays_an_error(tmp_path: Path, rule: Rule) -> None:
     found = _by_period(tmp_path, rule, {"2024-12-31": "1352000000", "2025-12-31": "1777000000"})
     assert found["2024-12-31"].verdict is Verdict.CONSISTENT
@@ -234,7 +269,7 @@ def test_skips_scopes_the_rule_does_not_cover(tmp_path: Path, rule: Rule) -> Non
 def test_tier_decides_the_verdict(tmp_path: Path, rule: Rule, tier: Tier, verdict: Verdict) -> None:
     facts = _facts("9000000000", "601000000", "751000000")
     changed = rule.model_copy(update={"tier": tier})
-    (finding,) = _verify(tmp_path, changed, ReportSpec(facts, [RELATION]))
+    finding = _verify_after_consistent_year(tmp_path, changed, facts)
     assert finding.verdict is verdict
 
 
