@@ -6,8 +6,9 @@ import pytest
 from tests.training.samples import MILLION, clean, line
 from training.inject.calculation import LISTED, inject, inject_two, is_decidable, round_total
 from training.problem import Cause, Problem
-from worker.verifier.error_cause import candidates, explanations
+from worker.verifier.error_cause import explanations
 from worker.verifier.finding import Verdict
+from worker.verifier.two_errors import candidates
 
 CAUSES = list(LISTED)
 
@@ -166,7 +167,7 @@ def test_a_table_with_one_explanation_is_not_ambiguous() -> None:
 
 
 def test_two_errors_keep_the_explained_one_as_the_answer() -> None:
-    problem = with_lines(clean(), r4=line("충당금", 73, 67, 55, weight=-1))
+    problem = in_thousands(with_lines(clean(), r4=line("충당금", 73, 67, 55, weight=-1)))
     rng = random.Random(3)  # noqa: S311
     broken = next(b for _ in range(30) if (b := inject_two(problem, rng)) is not None)
     assert broken.second is not None
@@ -176,3 +177,12 @@ def test_two_errors_keep_the_explained_one_as_the_answer() -> None:
     assert only.rows == frozenset(broken.row_ids.index(r) for r in broken.rows)
     # 설명된 행만 고쳐서는 합계가 맞지 않는다.
     assert broken.lines[0].shown != clean().lines[0].shown or broken.has_error()
+
+
+def in_thousands(problem: Problem) -> Problem:
+    lines = tuple(item.model_copy(update={"decimals": -3}) for item in problem.lines)
+    return problem.model_copy(update={"lines": lines})
+
+
+def test_two_errors_are_not_made_in_tables_rounded_to_millions() -> None:
+    assert inject_two(clean(), random.Random(0)) is None  # noqa: S311

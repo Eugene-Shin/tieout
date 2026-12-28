@@ -147,12 +147,6 @@ def _distance_to(value: Decimal, prior: Decimal | None) -> float:
 UNPLACED = frozenset({ErrorCause.UNLISTED, ErrorCause.AMBIGUOUS})
 
 
-def candidates(table: SumTable) -> list[Explanation]:
-    """표만으로 고를 수 있는 설명. 흔적이 있는 설명이 있으면 그것만 남긴다."""
-    found = explanations(table)
-    return [e for e in found if e.traced] or found
-
-
 def is_possible(table: SumTable, cause: ErrorCause, row: str) -> bool:
     """그 행이 그 원인으로 틀렸다고 볼 수 있는지. 확정이 아니라 표와 모순되지 않는다는 뜻이다."""
     return any(

@@ -1,8 +1,9 @@
 from decimal import Decimal
 
 from tests.training.samples import MILLION, broken, clean, line
-from worker.verifier.error_cause import ErrorCause, candidates, explanations, is_possible
+from worker.verifier.error_cause import ErrorCause, explanations, is_possible
 from worker.verifier.table import SumTable
+from worker.verifier.two_errors import candidates
 
 
 def _replaced(index: int, shown: int) -> SumTable:
