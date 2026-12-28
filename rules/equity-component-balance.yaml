@@ -1,10 +1,10 @@
 id: equity-component-balance
-version: 4
+version: 6
 description: 자본변동표에 실린 자본 구성요소의 기말 장부금액은 재무상태표의 같은 항목과 같아야 한다.
-# 근거는 기준서 조항(B등급)이지만 C등급으로 낮춰 "오류"로 확정하지 않는다. 확인용 공시 300건에서
-# 오탐이 11건 나왔고, 대부분 본문은 맞는데 XBRL 태깅만 틀린 경우였다. 공시 본문과 대조할 수 있게
-# 된 뒤 새 표본에서 오탐 0건을 확인하면 B등급으로 되돌린다.
-tier: C
+# XBRL만으로는 태깅 오류와 실제 불일치를 구분할 수 없다. 그래서 body_labels로 공시 본문과 대조해
+# 본문에서도 두 금액이 다를 때만 "오류"로 확정한다. 본문이 없으면 "불일치 가능성"이다.
+# 처음 보는 공시 300건에서 오탐 0건을 확인하고 B등급으로 되돌렸다(docs/false-positive-check.md).
+tier: B
 check: cross_statement
 source:
   document: 기업회계기준서 제1001호 재무제표 표시
@@ -32,6 +32,8 @@ links:
   - name: 자본금 기말 잔액
     left: {statement: 자본변동표, concept: ifrs-full_Equity, component: ifrs-full_IssuedCapitalMember}
     right: {statement: 재무상태표, concept: ifrs-full_IssuedCapital}
+    body_labels:
+      - 자본금
     may_include:
       - ifrs-full_SharePremium
       - dart_CapitalSurplus
@@ -40,6 +42,12 @@ links:
   - name: 이익잉여금 기말 잔액
     left: {statement: 자본변동표, concept: ifrs-full_Equity, component: ifrs-full_RetainedEarningsMember}
     right: {statement: 재무상태표, concept: ifrs-full_RetainedEarnings}
+    body_labels:
+      - 이익잉여금
+      - 결손금
+      # 자본변동표에서 이익잉여금 전체를 이 이름의 열에 적는 회사가 있다.
+      - 미처분이익잉여금
+      - 미처리결손금
     may_include:
       - ifrs-full_SharePremium
       - dart_CapitalSurplus
@@ -48,10 +56,23 @@ links:
   - name: 지배기업 소유주지분 기말 잔액
     left: {statement: 자본변동표, concept: ifrs-full_Equity, component: ifrs-full_EquityAttributableToOwnersOfParentMember}
     right: {statement: 재무상태표, concept: ifrs-full_EquityAttributableToOwnersOfParent}
+    body_labels:
+      - 지배기업 소유주지분
+      - 지배기업의 소유주에게 귀속되는 지분
+      - 지배기업의 소유주에게 귀속되는 자본
+      - 지배기업의 소유주지분
+      - 지배기업의 소유지분
+      - 지배기업 소유지분
+      - 지배기업지분
+      - 지배지분
+      - 지배주주지분
     scopes: [연결]
   - name: 비지배지분 기말 잔액
     left: {statement: 자본변동표, concept: ifrs-full_Equity, component: ifrs-full_NoncontrollingInterestsMember}
     right: {statement: 재무상태표, concept: ifrs-full_NoncontrollingInterests}
+    body_labels:
+      - 비지배지분
+      - 비지배주주지분
     scopes: [연결]
 # 문단 106 ⑵는 소급 적용과 소급 재작성의 영향을 자본변동표에 따로 표시하게 한다. 전기 말 금액이
 # 자본변동표에서는 변경 전, 재무상태표에서는 변경 후로 실릴 수 있어, 차이가 이 조정액과 같으면

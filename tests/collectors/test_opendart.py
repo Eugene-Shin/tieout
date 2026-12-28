@@ -111,6 +111,17 @@ def test_xbrl_is_downloaded_once_and_recorded(tmp_path: Path) -> None:
     assert json.loads(meta)["params"]["rcept_no"] == RCEPT_NO
 
 
+def test_document_is_downloaded_once(tmp_path: Path) -> None:
+    server = Server(_zip(f"{RCEPT_NO}.xml"))
+    client = _client(tmp_path, server, Clock())
+    path = client.document(RCEPT_NO)
+    assert client.document(RCEPT_NO) == path
+    assert path == tmp_path / "document" / f"{RCEPT_NO}.zip"
+    (request,) = server.requests
+    assert request.url.path == "/api/document.xml"
+    assert dict(request.url.params) == {"crtfc_key": KEY, "rcept_no": RCEPT_NO}
+
+
 @pytest.mark.parametrize(
     ("code", "error"),
     [

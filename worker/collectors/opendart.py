@@ -1,4 +1,4 @@
-"""OpenDART 클라이언트: 고유번호 목록, 공시 목록, 재무제표 원본(XBRL).
+"""OpenDART 클라이언트: 고유번호 목록, 공시 목록, 재무제표 원본(XBRL), 공시 본문.
 
 - 응답 원본을 그대로 저장하고, 저장된 원본이 있으면 다시 호출하지 않는다.
 - 하루 호출 수를 파일에 기록해 여러 번 실행해도 한도를 함께 지킨다.
@@ -184,12 +184,18 @@ class OpenDartClient:
 
     def xbrl(self, rcept_no: str, report_code: ReportCode) -> Path:
         """재무제표 원본 압축 파일을 받아 저장된 경로를 돌려준다."""
-        if not re.fullmatch(r"\d{14}", rcept_no):
-            raise ValueError(f"접수번호는 숫자 14자리여야 한다: {rcept_no!r}")
+        _check_rcept_no(rcept_no)
         path = self._cache_dir / "xbrl" / f"{rcept_no}_{report_code.value}.zip"
         self._cached_zip(
             path, "fnlttXbrl.xml", {"rcept_no": rcept_no, "reprt_code": report_code.value}
         )
+        return path
+
+    def document(self, rcept_no: str) -> Path:
+        """공시 본문과 첨부 감사보고서가 든 압축 파일을 받아 저장된 경로를 돌려준다."""
+        _check_rcept_no(rcept_no)
+        path = self._cache_dir / "document" / f"{rcept_no}.zip"
+        self._cached_zip(path, "document.xml", {"rcept_no": rcept_no})
         return path
 
     # ── 원본 저장 ─────────────────────────────────────────────
@@ -274,6 +280,11 @@ class OpenDartClient:
 
     def _today(self) -> date:
         return self._now().astimezone(KST).date()
+
+
+def _check_rcept_no(rcept_no: str) -> None:
+    if not re.fullmatch(r"\d{14}", rcept_no):
+        raise ValueError(f"접수번호는 숫자 14자리여야 한다: {rcept_no!r}")
 
 
 def _raise_for_status(content: bytes) -> None:

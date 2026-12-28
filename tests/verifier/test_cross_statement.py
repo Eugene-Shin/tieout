@@ -13,8 +13,13 @@ from worker.verifier.rule import Rule, Tier, load_rules
 RULES = {rule.id: rule for rule in load_rules(ROOT)}
 CLOSING = RULES["closing-cash-balance"]
 COMPONENTS = RULES["equity-component-balance"]
-# 차이를 설명할 수 있으면 "오류"로 확정하지 않는지 보려고 B등급으로 올린 같은 규칙.
-STRICT_COMPONENTS = COMPONENTS.model_copy(update={"tier": Tier.B})
+# 차이를 설명할 수 있으면 "오류"로 확정하지 않는지 보려고 본문 대조를 뺀 같은 규칙.
+# 공시 본문 대조는 test_body.py에서 따로 본다.
+STRICT_COMPONENTS = COMPONENTS.model_copy(
+    update={
+        "links": tuple(link.model_copy(update={"body_labels": ()}) for link in COMPONENTS.links)
+    }
+)
 OPENING_CASH_RULE = RULES["opening-cash-balance"]
 OPENING_EQUITY_RULE = RULES["opening-equity-balance"]
 
@@ -148,15 +153,15 @@ def test_consolidated_only_components_are_not_expected_in_separate(tmp_path: Pat
     }
 
 
-def test_component_mismatch_is_not_confirmed(tmp_path: Path) -> None:
+def test_component_mismatch_needs_the_body(tmp_path: Path) -> None:
     findings = _verify(
         tmp_path,
         COMPONENTS,
         FactSpec(EQUITY, "9000000", component="ifrs-full_RetainedEarningsMember"),
         FactSpec(RETAINED, "3000000"),
     )
-    # XBRL 태깅만 틀린 공시를 실제 불일치와 구분할 수 없어 C등급으로 둔다.
-    assert COMPONENTS.tier is Tier.C
+    # XBRL만으로는 태깅만 틀린 공시를 실제 불일치와 구분할 수 없다.
+    assert COMPONENTS.tier is Tier.B
     (mismatch,) = [f for f in findings if f.verdict is Verdict.POSSIBLE]
     assert mismatch.total_label == "이익잉여금 기말 잔액"
 
