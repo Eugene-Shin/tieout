@@ -1,0 +1,317 @@
+"""시험 학습에서 잰 값으로 본 학습 설정을 정한다. 기준과 근거는 docs/main-training.md에 있다.
+
+    python -m training.plan 결과폴더 [--out 결과폴더/plan]
+
+단계 수는 데이터 양으로 정하고 시간에 맞춰 줄이지 않는다(유진, 12-28). 본 학습은 며칠에 나눠
+멈췄다 이어 하며, 정기 평가에서 점수가 더 오르지 않으면 일찍 멈춘다. 시험에서 잰 속도는 예상
+시간을 알리는 데만 쓴다. 정한 값은 plan 폴더에 설정 파일로 쓰고 이유를 plan.md에 남긴다.
+"""
+
+import argparse
+import json
+import math
+import sys
+from collections.abc import Mapping, Sequence
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+from statistics import median
+from typing import Any
+
+import yaml
+
+from training.problem import Cause, Problem, load_problems, save_problems
+from training.sample import read_rows
+
+ROOT = Path(__file__).resolve().parents[1]
+MAIN = ROOT / "data" / "training" / "main"
+
+MIN_LENGTH = 4096
+# 시험의 상한에서 끝나지 못한 답이 이보다 많으면 정상인 긴 답이 잘렸을 수 있다.
+MAX_UNFINISHED = 0.02
+# 이보다 많이 맞히는 원인은 GRPO 신호가 거의 없어 GRPO 문제에서 뺀다. 정상 문제는 늘 남긴다.
+EASY = 0.95
+# 풀이 예시가 이보다 적으면 SFT를 하지 않는다. 몇십 개로는 형식만 흔들린다.
+MIN_EXAMPLES = 50
+SAMPLE_ANSWERS = 4
+EVAL_ANSWERS = 4
+SFT_EPOCHS = 2
+# GRPO 한 단계의 문제 수(pilot.yaml: 응답 8개 × 문제 4개 = 32).
+PROMPTS_PER_STEP = 4
+GRPO_EPOCHS = 1
+MIN_STEPS, MAX_STEPS = 100, 600
+WARMUP = 0.05
+EVAL_STEPS = 40
+# 평가 점수가 최고점보다 MIN_DELTA 넘게 오르지 않은 평가가 PATIENCE번 이어지면 멈춘다.
+# 평가 480개 답의 평균 보상은 표준오차가 약 0.06이라 그보다 작은 차이는 가리지 못한다.
+PATIENCE = 4
+MIN_DELTA = 0.03
+# 첫 측정(transformers 생성)의 한 단계. 빠른 생성이 안 될 때 쓴다.
+SLOW_STEP_SECONDS = 2050.0
+
+
+@dataclass
+class Plan:
+    max_completion_length: int
+    generator: str
+    sft: bool
+    sample_problems: int
+    grpo_problems: int
+    grpo_steps: int
+    step_seconds: float
+    dropped_causes: list[str]
+    hours: dict[str, float] = field(default_factory=dict)
+    warnings: list[str] = field(default_factory=list)
+    reasons: list[str] = field(default_factory=list)
+
+
+def _json(path: Path) -> Any:  # noqa: ANN401
+    return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else None
+
+
+def answer_length(summary: Mapping[str, Any]) -> tuple[int, bool]:
+    """끝까지 쓴 답이 모두 들어가는 길이. 가장 긴 답에 10%를 더해 1,024토큰 단위로 올린다.
+
+    시험의 상한(16,384)에서 끝나지 못한 답이 많으면 그중에 정상인 긴 답이 섞였을 수 있어
+    (16384보다 긴 값, False)를 돌려준다. 끝나지 못한 답은 같은 말을 되풀이하는 경우로 보고
+    GRPO에서 손실에서 뺀다(mask_truncated_completions).
+    """
+    longest = summary["finished_tokens"]["max"]
+    length = max(MIN_LENGTH, math.ceil(longest * 1.1 / 1024) * 1024)
+    return length, summary["finished"] >= 1 - MAX_UNFINISHED
+
+
+def easy_causes(summary: Mapping[str, Any]) -> list[str]:
+    return [
+        cause
+        for cause, rate in summary["solved_by_cause"].items()
+        if cause != Cause.NONE and rate >= EASY
+    ]
+
+
+def step_seconds(runs: Path) -> float | None:
+    """빠른 생성으로 돈 시험 학습의 한 단계(생성과 학습). 첫 단계는 준비가 섞여 뺀다."""
+    timing = runs / "pilot-grpo" / "timing.jsonl"
+    if not (runs / "pilot-grpo" / "adapter").is_dir() or not timing.is_file():
+        return None
+    rows = read_rows(timing)
+    steps = [row["generate_seconds"] + row["update_seconds"] for row in rows[1:] or rows]
+    return float(median(steps)) if steps else None
+
+
+def train_speed(runs: Path) -> float | None:
+    """풀이 예시 학습의 초당 토큰."""
+    state = _json(runs / "pilot-sft" / "trainer_state.json")
+    if not state:
+        return None
+    tokens = max((row.get("num_tokens", 0) for row in state["log_history"]), default=0)
+    runtime = max((row.get("train_runtime", 0) for row in state["log_history"]), default=0)
+    return tokens / runtime if tokens and runtime else None
+
+
+def grpo_steps(problems: int) -> int:
+    """남은 문제를 GRPO_EPOCHS번 쓰는 단계 수. 너무 적거나 많으면 끝을 정한다."""
+    return max(MIN_STEPS, min(MAX_STEPS, math.ceil(GRPO_EPOCHS * problems / PROMPTS_PER_STEP)))
+
+
+def decide(runs: Path, train: Sequence[Problem], eval_count: int) -> Plan:
+    summary = _json(runs / "sample-pilot" / "summary.json")
+    warnings: list[str] = []
+    reasons: list[str] = []
+    if not summary or not summary.get("answers"):
+        warnings.append(
+            "vLLM 생성 측정이 없습니다. 빠른 생성이 되지 않아 첫 측정의 느린 방식(한 단계 약 "
+            "34분)으로 계산했습니다. 이 속도로는 본 학습에 몇 주가 걸리니 "
+            "GPU 임대(비용 승인 필요)를 검토해야 합니다."
+        )
+        steps = grpo_steps(len(train))
+        hours = {"grpo": round(steps * SLOW_STEP_SECONDS / 3600, 1)}
+        return Plan(
+            4096, "trainer", False, 0, len(train), steps, SLOW_STEP_SECONDS, [], hours, warnings
+        )
+
+    length, enough = answer_length(summary)
+    unfinished = 1 - summary["finished"]
+    reasons.append(
+        f"답 길이 상한 {length:,}토큰: 끝까지 쓴 답 가운데 가장 긴 것"
+        f"({summary['finished_tokens']['max']:,}토큰)에 10%를 더했습니다. 끝까지 쓴 답은 "
+        f"하나도 잘리지 않습니다. 시험 상한 16,384토큰에서도 끝나지 못한 답은 {unfinished:.1%}"
+        "이고, GRPO에서는 이런 답을 0점으로 학습하지 않고 손실에서 뺀 뒤 비율만 기록합니다."
+    )
+    if not enough:
+        warnings.append(
+            f"16,384토큰에서 끝나지 못한 답이 {unfinished:.1%}로 {MAX_UNFINISHED:.0%}를 넘습니다. "
+            "정상인 긴 답이 잘렸을 수 있습니다. result.zip의 answers.jsonl에서 끝나지 못한 답이 "
+            "같은 말을 되풀이하는지 먼저 확인해야 합니다."
+        )
+    if summary["well_formed"] < 0.8:
+        warnings.append(
+            f"형식을 지킨 답이 {summary['well_formed']:.0%}입니다. 형식 위반은 보상이 0이라 "
+            "학습 신호가 약합니다. 풀이 예시 학습 뒤에 다시 보세요."
+        )
+    if summary["false_alarm"] > 0.2:
+        warnings.append(f"정상 표를 오류라고 한 답이 {summary['false_alarm']:.0%}입니다.")
+
+    speed = summary.get("tokens_per_second") or 0.0
+    seconds_per_answer = summary["tokens"]["mean"] / speed if speed else 0.0
+    seconds: dict[str, float] = {}
+
+    # 풀이 예시: 시험에서 풀지 않은 학습 문제를 모두 푼다.
+    picked = _json(runs / "pilot-sft" / "examples.json") or {}
+    per_problem = picked.get("examples", 0) / max(summary["problems"], 1)
+    sample_problems = max(len(train) - summary["problems"], 0)
+    expected = picked.get("examples", 0) + per_problem * sample_problems
+    sft = expected >= MIN_EXAMPLES
+    if sft:
+        seconds["sample"] = sample_problems * SAMPLE_ANSWERS * seconds_per_answer
+        tokens_per_example = picked.get("tokens", 0) / max(picked.get("examples", 1), 1)
+        rate = train_speed(runs)
+        if rate:
+            seconds["sft"] = SFT_EPOCHS * expected * tokens_per_example / rate
+        else:
+            warnings.append("풀이 예시 학습 속도를 재지 못해 SFT 예상 시간을 빼고 계산했습니다.")
+        reasons.append(
+            f"풀이 예시 학습: 시험에서 문제당 정답 예시가 {per_problem:.2f}개 나와, 학습 문제 "
+            f"{sample_problems}개를 더 풀면 예시가 약 {expected:.0f}개가 됩니다. "
+            f"{SFT_EPOCHS}바퀴 학습합니다."
+        )
+    else:
+        sample_problems = 0
+        reasons.append(
+            f"풀이 예시 학습을 하지 않습니다. 예상 예시가 {expected:.0f}개로 {MIN_EXAMPLES}개보다 "
+            "적습니다. GRPO를 원래 모델에서 바로 시작합니다."
+        )
+
+    dropped = easy_causes(summary)
+    kept = [problem for problem in train if problem.cause not in dropped]
+    steps = grpo_steps(len(kept))
+    if dropped:
+        reasons.append(
+            f"GRPO 문제에서 뺀 원인: {', '.join(dropped)}. 시험에서 {EASY:.0%} 이상 맞혀 "
+            "점수 차이가 나지 않습니다."
+        )
+    reasons.append(
+        f"GRPO 최대 {steps}단계: 문제 {len(kept)}개를 {GRPO_EPOCHS}번씩 쓰는 수입니다"
+        f"({MIN_STEPS}~{MAX_STEPS}단계로 제한). 학습률은 처음 {WARMUP:.0%} 동안 올린 뒤 "
+        f"코사인으로 내립니다. {EVAL_STEPS}단계마다 평가해 최고점보다 {MIN_DELTA} 넘게 오르지 "
+        f"않은 평가가 {PATIENCE}번 이어지면 멈추고, 최고점의 어댑터를 씁니다."
+    )
+
+    fast = step_seconds(runs)
+    generator = "vllm" if fast else "trainer"
+    per_step = fast or SLOW_STEP_SECONDS
+    if not fast:
+        warnings.append(
+            "vLLM과 학습을 번갈아 하는 시험이 끝나지 않았습니다. 느린 방식(한 단계 약 34분)으로 "
+            "계산했습니다. result.zip의 pilot-grpo.log를 보내 주세요."
+        )
+    evaluations = steps // EVAL_STEPS + 3
+    seconds["eval"] = evaluations * eval_count * EVAL_ANSWERS * seconds_per_answer
+    seconds["grpo"] = steps * per_step
+    if length > 8192:
+        reasons.append(
+            "GRPO 한 단계 시간은 답 길이 8,192토큰으로 잰 값입니다. 상한이 더 길어 실제로는 "
+            "조금 더 걸립니다."
+        )
+    return Plan(
+        length,
+        generator,
+        sft,
+        sample_problems,
+        len(kept),
+        steps,
+        round(per_step, 1),
+        dropped,
+        {key: round(value / 3600, 1) for key, value in seconds.items()},
+        warnings,
+        reasons,
+    )
+
+
+def write(plan: Plan, out: Path, runs: Path, problems: Path, pilot_problems: int) -> None:
+    """설정 파일과 설명을 쓴다. 실행 파일(run.sh)이 이 파일들만 읽는다."""
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "plan.json").write_text(json.dumps(asdict(plan), ensure_ascii=False, indent=1))
+    train = load_problems(problems / "train.jsonl")
+    kept = [problem for problem in train if problem.cause not in plan.dropped_causes]
+    save_problems(out / "grpo-train.jsonl", kept)
+    grpo: dict[str, Any] = {
+        "train_file": str(out / "grpo-train.jsonl"),
+        "eval_file": str(problems / "eval.jsonl"),
+        "output_dir": str(runs / "main"),
+        "generator": plan.generator,
+        "patience": PATIENCE,
+        "min_delta": MIN_DELTA,
+        "grpo": {
+            "max_steps": plan.grpo_steps,
+            "max_completion_length": plan.max_completion_length,
+            "lr_scheduler_type": "cosine",
+            "warmup_steps": max(1, round(WARMUP * plan.grpo_steps)),
+            # 끊겨도 잃는 것이 한 시간을 넘지 않게 저장한다.
+            "save_steps": max(1, min(10, int(3600 // max(plan.step_seconds, 1)))),
+            "save_total_limit": 3,
+            "eval_strategy": "steps",
+            "eval_steps": EVAL_STEPS,
+            # 시작 점수는 SFT 뒤 평가(eval-sft)가 따로 잰다.
+            "eval_on_start": False,
+        },
+    }
+    if plan.sft:
+        grpo["init_adapter"] = str(runs / "sft" / "adapter")
+    (out / "grpo.yaml").write_text(yaml.safe_dump(grpo, allow_unicode=True), encoding="utf-8")
+    sft = {
+        "output_dir": str(runs / "sft"),
+        "answers": [
+            str(runs / "sample-pilot" / "answers.jsonl"),
+            str(runs / "sample-train" / "answers.jsonl"),
+        ],
+        "sft": {"max_length": plan.max_completion_length + 4096, "num_train_epochs": SFT_EPOCHS},
+    }
+    (out / "sft.yaml").write_text(yaml.safe_dump(sft, allow_unicode=True), encoding="utf-8")
+    sample = f"--start {pilot_problems} --limit {plan.sample_problems} --answers {SAMPLE_ANSWERS}"
+    (out / "sample-train.args").write_text(
+        f"{sample} --max-tokens {plan.max_completion_length}\n", encoding="utf-8"
+    )
+    (out / "plan.md").write_text(describe(plan), encoding="utf-8")
+
+
+def describe(plan: Plan) -> str:
+    names = {"sample": "풀이 예시 모으기", "sft": "SFT", "eval": "평가", "grpo": "GRPO"}
+    lines = [
+        "# 본 학습 설정",
+        "",
+        "- 생성: "
+        + ("vLLM(4비트)과 학습을 번갈아" if plan.generator == "vllm" else "학습 모델로 직접"),
+        f"- 답 길이 상한: {plan.max_completion_length:,}토큰",
+        f"- 풀이 예시 학습: {'함' if plan.sft else '안 함'}"
+        + (f" (문제 {plan.sample_problems}개를 더 풀어 예시를 모음)" if plan.sft else ""),
+        f"- GRPO: 최대 {plan.grpo_steps}단계(문제 {plan.grpo_problems}개), "
+        f"한 단계 약 {plan.step_seconds / 60:.1f}분",
+        "- 예상 시간(추정, 일찍 멈추면 줄어듦): "
+        + ", ".join(f"{names[key]} {value:g}시간" for key, value in plan.hours.items() if value)
+        + f", 합계 약 {sum(plan.hours.values()):.0f}시간",
+        "",
+        "## 이유",
+        *(f"- {reason}" for reason in plan.reasons),
+    ]
+    if plan.warnings:
+        lines += ["", "## 확인할 것", *(f"- {warning}" for warning in plan.warnings)]
+    return "\n".join(lines) + "\n"
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("runs", type=Path)
+    parser.add_argument("--out", type=Path)
+    parser.add_argument("--problems", type=Path, default=MAIN, help="본 학습 문제 폴더")
+    parser.add_argument("--pilot-problems", type=int, default=128)
+    args = parser.parse_args(argv)
+    train = load_problems(args.problems / "train.jsonl")
+    evaluation = load_problems(args.problems / "eval.jsonl")
+    plan = decide(args.runs, train, len(evaluation))
+    write(plan, args.out or args.runs / "plan", args.runs, args.problems, args.pilot_problems)
+    print(describe(plan))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
