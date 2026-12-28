@@ -6,6 +6,7 @@ uv run python -m training.grpo train training/configs/pilot.yaml   # 학습. 끊
 
 import argparse
 import json
+import random
 import sys
 import time
 from collections.abc import Sequence
@@ -28,18 +29,29 @@ from trl import GRPOConfig, GRPOTrainer
 from trl.chat_template_utils import add_response_schema
 
 from training.datasets.difficulty import ROLLOUTS
-from training.problem import Problem, load_problems
 from training.quantized import load_quantized
-from training.rewards.verification import RewardFunction
+from training.roles import MixedReward, Role, Task, load_tasks, mix, role_means, weighted
 from training.rollout import VllmRollout, start_vllm
+
+
+class RoleFiles(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    train: Path
+    eval: Path
+    # 학습 문제에서 이 역할이 차지하는 비율.
+    share: float
 
 
 class RunConfig(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     model: str
-    train_file: Path
-    eval_file: Path
+    # 원인 추정만 학습할 때의 파일. roles가 있으면 쓰지 않는다.
+    train_file: Path | None = None
+    eval_file: Path | None = None
+    # 여러 역할을 섞어 학습할 때 역할마다 파일과 비율(training/roles.py).
+    roles: dict[Role, RoleFiles] | None = None
     output_dir: Path
     # 전문가 층을 4비트로 줄여 48GB 한 장에 싣는다(training/quantized.py).
     experts_4bit: bool = False
@@ -56,6 +68,13 @@ class RunConfig(BaseModel):
     min_delta: float = 0.03
     lora: dict[str, Any]
     grpo: dict[str, Any]
+
+    def role_files(self) -> dict[Role, RoleFiles]:
+        if self.roles:
+            return self.roles
+        if self.train_file is None or self.eval_file is None:
+            raise ValueError("train_file과 eval_file, 또는 roles가 필요하다")
+        return {Role.CAUSE: RoleFiles(train=self.train_file, eval=self.eval_file, share=1.0)}
 
 
 def load_config(*paths: Path) -> RunConfig:
@@ -79,7 +98,7 @@ def read_tokenizer(model: str) -> PreTrainedTokenizerBase:
 class Timing(TrainerCallback):  # type: ignore[misc]
     """단계마다 생성과 학습에 걸린 시간, 생성한 토큰 수, GPU 메모리 최댓값을 남긴다."""
 
-    def __init__(self, reward: RewardFunction, log: Path) -> None:
+    def __init__(self, reward: MixedReward, log: Path) -> None:
         self._reward = reward
         self._log = log
         self.__name__ = reward.__name__
@@ -115,17 +134,24 @@ class BestAdapter(TrainerCallback):  # type: ignore[misc]
     멈췄다 이어 해도 기록이 남도록 상태를 파일에 둔다.
     """
 
-    def __init__(self, folder: Path, patience: int, min_delta: float) -> None:
+    def __init__(
+        self,
+        folder: Path,
+        patience: int,
+        min_delta: float,
+        shares: dict[Role, float] | None = None,
+    ) -> None:
         self._folder = folder
         self._record = folder / "best.json"
         self._patience = patience
         self._min_delta = min_delta
+        self._shares = shares
 
     def _state(self) -> dict[str, Any]:
         if self._record.is_file():
             state: dict[str, Any] = json.loads(self._record.read_text(encoding="utf-8"))
             return state
-        return {"best": None, "step": None, "stale": 0, "history": []}
+        return {"best": None, "step": None, "stale": 0, "history": [], "warnings": []}
 
     def on_evaluate(
         self,
@@ -136,11 +162,17 @@ class BestAdapter(TrainerCallback):  # type: ignore[misc]
         model: Any = None,  # noqa: ANN401
         **_: object,
     ) -> None:
-        reward = metrics.get("eval_reward")
+        means = role_means(metrics)
+        reward = weighted(means, self._shares) if self._shares and means else None
+        reward = metrics.get("eval_reward") if reward is None else reward
         if reward is None:
             return
         saved = self._state()
-        saved["history"].append({"step": state.global_step, "reward": reward})
+        entry = {"step": state.global_step, "reward": reward}
+        if means:
+            entry["roles"] = {str(role): value for role, value in means.items()}
+            saved.setdefault("warnings", []).extend(_dropped(saved["history"], means))
+        saved["history"].append(entry)
         if saved["best"] is None or reward > saved["best"] + self._min_delta:
             saved |= {"best": reward, "step": state.global_step, "stale": 0}
             if model is not None:
@@ -153,14 +185,31 @@ class BestAdapter(TrainerCallback):  # type: ignore[misc]
             control.should_training_stop = True
 
 
-def dataset(problems: Sequence[Problem]) -> Dataset:
+# 한 역할의 평가 보상이 그 역할의 최고점보다 이만큼 넘게 떨어지면 경고를 남긴다.
+ROLE_DROP = 0.05
+
+
+def _dropped(history: Sequence[dict[str, Any]], means: dict[Role, float]) -> list[str]:
+    """비율대로 평균한 점수는 오르는데 한 역할만 떨어지는 것을 잡는다."""
+    warnings = []
+    for role, value in means.items():
+        past = [entry["roles"][role] for entry in history if role in entry.get("roles", {})]
+        if past and value < max(past) - ROLE_DROP:
+            warnings.append(f"{role} 평가 보상 {value:.3f}, 최고 {max(past):.3f}에서 떨어짐")
+    return warnings
+
+
+def dataset(tasks: Sequence[Task]) -> Dataset:
     return Dataset.from_list(
-        [{"prompt": p.messages(), "problem": p.model_dump_json()} for p in problems]
+        [{"prompt": t.messages, "problem": t.problem, "role": str(t.role)} for t in tasks]
     )
 
 
 def build_trainer(config: RunConfig, mode: str) -> GRPOTrainer:
-    train = load_problems(config.train_file)
+    files = config.role_files()
+    shares = {role: files[role].share for role in files}
+    by_role = {role: load_tasks(role, files[role].train) for role in files}
+    train = mix(by_role, shares, random.Random(0))  # noqa: S311
     settings = dict(config.grpo)
     if mode == "probe":
         evaluation = train
@@ -168,8 +217,8 @@ def build_trainer(config: RunConfig, mode: str) -> GRPOTrainer:
         # 평가 배치는 문제당 응답 수로 나누어떨어져야 한다.
         settings["per_device_eval_batch_size"] = ROLLOUTS * 4
     else:
-        evaluation = load_problems(config.eval_file)
-        if shared := {p.corp_code for p in train} & {p.corp_code for p in evaluation}:
+        evaluation = [t for role in files for t in load_tasks(role, files[role].eval)]
+        if shared := {t.corp_code for t in train} & {t.corp_code for t in evaluation}:
             raise ValueError(f"학습과 평가에 같은 회사가 있다: {sorted(shared)}")
     tokenizer = read_tokenizer(config.model)
     rollout = None
@@ -200,10 +249,10 @@ def build_trainer(config: RunConfig, mode: str) -> GRPOTrainer:
         model = PeftModel.from_pretrained(model, str(config.init_adapter), is_trainable=True)
         peft = None
     timing = Timing(
-        RewardFunction(config.output_dir / f"rollouts-{mode}.jsonl"),
+        MixedReward(config.output_dir / f"rollouts-{mode}.jsonl"),
         config.output_dir / "timing.jsonl",
     )
-    best = BestAdapter(config.output_dir, config.patience, config.min_delta)
+    best = BestAdapter(config.output_dir, config.patience, config.min_delta, shares)
     return GRPOTrainer(
         model=model,
         reward_funcs=timing,
