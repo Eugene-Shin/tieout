@@ -83,18 +83,20 @@ def swapped_label(
     """mine의 금액이 감사보고서의 다른 이름에, 그 이름의 본문 행에 theirs의 금액이 있으면 그 이름.
 
     두 문서가 같은 항목을 다르게 부르는 것과 구분하려고 본문에 비슷한 이름의 행이 있는지 본다.
-    theirs와 이름까지 같은 본문 행이 그 금액을 가지고 있으면 바뀐 것이 아니다.
+    그 행의 이름이 theirs에 더 가까우면 theirs의 제 짝이라 바뀐 것이 아니다.
     """
     holders = [plain_name(row.label) for row in printed if same_amounts(row, theirs)]
-    if plain_name(theirs.label) in holders:
-        return None
     for other in audited:
         if same_amounts(mine, other) and any(
-            SequenceMatcher(None, holder, plain_name(other.label)).ratio() >= _SIMILAR
+            _likeness(holder, other) >= max(_SIMILAR, _likeness(holder, theirs))
             for holder in holders
         ):
             return other.label
     return None
+
+
+def _likeness(name: str, row: AuditedRow) -> float:
+    return SequenceMatcher(None, name, plain_name(row.label)).ratio()
 
 
 def differs_always(printed: PrintedRow, audited: AuditedRow) -> bool:

@@ -167,6 +167,15 @@ def test_net_line_named_like_its_gross_line(tmp_path: Path, rule: Rule) -> None:
     assert [f.verdict for f in _verify(tmp_path, rule, printed, report)] == [OK, OK, OK, OK]
 
 
+def test_similar_line_that_belongs_to_the_audited_line(tmp_path: Path, rule: Rule) -> None:
+    """영업활동과 투자활동에 비슷한 이름이 있다. 제 짝이 본문에 따로 있으면 바뀐 이름이 아니다."""
+    printed = [("기타유동채권의 감소(증가)", "(3,600)", "1,200"), CASH]
+    printed += [("매출채권 및 기타유동채권의 감소(증가)", "7,000", "5,000")]
+    report = [("기타유동채권의 증감", "(3,600)", "1,200"), CASH]
+    report += [("기타유동채권의 감소", "7,000", "5,000")]
+    assert {f.verdict for f in _verify(tmp_path, rule, printed, report, code="CF_S")} == {OK}
+
+
 def test_attribution_lines_that_agree_in_one_year(tmp_path: Path, rule: Rule) -> None:
     """당기순이익과 총포괄손익의 귀속 줄이 한 기간만 같아도 금액이 모두 맞는 줄과 짝짓는다."""
     owners, share = "지배회사지분손익", "비지배지분손익"
