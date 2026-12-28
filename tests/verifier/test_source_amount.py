@@ -208,6 +208,9 @@ def test_unreadable_and_missing_documents(tmp_path: Path, rule: Rule) -> None:
     facts = [_fact(ASSETS, "900")]
     (finding,) = _verify(tmp_path, rule, facts, _balance("1", "2").replace("원)", "USD)"))
     assert finding.reason == "재무상태표를 읽지 못함: 금액 단위를 알 수 없음: USD"
+    unnamed = _balance("1", "2").replace(f'ACODE="{ASSETS}" ', "")
+    (finding,) = _verify(tmp_path, rule, facts, unnamed)
+    assert finding.reason == "본문의 표에 XBRL 항목 이름이 붙은 금액이 없음"
     (finding,) = _verify(tmp_path, rule, facts)
     assert finding.reason == "XBRL 항목 이름이 붙은 재무제표를 찾지 못함"
     report = load_report(build(tmp_path / "r.zip", ReportSpec(facts, [])))

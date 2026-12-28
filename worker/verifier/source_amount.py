@@ -93,6 +93,10 @@ def verify_source_amounts(
     for (statement, scope), rows in statements.rows.items():
         if scope not in rule.applies_to.scopes:
             continue
+        if not rows:
+            reason = "본문의 표에 XBRL 항목 이름이 붙은 금액이 없음"
+            findings.append(_whole(rule, statement, scope, reason))
+            continue
         others = audited.rows.get((statement, scope), ()) if audited else ()
         pairs = pair_rows(rows, others)
         for i, row in enumerate(rows):

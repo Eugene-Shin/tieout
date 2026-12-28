@@ -9,6 +9,7 @@ from worker.parsing.audited import YEARS, AuditedRow
 from worker.parsing.document import Cell
 from worker.parsing.statements import PrintedCell, PrintedRow
 from worker.verifier.interval import Interval
+from worker.verifier.section import sections, subtotals
 
 # `Ⅰ.`, `(1)`, `가.`, `①`처럼 회사마다 다르게 붙이는 번호.
 _NUMBERING = re.compile(
@@ -83,16 +84,48 @@ def swapped_label(
     """mine의 금액이 감사보고서의 다른 이름에, 그 이름의 본문 행에 theirs의 금액이 있으면 그 이름.
 
     두 문서가 같은 항목을 다르게 부르는 것과 구분하려고 본문에 비슷한 이름의 행이 있는지 본다.
-    그 행의 이름이 theirs에 더 가까우면 theirs의 제 짝이라 바뀐 것이 아니다.
+    그 행의 이름이 theirs에 더 가까우면 theirs의 제 짝이라 바뀐 것이 아니다. 두 문서 모두에서 두
+    행이 같은 구역에 있고 같은 소계로 금액이 맞을 때만 바뀐 것으로 본다.
     """
-    holders = [plain_name(row.label) for row in printed if same_amounts(row, theirs)]
+    holders = [row for row in printed if same_amounts(row, theirs)]
     for other in audited:
         if same_amounts(mine, other) and any(
-            _likeness(holder, other) >= max(_SIMILAR, _likeness(holder, theirs))
+            _likeness(name, other) >= max(_SIMILAR, _likeness(name, theirs))
+            and _shares_subtotal(printed, audited, (mine, holder), (other, theirs))
             for holder in holders
+            if (name := plain_name(holder.label))
         ):
             return other.label
     return None
+
+
+def _shares_subtotal(
+    printed: Sequence[PrintedRow],
+    audited: Sequence[AuditedRow],
+    mine: tuple[PrintedRow, PrintedRow],
+    theirs: tuple[AuditedRow, AuditedRow],
+) -> bool:
+    """두 문서에서 두 행이 같은 구역에 있고, 두 행을 함께 담은 소계가 맞는지."""
+    places: list[str] = []
+    for rows, pair, amounts, unit in (
+        (printed, mine, [_amounts(r) for r in printed], printed[0].cells[0].precision),
+        (audited, theirs, [_amounts(r) for r in audited], audited[0].precision),
+    ):
+        first, second = (next(i for i, r in enumerate(rows) if r is row) for row in pair)
+        named = sections([plain_name(row.label) for row in rows])
+        held = subtotals(amounts, Interval.of(Decimal(0), unit).half_width)
+        if not held[first] & held[second]:
+            return False
+        places += [named[first], named[second]]
+    return len(set(places)) == 1
+
+
+def _amounts(row: PrintedRow | AuditedRow) -> tuple[Decimal, ...]:
+    cells = [
+        cell_at(row, year) if isinstance(row, PrintedRow) else row.cells[year]
+        for year in range(YEARS)
+    ]
+    return tuple((cell and cell.value) or Decimal(0) for cell in cells)
 
 
 def _likeness(name: str, row: AuditedRow) -> float:
