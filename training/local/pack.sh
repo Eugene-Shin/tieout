@@ -6,9 +6,12 @@ OUT=$(realpath -m "$1")
 cd "$(dirname "$0")/../.."
 FOLDER=$(mktemp -d)
 trap 'rm -rf "$FOLDER"' EXIT
-git archive HEAD pyproject.toml uv.lock rules tests/fixtures worker training | tar -x --warning=no-timestamp -C "$FOLDER"
+git archive HEAD pyproject.toml uv.lock rules taxonomies tests/fixtures worker training | tar -x --warning=no-timestamp -C "$FOLDER"
 cp training/local/run.sh "$FOLDER/run.sh"
-mkdir -p "$FOLDER/data/training/pilot"
-cp data/training/pilot/{train,eval}.jsonl "$FOLDER/data/training/pilot/"
+for set in data/training/*/train.jsonl; do
+  folder=$(dirname "$set")
+  mkdir -p "$FOLDER/$folder"
+  cp "$folder"/{train,eval}.jsonl "$FOLDER/$folder/"
+done
 rm -f "$OUT"
 (cd "$FOLDER" && python3 -m zipfile -c "$OUT" ./*)

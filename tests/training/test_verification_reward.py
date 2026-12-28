@@ -6,6 +6,7 @@ from typing import Any
 import pytest
 
 from tests.training.samples import broken, clean
+from training.problem import Cause
 from training.rewards.verification import RewardFunction, score
 
 RIGHT = {
@@ -112,3 +113,16 @@ def test_a_completion_without_content_is_malformed(tmp_path: Path) -> None:
     reward = RewardFunction(tmp_path / "rollouts.jsonl")
     turn = [{"role": "assistant", "reasoning_content": "끝나지 않은 생각"}]
     assert reward(completions=[turn], problem=[broken().model_dump_json()]) == [0.0]
+
+
+def test_either_swapped_row_is_the_right_place() -> None:
+    swapped = broken().model_copy(update={"cause": Cause.LABEL, "row": "R03", "partner": "R04"})
+    for row, located in (("R03", True), ("R04", True), ("R02", False)):
+        answer = {
+            "has_error": True,
+            "row": row,
+            "cause": "항목 이름을 잘못 붙임",
+            "recalculated": "0",
+            "evidence": [],
+        }
+        assert score(swapped, json.dumps(answer, ensure_ascii=False)).located is located
