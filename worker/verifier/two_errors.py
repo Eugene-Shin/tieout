@@ -52,12 +52,13 @@ def rules_out_a_stale_total(table: SumTable, cause: ErrorCause) -> bool:
 def candidates(table: SumTable) -> list[Explanation]:
     """표만으로 고를 수 있는 설명.
 
-    고쳐서 합계가 맞는지 계산되는 설명을 먼저 믿고, 없으면 흔적(전기·다른 재무제표와 같음)이
-    있는 설명, 그것도 없으면 찾은 설명 전부다. 흔적은 우연히 같은 금액일 때도 생긴다.
+    고쳐서 합계가 맞는지 계산되는 설명을 먼저 믿는다. 흔적(전기·다른 재무제표와 같음)은 우연히
+    같은 금액일 때도 생기기 때문이다. 그 안에서는 흔적이 있는 설명을 고른다. 부호 오류와 잘못된
+    계산식은 당기만 보면 같고 전기 합계로만 가려진다.
     """
     found = explanations(table)
-    sure = [e for e in found if rules_out_a_stale_total(table, e.cause)]
-    return sure or [e for e in found if e.traced] or found
+    pool = [e for e in found if rules_out_a_stale_total(table, e.cause)] or found
+    return [e for e in pool if e.traced] or pool
 
 
 def is_supported(table: SumTable, cause: ErrorCause, row: str) -> bool:
