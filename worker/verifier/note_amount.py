@@ -1,0 +1,459 @@
+"""본문 금액과 주석 표에 실린 같은 항목의 금액이 일치하는지 본다.
+
+주석 표는 형식이 정해져 있지 않아 이름이 같아도 담은 범위가 다를 수 있다. 그래서 한 기간의
+금액이 본문과 맞는 자리만 본문 항목과 이어진 것으로 보고, 같은 자리의 다른 기간 금액을 비교한다.
+이을 수 없는 항목은 불일치로 추측하지 않고 "검증 불가"로 남긴다. 판정에는 값의 크기만 쓴다.
+주석은 비용이나 차감 항목의 부호를 본문과 다르게 적는 일이 많기 때문이다.
+"""
+
+import re
+from collections import defaultdict
+from collections.abc import Iterable, Iterator, Sequence
+from dataclasses import dataclass
+from datetime import date
+from decimal import Decimal
+
+from worker.parsing.model import Fact, Period, Scope, SourceLocation, XbrlReport
+from worker.parsing.notes import (
+    FilingNotes,
+    NotePeriod,
+    NoteRow,
+    NoteTable,
+    read_caption_period,
+    read_period,
+)
+from worker.verifier.calculation import (
+    MISMATCH_VERDICT,
+    Amount,
+    Unusable,
+    amount_of,
+    statement_facts,
+)
+from worker.verifier.finding import Evidence, Finding, Recalculation, Verdict
+from worker.verifier.interval import Interval, total
+from worker.verifier.rule import Rule
+
+DISCONTINUED = "ifrs-full_ProfitLossFromDiscontinuedOperations"
+
+_STATEMENT = re.compile(r"재무상태표|손익계산서")
+_SHORTEST_YEAR = 360
+
+_DECORATION = re.compile(r"\([^)]*\)|\[[^\]]*\]|[\s:ㆍ·,*]|및|(?<=\S)[와과](?=\s)|^[\d.]+")
+_CURRENTNESS = re.compile(r"^(?:비?유동성?|[장단]기)")
+_NAMELESS = frozenset({"구분", "과목", "계정과목", "내역"})
+# 원가나 충당금이 아니라 재무제표에 실리는 금액을 담은 행과 열의 이름.
+_CARRYING = re.compile(
+    r"(?:합|총|소)?계|총합계|합계액|총액|순액|금액|잔액|차감(?:후)?(?:계|잔액)"
+    r"|순?장부(?:금액|가액)(?:합?계)?|순장부"
+)
+_BALANCE = re.compile(r"(?P<when>기초|기말)의?순?(?:장부)?(?:금액|가액|잔액)?")
+# 제목 바로 뒤에 설명이 붙은 공시가 있다. `재고자산당기말 현재`는 되고 `재고자산평가손실`은 안 된다.
+_TITLE_END = r"(?:$|[(\[<\d①]|당|전|보고|연결|회사|의|제)"
+
+type _Names = tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class _Position:
+    """당기와 전기 표에서 같은 자리임을 알아볼 수 있는 이름. 기간은 뺀다."""
+
+    note: int
+    columns: tuple[_Names, ...]
+    row: _Names
+    column: _Names
+    # 이름이 같은 행이 표에 여러 번 나올 때의 순서(소계 등). 기초와 기말은 다른 이름으로 센다.
+    order: int
+
+
+@dataclass(frozen=True, slots=True)
+class _NoteAmount:
+    position: _Position
+    period: NotePeriod
+    value: Decimal
+    interval: Interval
+    table: NoteTable
+    row: NoteRow
+    column: int
+
+    @property
+    def years_ago(self) -> int:
+        """잔액이면 몇 년 전 연말인지. 당기초는 전기말이다."""
+        return self.period.years_ago + self.period.opening
+
+    @property
+    def place(self) -> str:
+        names = dict.fromkeys((*self.row.labels, *self.table.columns[self.column]))
+        return f"주석 {self.table.number} {' / '.join(name for name in names if name)}"
+
+
+@dataclass(frozen=True, slots=True)
+class _Item:
+    concept: str
+    label: str
+    # 유동·비유동 같은 앞말을 뗀 이름도 함께 찾는다.
+    names: frozenset[str]
+    is_balance: bool
+    # 몇 년 전 값인지로 찾는다. 당기가 0이다.
+    amounts: dict[int, tuple[Period, Amount]]
+
+
+def verify_note_amounts(
+    report: XbrlReport, rule: Rule, notes: FilingNotes | None
+) -> tuple[Finding, ...]:
+    """재무상태표와 손익계산서의 모든 항목을 주석 표의 금액과 비교한다."""
+    findings: list[Finding] = []
+    for scope in rule.applies_to.scopes:
+        items = _statement_items(report, scope)
+        if not items:
+            continue
+        fiscal_end = max(period.end for item in items for period, _ in item.amounts.values())
+        if not rule.is_valid_on(fiscal_end):
+            findings.append(_not_verifiable(rule, scope, None, "규칙의 유효기간 밖"))
+            continue
+        if notes is None:
+            reason = "공시 본문이 없어 주석을 읽지 않음"
+            findings.append(_not_verifiable(rule, scope, None, reason))
+            continue
+        if reason := _unreadable_reason(notes, scope):
+            findings.append(_not_verifiable(rule, scope, None, reason))
+            continue
+        amounts = [
+            amount
+            for table in notes.tables
+            if table.scope is scope
+            for amount in _read_amounts(table, fiscal_end)
+        ]
+        for item in items:
+            findings.extend(_verify_item(rule, scope, notes.file, item, items, amounts))
+    return tuple(findings)
+
+
+def _unreadable_reason(notes: FilingNotes, scope: Scope) -> str:
+    if any(table.scope is scope for table in notes.tables):
+        return ""
+    reasons = dict.fromkeys(p.reason for p in notes.problems if p.scope is scope)
+    return f"읽은 주석 표가 없음: {', '.join(reasons) or '금액 표를 찾지 못함'}"
+
+
+# ── 본문 항목 ─────────────────────────────────────────────
+
+
+def _statement_items(report: XbrlReport, scope: Scope) -> list[_Item]:
+    concepts = dict.fromkeys(
+        concept
+        for relation in report.relations
+        if relation.scope is scope and _STATEMENT.search(relation.role_name)
+        for concept in (relation.total, *(item.concept for item in relation.items))
+    )
+    by_concept: dict[str, dict[Period, list[Fact]]] = defaultdict(dict)
+    for (concept, period, unit), facts in statement_facts(report, scope).items():
+        if concept in concepts and unit == "KRW":
+            by_concept[concept][period] = facts
+    if not by_concept:
+        return []
+    fiscal_end = max(period.end for periods in by_concept.values() for period in periods)
+    items: list[_Item] = []
+    for concept, periods in by_concept.items():
+        amounts: dict[int, tuple[Period, Amount]] = {}
+        for period, facts in periods.items():
+            years = _years_ago(period, fiscal_end)
+            amount = _usable(facts)
+            if years is not None and amount is not None:
+                amounts[years] = (period, amount)
+        if amounts:
+            label = report.label(concept)
+            name = _normalize(label)
+            names = frozenset({name, _CURRENTNESS.sub("", name)} - {""})
+            is_balance = next(iter(amounts.values()))[0].start is None
+            items.append(_Item(concept, label, names, is_balance, amounts))
+    return items
+
+
+def _years_ago(period: Period, fiscal_end: date) -> int | None:
+    """회계연도 말의 잔액이나 한 해 전체의 금액만 쓴다."""
+    if (period.end.month, period.end.day) != (fiscal_end.month, fiscal_end.day):
+        return None
+    if period.start is not None and (period.end - period.start).days < _SHORTEST_YEAR:
+        return None
+    return fiscal_end.year - period.end.year
+
+
+def _usable(facts: Sequence[Fact]) -> Amount | None:
+    try:
+        return amount_of(facts)
+    except Unusable:
+        return None
+
+
+# ── 주석 금액 ─────────────────────────────────────────────
+
+
+def _read_amounts(table: NoteTable, fiscal_end: date) -> Iterator[_NoteAmount]:
+    captioned = [p for text in table.captions if (p := read_caption_period(text))]
+    base = captioned[-1] if captioned else None
+    texts = [text for names in table.columns for text in names]
+    texts += [text for row in table.rows for text in row.labels]
+    explicit = {p.years_ago for text in texts if (p := read_period(text, fiscal_end))}
+    if base and len(explicit) == 1 and base.years_ago not in explicit:
+        # `(전기)` 표의 머리글에 `당기말`이라고 적은 공시가 있다. 어느 쪽이 맞는지 알 수 없다.
+        return
+    columns = tuple(_names(column, fiscal_end) for column in table.columns)
+    orders: dict[_Names, int] = defaultdict(int)
+    for row in table.rows:
+        labels = _names(row.labels, fiscal_end)
+        orders[row.labels] += 1
+        for x, cell in enumerate(row.cells):
+            period = _period((*row.labels, *table.columns[x]), base, fiscal_end)
+            if cell.value is None or period is None:
+                continue
+            position = _Position(table.number, columns, labels, columns[x], orders[row.labels])
+            interval = Interval.of(abs(cell.value), table.precision)
+            yield _NoteAmount(position, period, abs(cell.value), interval, table, row, x)
+
+
+def _names(texts: Sequence[str], fiscal_end: date) -> _Names:
+    """기간을 뺀 행이나 열의 이름."""
+    names = (_normalize(text) for text in texts if read_period(text, fiscal_end) is None)
+    return tuple(
+        "잔액" if _BALANCE.fullmatch(name) else name
+        for name in names
+        if name and name not in _NAMELESS
+    )
+
+
+def _period(texts: Sequence[str], base: NotePeriod | None, fiscal_end: date) -> NotePeriod | None:
+    explicit = {p for text in texts if (p := read_period(text, fiscal_end))}
+    balance = {m["when"] for text in texts if (m := _BALANCE.fullmatch(_normalize(text)))}
+    if len(explicit) > 1 or len(balance) > 1:
+        return None
+    period = explicit.pop() if explicit else base
+    if period is None or not balance or period.opening:
+        return period
+    return NotePeriod(period.years_ago, opening="기초" in balance)
+
+
+def _normalize(text: str) -> str:
+    return "".join(_DECORATION.sub("", text).split())
+
+
+# ── 비교 ──────────────────────────────────────────────────
+
+
+def _verify_item(
+    rule: Rule,
+    scope: Scope,
+    file: str,
+    item: _Item,
+    items: Sequence[_Item],
+    amounts: Sequence[_NoteAmount],
+) -> list[Finding]:
+    matched: dict[int, _NoteAmount] = {}
+    doubtful: list[_NoteAmount] = []
+    for group in _groups(item, amounts):
+        same = [a for a in group if a.value and _agrees(item, a)]
+        if not same:
+            continue
+        for amount in same:
+            matched.setdefault(amount.years_ago, amount)
+        doubtful.extend(
+            a for a in group if not _agrees(item, a) and not _explained(item, items, a, amounts)
+        )
+
+    findings = [_finding(rule, scope, file, item, amount) for _, amount in sorted(matched.items())]
+    seen: set[tuple[int, Decimal]] = set()
+    # 항목의 주석에서 나온 불일치를 먼저 남긴다. 같은 금액이 여러 표에 되풀이되면 한 번만 적는다.
+    for amount in sorted(doubtful, key=lambda a: not _is_titled(a.table.heading, item.names)):
+        if (amount.years_ago, amount.value) not in seen:
+            seen.add((amount.years_ago, amount.value))
+            findings.append(
+                _mismatch(rule, scope, file, item, amount, _doubt(item, items, amount, amounts))
+            )
+    if not findings:
+        findings.append(_not_verifiable(rule, scope, item, "같은 금액이 실린 주석 표를 찾지 못함"))
+    return findings
+
+
+def _groups(item: _Item, amounts: Sequence[_NoteAmount]) -> list[list[_NoteAmount]]:
+    """본문 항목을 담을 수 있는 금액을 자리별로 묶는다."""
+    by_position: dict[_Position, list[_NoteAmount]] = defaultdict(list)
+    for amount in amounts:
+        if amount.years_ago in item.amounts and _may_show(item, amount):
+            by_position[amount.position].append(amount)
+    groups: list[list[_NoteAmount]] = []
+    for found in by_position.values():
+        by_table: dict[int, list[_NoteAmount]] = defaultdict(list)
+        for amount in found:
+            by_table[amount.table.line].append(amount)
+        single: list[_NoteAmount] = []
+        for table in by_table.values():
+            if len({amount.years_ago for amount in table}) > 1:
+                groups.append(table)
+            else:
+                # 당기와 전기를 표 두 개로 나눈 경우.
+                single.extend(table)
+        if single:
+            groups.append(single)
+    return groups
+
+
+def _may_show(item: _Item, amount: _NoteAmount) -> bool:
+    if amount.period.opening and not item.is_balance:
+        return False
+    row, column = amount.position.row, amount.position.column
+    if row and row[-1] in item.names:
+        return all(map(_is_carrying, column))
+    if column and column[-1] in item.names:
+        return all(map(_is_carrying, (*row, *column[:-1])))
+    names = (*row, *column)
+    return bool(names) and all(map(_is_carrying, names)) and _is_own(item, amount)
+
+
+def _is_carrying(name: str) -> bool:
+    return _CARRYING.fullmatch(name) is not None
+
+
+def _is_own(item: _Item, amount: _NoteAmount) -> bool:
+    """그 항목을 설명하는 주석인지 제목으로 본다."""
+    return _is_titled(amount.table.heading, item.names)
+
+
+def _is_titled(heading: str, names: Iterable[str]) -> bool:
+    compact = re.sub(r"(?<=\S)[와과](?=\s)|및|\s", "", heading)
+    return any(re.match(re.escape(name) + _TITLE_END, compact) for name in names)
+
+
+def _agrees(item: _Item, amount: _NoteAmount) -> bool:
+    _, reported = item.amounts[amount.years_ago]
+    return _is_close(reported, amount.value, amount)
+
+
+def _is_close(reported: Amount, value: Decimal, amount: _NoteAmount) -> bool:
+    difference = abs(total((abs(reported.value), -value)))
+    return difference <= total((_tolerance(amount), reported.interval.half_width))
+
+
+def _tolerance(amount: _NoteAmount) -> Decimal:
+    """주석의 합계는 반올림한 금액을 더한 값일 수 있어, 표에 실린 줄 수만큼 오차가 쌓인다."""
+    lines = max(len(amount.table.rows), len(amount.table.columns)) + 1
+    return total([amount.interval.half_width] * lines)
+
+
+def _explained(
+    item: _Item, items: Sequence[_Item], amount: _NoteAmount, amounts: Sequence[_NoteAmount]
+) -> bool:
+    """범위가 다른 금액임을 알 수 있으면 불일치가 아니다."""
+    _, reported = item.amounts[amount.years_ago]
+    others = [
+        other.amounts[amount.years_ago][1]
+        for other in items
+        if other is not item and amount.years_ago in other.amounts
+    ]
+    difference = abs(total((abs(reported.value), -amount.value)))
+    column = [row.cells[amount.column].value for row in amount.table.rows]
+    # 세부 항목마다 표를 따로 둔 주석에서는 다른 표의 같은 기간 금액을 더해야 본문 금액이 된다.
+    in_note = [
+        a.value
+        for a in amounts
+        if a.table.number == amount.table.number and a.years_ago == amount.years_ago
+    ]
+    in_table = [abs(cell.value) for r in amount.table.rows for cell in r.cells if cell.value]
+    return (
+        # 다른 본문 항목의 금액이거나, 다른 본문 항목을 더하거나 뺀 금액이다.
+        any(_is_close(o, amount.value, amount) or _is_close(o, difference, amount) for o in others)
+        # 같은 표나 같은 주석의 다른 금액을 더하거나 뺀 금액이다.
+        or any(
+            v and abs(total((abs(v), -difference))) <= _tolerance(amount)
+            for v in (*column, *in_note)
+        )
+        # 본문 금액이 같은 표의 다른 줄에 있다.
+        or (reported.value != 0 and any(_is_close(reported, value, amount) for value in in_table))
+    )
+
+
+def _doubt(
+    item: _Item, items: Sequence[_Item], amount: _NoteAmount, amounts: Sequence[_NoteAmount]
+) -> str:
+    """불일치라고 보기 어려운 이유. 없으면 빈 글자."""
+    if not _is_own(item, amount):
+        return "다른 항목을 설명하는 주석이라 담은 범위가 다를 수 있음"
+    if any(a.years_ago == amount.years_ago and _agrees(item, a) for a in amounts):
+        return "본문과 같은 금액이 다른 주석 표에 있어, 이 표는 일부만 담았을 수 있음"
+    if amount.years_ago > 1:
+        return "비교 표시 기간보다 앞선 기간이라 재작성 전 금액일 수 있음"
+    discontinued = next((i for i in items if i.concept == DISCONTINUED), None)
+    if (
+        not item.is_balance
+        and discontinued
+        and amount.years_ago in discontinued.amounts
+        and discontinued.amounts[amount.years_ago][1].value
+    ):
+        return "중단영업이 있어 담은 범위가 다를 수 있음"
+    return ""
+
+
+# ── 결과 ──────────────────────────────────────────────────
+
+
+def _mismatch(
+    rule: Rule, scope: Scope, file: str, item: _Item, amount: _NoteAmount, doubt: str
+) -> Finding:
+    if doubt:
+        verdict, reason = Verdict.REVIEW, f"본문 금액과 다름. {doubt}"
+    else:
+        verdict = MISMATCH_VERDICT[rule.tier]
+        reason = "주석의 같은 자리가 다른 기간에는 본문과 맞는데 이 기간에는 다름"
+    return _finding(rule, scope, file, item, amount, verdict, reason)
+
+
+def _finding(
+    rule: Rule,
+    scope: Scope,
+    file: str,
+    item: _Item,
+    amount: _NoteAmount,
+    verdict: Verdict = Verdict.CONSISTENT,
+    reason: str = "본문 금액과 주석 금액이 허용 오차 안에서 맞음",
+) -> Finding:
+    period, reported = item.amounts[amount.years_ago]
+    return Finding(
+        rule_id=rule.id,
+        rule_version=rule.version,
+        verdict=verdict,
+        statement=f"본문과 주석 - {scope}",
+        scope=scope,
+        period=period,
+        total_concept=item.concept,
+        total_label=item.label,
+        reason=reason,
+        recalculation=Recalculation(
+            reported=reported.value,
+            computed=amount.value,
+            difference=total((abs(reported.value), -amount.value)),
+            tolerance=total((_tolerance(amount), reported.interval.half_width)),
+            expression=f"{amount.place} = {amount.value:,f}",
+        ),
+        evidence=(
+            Evidence(item.concept, item.label, Decimal(1), reported.value, reported.fact.location),
+            Evidence(
+                item.concept,
+                amount.place,
+                Decimal(1),
+                amount.value,
+                SourceLocation(file, amount.row.line, ""),
+            ),
+        ),
+    )
+
+
+def _not_verifiable(rule: Rule, scope: Scope, item: _Item | None, reason: str) -> Finding:
+    return Finding(
+        rule_id=rule.id,
+        rule_version=rule.version,
+        verdict=Verdict.NOT_VERIFIABLE,
+        statement=f"본문과 주석 - {scope}",
+        scope=scope,
+        period=None,
+        total_concept=item.concept if item else "",
+        total_label=item.label if item else "전체 항목",
+        reason=reason,
+    )
