@@ -4,6 +4,8 @@ from pathlib import Path
 import pytest
 
 from tests.body_builder import balance_sheet, build_body, equity_statement
+from tests.harness.test_explain import text as answer
+from tests.harness.test_pipeline import Named, filing
 from tests.notes_builder import build_notes, paragraph, statement, table, unit
 from tests.statements_builder import Tagged, audited, build_filing, tagged
 from tests.xbrl_builder import (
@@ -227,3 +229,45 @@ def test_verify_notes_the_consulting_firm_namespace(
     # 안내일 뿐이라 지적과 판정 건수는 그대로다.
     assert rest == plain
     assert "참고(파일 형식)" not in plain
+
+
+def test_verify_writes_a_trace(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    path = str(build(tmp_path / "r.zip", load_case(f"{CASES}/violation.json")[0]))
+    folder = tmp_path / "traces"
+    assert main(["verify", path, "--trace", str(folder)]) == 1
+    (saved,) = folder.iterdir()
+    assert saved.stem in capsys.readouterr().out
+    assert "r.zip" in saved.read_text(encoding="utf-8")
+    assert main(["verify", path, "--trace", str(folder), "--private"]) == 1
+    (private,) = [p for p in folder.iterdir() if p != saved]
+    assert "r.zip" not in private.read_text(encoding="utf-8")
+
+
+def test_verify_shows_the_cause_the_model_gave(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    model = Named(answer(), *[answer(row="R02")] * 3)
+    monkeypatch.setattr("worker.cli.ChatModel", lambda _: model)
+    path = str(filing(tmp_path))
+    assert main(["verify", path, "--model", "local"]) == 1
+    out = capsys.readouterr().out
+    assert "원인 추정(시험): 전기 수치 복사, 재고" in out
+    assert "당기 값이 전기 값과 같다." in out
+    assert main(["verify", path, "--model", "local"]) == 1
+    out = capsys.readouterr().out
+    assert "[오류] 자산합계" in out
+    assert "원인 확인 못 함" in out
+
+
+def test_an_unknown_model_is_refused(tmp_path: Path) -> None:
+    path = str(filing(tmp_path))
+    with pytest.raises(SystemExit):
+        main(["verify", path, "--model", "없는-모델"])
+
+
+def test_a_model_without_its_key_is_refused(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    assert main(["verify", str(filing(tmp_path)), "--model", "gemma-4-26b-a4b"]) == 2
+    assert "OPENROUTER_API_KEY" in capsys.readouterr().err

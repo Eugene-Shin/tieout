@@ -74,6 +74,10 @@ def _number(value: object) -> Decimal:
     return number
 
 
+def _text(value: object) -> str:
+    return value if isinstance(value, str) else ""
+
+
 class Answer(BaseModel):
     model_config = ConfigDict(frozen=True)
 
@@ -82,6 +86,8 @@ class Answer(BaseModel):
     cause: ErrorCause
     recalculated: Annotated[Decimal, BeforeValidator(_number)]
     evidence: tuple[StrictStr, ...]
+    # 채점에 쓰지 않으므로 빠지거나 글이 아니어도 답은 받는다.
+    explanation: Annotated[str, BeforeValidator(_text)] = ""
 
     @model_validator(mode="after")
     def _agrees_with_itself(self) -> Self:

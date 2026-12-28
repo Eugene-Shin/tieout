@@ -1,0 +1,212 @@
+"""검증 한 건: 조회 → 검증 → 설명. 단계마다 기록을 남긴다."""
+
+import hashlib
+import time
+import zipfile
+from collections import Counter
+from collections.abc import Mapping
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+from typing import Protocol
+
+from worker.harness.explain import Explanation, Model, explain
+from worker.harness.model import Endpoint, ModelError, Reply
+from worker.harness.trace import Trace
+from worker.normalize.schema import Normalized, normalize
+from worker.normalize.taxonomy import load_taxonomies
+from worker.parsing.audited import AuditedStatements, load_audited
+from worker.parsing.body import FilingBody, load_body
+from worker.parsing.document import DocumentFormatError
+from worker.parsing.model import XbrlReport
+from worker.parsing.notes import FilingNotes, load_notes
+from worker.parsing.statements import FilingStatements, load_statements
+from worker.parsing.xbrl import load_report
+from worker.verifier.audited_amount import verify_audited_amounts
+from worker.verifier.calculation import verify_calculations
+from worker.verifier.cross_statement import verify_links
+from worker.verifier.finding import Finding
+from worker.verifier.note_amount import verify_note_amounts
+from worker.verifier.rule import Check, Rule, load_rules
+from worker.verifier.source_amount import verify_source_amounts
+from worker.verifier.table import SumTables
+
+ROOT = Path(__file__).resolve().parents[2]
+_USAGE = ("prompt_tokens", "completion_tokens", "cost")
+
+
+class NamedModel(Model, Protocol):
+    @property
+    def endpoint(self) -> Endpoint: ...
+
+
+@dataclass(frozen=True, slots=True)
+class _Source:
+    """공시 본문 압축 파일에서 읽은 것. 파일을 주지 않았거나 읽지 못하면 비어 있다."""
+
+    body: FilingBody | None = None
+    notes: FilingNotes | None = None
+    statements: FilingStatements | None = None
+    audited: AuditedStatements | None = None
+    problem: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class Verification:
+    normalized: Normalized
+    # 본문을 읽지 못한 까닭. 읽었거나 주지 않았으면 빈 글자.
+    body_problem: str
+    findings: tuple[Finding, ...]
+    # 모델에 원인을 물을 지적만 있다. 판정은 findings의 것이고 여기서 바뀌지 않는다.
+    explanations: Mapping[Finding, Explanation] = field(default_factory=dict)
+
+
+def verify_filing(
+    file: Path, body: Path | None, trace: Trace, model: NamedModel | None = None
+) -> Verification:
+    started = time.monotonic()
+    normalized = normalize(load_report(file), load_taxonomies(ROOT))
+    source = _read_source(body)
+    _record_reading(trace, file, body, normalized, source, time.monotonic() - started)
+
+    findings: list[Finding] = []
+    for rule in load_rules(ROOT):
+        started = time.monotonic()
+        found = _check(normalized.report, source, rule)
+        _record_rule(trace, rule, found, time.monotonic() - started)
+        findings += found
+
+    explanations = {}
+    if model is not None:
+        tables = SumTables(normalized.report)
+        # 제출 전 파일은 회사 밖으로 보내지 않는다.
+        asked: Model = _Blocked() if trace.private and model.endpoint.external else model
+        for finding in findings:
+            explanation = explain(finding, tables, asked)
+            if explanation is not None:
+                explanations[finding] = explanation
+                _record_explanation(trace, model.endpoint, finding, explanation)
+    return Verification(normalized, source.problem, tuple(findings), explanations)
+
+
+class _Blocked:
+    def ask(self, _: list[dict[str, str]], /) -> Reply:
+        raise ModelError("제출 전 파일은 외부 모델에 보내지 않음")
+
+
+def _read_source(path: Path | None) -> _Source:
+    """본문을 읽지 못하면 본문 없이 나머지를 검증한다. 파일이 없는 것은 입력 실수라 멈춘다."""
+    if path is None:
+        return _Source()
+    try:
+        return _Source(load_body(path), load_notes(path), load_statements(path), load_audited(path))
+    except (DocumentFormatError, zipfile.BadZipFile) as error:
+        reason = "압축 파일이 아니다" if isinstance(error, zipfile.BadZipFile) else str(error)
+        return _Source(problem=reason)
+
+
+def _check(report: XbrlReport, source: _Source, rule: Rule) -> tuple[Finding, ...]:
+    # 새 검증 방식을 더하고 여기에 연결하지 않으면 타입 검사가 실패한다.
+    match rule.check:
+        case Check.CALCULATION_LINKBASE:
+            return verify_calculations(report, rule)
+        case Check.CROSS_STATEMENT:
+            return verify_links(report, rule, source.body)
+        case Check.NOTE_AMOUNT:
+            return verify_note_amounts(report, rule, source.notes)
+        case Check.SOURCE_AMOUNT:
+            return verify_source_amounts(report, rule, source.statements, source.audited)
+        case Check.AUDITED_AMOUNT:
+            return verify_audited_amounts(rule, source.statements, source.audited)
+        case Check.KISA_INVESTMENT_RATIO | Check.KISA_STAFF_RATIO:
+            # XBRL이 아니라 정보보호 공시를 보는 규칙이다.
+            return ()
+
+
+def _record_reading(
+    trace: Trace,
+    file: Path,
+    body: Path | None,
+    normalized: Normalized,
+    source: _Source,
+    seconds: float,
+) -> None:
+    report = normalized.report
+    state = "없음" if body is None else "읽지 못함" if source.problem else "읽음"
+    facts = {
+        "seconds": round(seconds, 3),
+        "taxonomy": normalized.version,
+        "values": len(report.facts),
+        "unmapped": len(normalized.unmapped),
+        "body": state,
+    }
+    content = {
+        "file": file.name,
+        "sha256": _digest(file),
+        "body_file": body.name if body else None,
+        "body_sha256": _digest(body) if body else None,
+        "body_problem": source.problem,
+        "entity": report.entity,
+        "report_type": report.metadata.report_type,
+        "period": report.metadata.period,
+        "unmapped": [asdict(item) for item in normalized.unmapped],
+    }
+    trace.add("조회", facts, content)
+
+
+def _record_rule(trace: Trace, rule: Rule, found: tuple[Finding, ...], seconds: float) -> None:
+    facts = {
+        "seconds": round(seconds, 3),
+        "rule": rule.id,
+        "version": rule.version,
+        "tier": rule.tier,
+        "verdicts": dict(Counter(finding.verdict for finding in found)),
+    }
+    trace.add("검증", facts, {"findings": [asdict(finding) for finding in found]})
+
+
+def _record_explanation(
+    trace: Trace, endpoint: Endpoint, finding: Finding, result: Explanation
+) -> None:
+    facts = {
+        "rule": finding.rule_id,
+        "version": finding.rule_version,
+        "model": endpoint.name,
+        "max_tokens": endpoint.max_tokens,
+        "options": endpoint.options,
+        "state": result.state,
+        "reason": result.reason,
+        "attempts": [
+            {
+                # 서버가 실제로 쓴 모델.
+                "model": attempt.reply.model,
+                "seconds": attempt.reply.seconds,
+                "finished": attempt.reply.finished,
+                "usage": {k: attempt.reply.usage[k] for k in _USAGE if k in attempt.reply.usage},
+                "problems": len(attempt.problems),
+            }
+            for attempt in result.attempts
+        ],
+    }
+    content = {
+        "statement": finding.statement,
+        "period": finding.period,
+        "total": finding.total_label,
+        "cause": result.cause,
+        "row": result.row,
+        "label": result.label,
+        "text": result.text,
+        "attempts": [
+            {
+                "asked": attempt.asked,
+                "answer": attempt.reply.content,
+                "problems": attempt.problems,
+            }
+            for attempt in result.attempts
+        ],
+    }
+    trace.add("설명", facts, content)
+
+
+def _digest(path: Path) -> str:
+    with path.open("rb") as file:
+        return hashlib.file_digest(file, "sha256").hexdigest()

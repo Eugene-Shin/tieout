@@ -116,6 +116,8 @@ def test_the_engine_judges_the_shown_values() -> None:
     assert not clean().has_error()
     assert broken().has_error()
     assert broken().recalculation().difference == Decimal(38_000_000)
+    assert broken().is_computed(Decimal(1_166_000_000))
+    assert not broken().is_computed(Decimal(1_204_000_000))
 
 
 def test_a_table_the_engine_cannot_recalculate_is_refused() -> None:
