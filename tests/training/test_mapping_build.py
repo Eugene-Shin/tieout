@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+from random import Random
 
 import pytest
 
@@ -135,9 +136,31 @@ def test_companies_and_kinds_are_split(tmp_path: Path) -> None:
     assert {p.corp_code for p in train} == {"1", "2", "3"}
     assert {p.corp_code for p in evaluation} == {"4", "5"}
     assert {p.kind for p in train} == {Kind.AUDITED}
-    # 넷 중 하나는 짝을 뺀 문제다.
-    assert sum(p.match is None for p in train) == len(train) // 4
     assert len({p.id for p in (*train, *evaluation)}) == len(train) + len(evaluation)
+
+
+def test_the_code_leaves_few_candidates(tmp_path: Path) -> None:
+    pair = find_pairs(filing(tmp_path / "a.zip"))[0]
+    rng = Random(0)  # noqa: S311
+    alone = pair.narrowed(0, rng)
+    assert [c.name for c in alone.question(with_match=True).candidates] == ["재고자산"]
+    # 짝을 빼면 다른 줄 하나만 남는다. 바로 위 줄은 그 표에 실제로 있는 줄이다.
+    (other,) = pair.narrowed(1, rng).question(with_match=False).candidates
+    assert other.name in {row[1] for row in ROWS[3:]}
+
+
+def test_rows_the_code_could_not_link_come_first(tmp_path: Path) -> None:
+    """서비스에서 후보가 되는 줄이다."""
+    path = tmp_path / "a.zip"
+    others = [(name, "", now, prior) for _, name, now, prior in ROWS]
+    printed = [Tagged(name, "", (now, prior)) for name, _, now, prior in ROWS]
+    left = ("보증금", "", "777,777", "666,666")
+    build_filing(path, tagged("BS_S", *printed), separate=[audited("재무상태표", *others, left)])
+    pair = find_pairs(path)[0]
+    assert [pair.labels[i] for i in pair.left] == ["보증금"]
+    found = [pair.narrowed(1, Random(seed)) for seed in range(20)]  # noqa: S311
+    chosen = [p.question(with_match=False).candidates[0].name for p in found]
+    assert chosen.count("보증금") > len(chosen) / 2
 
 
 def test_the_same_question_from_another_year_is_used_once(tmp_path: Path) -> None:

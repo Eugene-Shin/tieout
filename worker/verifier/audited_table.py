@@ -71,6 +71,11 @@ class Table:
     # 금액이나 부호가 다를 때의 판정.
     mismatch: Verdict
 
+    @property
+    def name(self) -> str:
+        """결과에 적는 표 이름."""
+        return f"보고서와 감사보고서의 {self.statement} - {self.scope}"
+
 
 def compared_tables(
     rule: Rule, statements: FilingStatements | None, audited: AuditedStatements | None
@@ -172,7 +177,7 @@ def compare(
         rule_id=table.rule.id,
         rule_version=table.rule.version,
         verdict=verdict,
-        statement=f"보고서와 감사보고서의 {table.statement} - {table.scope}",
+        statement=table.name,
         scope=table.scope,
         period=year.printed.period,
         total_concept=concept,
@@ -210,7 +215,7 @@ def unverifiable(table: Table, row: PrintedRow, year: Year | None, reason: str) 
         rule_id=table.rule.id,
         rule_version=table.rule.version,
         verdict=Verdict.NOT_VERIFIABLE,
-        statement=f"보고서와 감사보고서의 {table.statement} - {table.scope}",
+        statement=table.name,
         scope=table.scope,
         period=year.printed.period if year else None,
         total_concept=row.concept,
