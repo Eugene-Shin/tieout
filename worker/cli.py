@@ -190,6 +190,7 @@ def _verify(normalized: Normalized, source: _Source, show_all: bool) -> int:
     report = normalized.report
     if normalized.version is None:
         print(f"택사노미: {_taxonomy(normalized)}\n")
+    _print_format_note(report)
     findings = [f for rule in load_rules(ROOT) for f in _check(report, source, rule)]
     _print_issues(issues(findings))
     if show_all:
@@ -201,6 +202,16 @@ def _verify(normalized: Normalized, source: _Source, show_all: bool) -> int:
     counts = Counter(finding.verdict for finding in findings)
     print(", ".join(f"{verdict.value} {counts[verdict]}건" for verdict in Verdict))
     return 1 if counts[Verdict.ERROR] else 0
+
+
+def _print_format_note(report: XbrlReport) -> None:
+    # 2024년 반기 공시에만 나오고 모두 DART로 만든 파일이라 회사의 입력 문제로 세지 않는다.
+    firm = report.namespaces.get("XBRLConsultingFirm")
+    if firm is not None:
+        print(
+            f'참고(파일 형식): 이름공간 XBRLConsultingFirm에 URI가 아닌 글자 "{firm}"이 있음. '
+            "DART 작성기가 넣은 것으로 보이며 금액 검증에는 영향이 없음\n"
+        )
 
 
 def _print_issues(found: Sequence[Issue]) -> None:
