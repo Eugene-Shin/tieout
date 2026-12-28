@@ -1,8 +1,10 @@
 #!/bin/bash
-# GPU 한 장(48GB)짜리 컴퓨터의 WSL Ubuntu에서 첫 측정을 한다.
+# GPU 한 장(48GB)짜리 컴퓨터의 WSL Ubuntu에서 시험 학습과 본 학습을 한다(docs/main-training.md).
 #
-#   시작, 이어 하기: bash run.sh      끝난 단계는 건너뛴다.
-#   멈추기:          Ctrl+C          언제든 괜찮다.
+#   오전 시험 학습:  bash run.sh           vLLM 생성 측정, 풀이 예시 학습과 GRPO를 짧게 돌린다.
+#   점심 본 학습:    bash run.sh main      시험 결과로 정한 설정으로 끝까지 돌린다.
+#   이어 하기:       같은 명령을 다시      끝난 단계는 건너뛰고, 학습은 마지막 저장 단계부터 잇는다.
+#   멈추기:          Ctrl+C                언제든 괜찮다. 재부팅, 절전 뒤에도 같은 명령으로 잇는다.
 #   지우기:          rm -rf ~/tieout-pilot
 #
 # 모든 파일은 이 폴더 안에만 만든다. 관리자 권한을 쓰지 않고 시스템 설정과 드라이버를 바꾸지 않는다.
@@ -10,12 +12,17 @@ set -uo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")" || exit 1
 ROOT=$PWD
 PATH=$PATH:/usr/lib/wsl/lib
+MODE=${1:-pilot}
 
 UV_VERSION=0.11.32
-SMALL_MODEL=google/gemma-4-E2B-it
 MODEL=google/gemma-4-26B-A4B-it
 FAST_MODEL=RedHatAI/gemma-4-26B-A4B-it-NVFP4
 CONFIGS=training/configs
+PY=".venv/bin/python -m"
+RUNS=data/training/runs
+MAIN=data/training/main
+# 시험에서 답을 만들어 볼 학습 문제 수. 본 학습의 풀이 예시에도 그대로 쓴다.
+PILOT_PROBLEMS=128
 
 MIN_DISK_GB=${TIEOUT_MIN_DISK_GB:-130}
 MIN_RAM_GB=${TIEOUT_MIN_RAM_GB:-14}
@@ -123,9 +130,6 @@ snapshot_download(sys.argv[1])
 ' "$1"
 }
 
-train() { .venv/bin/python -m training.grpo train "${@/#/$CONFIGS/}"; }
-
-speed() { .venv/bin/python -m training.speed "$@"; }
 
 gpu_stage() { [[ -f state/$1.done ]] || gpu_is_free || return; stage "$@"; }
 
@@ -137,10 +141,23 @@ pack() {
     grep -E '^(MemTotal|MemAvailable|SwapTotal)' /proc/meminfo
     echo "cpu $(nproc)"
   } > result/computer.txt 2>&1
-  for run in data/training/runs/*/; do
+  for run in $RUNS/*/; do
     [[ -d $run ]] || continue
     mkdir -p "result/$(basename "$run")"
-    cp "$run"/*.json "$run"/*.jsonl "result/$(basename "$run")/" 2> /dev/null
+    cp "$run"/*.json "$run"/*.jsonl "$run"/*.md "$run"/*.yaml "result/$(basename "$run")/" 2> /dev/null
+  done
+  # 답의 토큰 번호는 크고 결과를 보는 데 필요 없다. 채팅에 올릴 수 있게 뺀다.
+  for answers in result/*/answers.jsonl; do
+    [[ -f $answers ]] || continue
+    python3 -c '
+import json, sys
+path = sys.argv[1]
+rows = [json.loads(line) for line in open(path, encoding="utf-8") if line.strip()]
+with open(path, "w", encoding="utf-8") as file:
+    for row in rows:
+        row.pop("completion_ids", None)
+        file.write(json.dumps(row, ensure_ascii=False) + "\n")
+' "$answers"
   done
   # 기록에 남은 사용자 폴더 이름을 지운다.
   find result -type f -exec sed -i "s|$HOME|~|g" {} +
@@ -159,7 +176,7 @@ finish() {
   pack
 }
 
-export -f install download train speed
+export -f install download
 export ROOT UV UV_VERSION CONFIGS
 
 mkdir -p state
@@ -178,23 +195,64 @@ WATCH=$!
 failed=0
 stage install 2h bash -c install || exit 1
 
-# 작은 모델은 vLLM까지 포함한 전체 과정이 이 버전들로 도는지 본다. 실패해도 26B는 잰다.
-stage download-small 3h bash -c "download $SMALL_MODEL" &&
-  gpu_stage small 1h bash -c 'train pilot.yaml local-small.yaml' || failed=1
+pilot() {
+  stage download-26b 12h bash -c "download $MODEL" || return
+  stage download-fast 6h bash -c "download $FAST_MODEL" || return
+  # 문제마다 답 8개를 16,384토큰까지 만든다. 난이도, 답 길이, 풀이 예시 후보를 한 번에 잰다.
+  gpu_stage sample-pilot 4h $PY training.sample $MAIN/train.jsonl $RUNS/sample-pilot \
+    --limit $PILOT_PROBLEMS --answers 8 --max-tokens 16384 || failed=1
+  # 풀이 예시 학습과 GRPO는 몇 단계만 돌려 메모리, 속도, 이어 하기를 본다.
+  if [[ -f state/sample-pilot.done ]]; then
+    gpu_stage pilot-sft 2h $PY training.sft $CONFIGS/sft.yaml $CONFIGS/local-pilot-sft.yaml ||
+      failed=1
+  fi
+  local start=()
+  if [[ -d $RUNS/pilot-sft/adapter ]]; then
+    echo "init_adapter: $RUNS/pilot-sft/adapter" > state/pilot-start.yaml
+    start=(state/pilot-start.yaml)
+  fi
+  gpu_stage pilot-grpo 3h $PY training.grpo train $CONFIGS/pilot.yaml $CONFIGS/local-fast.yaml \
+    $CONFIGS/local-pilot-grpo.yaml "${start[@]}" || failed=1
+  # 본 학습 설정 미리 보기. 점심에 다시 계산한다.
+  $PY training.plan $RUNS --out result/plan-preview --pilot-problems $PILOT_PROBLEMS
+  return $failed
+}
 
-# 26B는 먼저 짧게 돌려 보고, 되면 실제 길이로 잰다.
-stage download-26b 12h bash -c "download $MODEL" &&
-  gpu_stage quick 1h bash -c 'train pilot.yaml local-48gb.yaml local-quick.yaml' &&
-  gpu_stage measure 4h bash -c 'train pilot.yaml local-48gb.yaml local-measure.yaml' || failed=1
+main_run() {
+  stage plan 10m $PY training.plan $RUNS --pilot-problems $PILOT_PROBLEMS || return
+  local plan=$RUNS/plan adapter=()
+  say "본 학습 설정: $plan/plan.md"
+  cat "$plan/plan.md"
+  if grep -q '"sft": true' "$plan/plan.json"; then
+    # shellcheck disable=SC2046
+    gpu_stage sample-train 12h $PY training.sample $MAIN/train.jsonl $RUNS/sample-train \
+      $(cat "$plan/sample-train.args") || return
+    gpu_stage sft 12h $PY training.sft $CONFIGS/sft.yaml $plan/sft.yaml || return
+    adapter=(--adapter $RUNS/sft/adapter)
+  fi
+  local length
+  length=$(sed -n 's/.*"max_completion_length": \([0-9]*\).*/\1/p' "$plan/plan.json")
+  gpu_stage eval-base 3h $PY training.sample $MAIN/eval.jsonl $RUNS/eval-base \
+    --answers 4 --max-tokens "$length" || return
+  if (( ${#adapter[@]} )); then
+    gpu_stage eval-sft 3h $PY training.sample $MAIN/eval.jsonl $RUNS/eval-sft \
+      --answers 4 --max-tokens "$length" "${adapter[@]}" || return
+  fi
+  # 생성 방식(vLLM 또는 느린 방식)은 plan/grpo.yaml이 정한다.
+  gpu_stage grpo 48h $PY training.grpo train $CONFIGS/pilot.yaml $CONFIGS/local-fast.yaml \
+    $plan/grpo.yaml || return
+  # 정기 평가에서 점수가 가장 높았던 어댑터로 잰다. 평가가 한 번도 없었으면 마지막 것.
+  local final=$RUNS/main/best-adapter
+  [[ -d $final ]] || final=$RUNS/main/adapter
+  gpu_stage eval-final 3h $PY training.sample $MAIN/eval.jsonl $RUNS/eval-final \
+    --answers 4 --max-tokens "$length" --adapter "$final"
+}
 
-# 생성이 느려서, vLLM용으로 줄인 26B로 속도와 답 길이를 잰다.
-RUNS=data/training/runs
-if stage download-fast 6h bash -c "download $FAST_MODEL"; then
-  gpu_stage answers 2h bash -c "speed answers $RUNS/speed $RUNS/measure/adapter" || failed=1
-  gpu_stage sleep 1h bash -c "speed sleep $RUNS/speed" || failed=1
-else
-  failed=1
-fi
+case $MODE in
+  pilot) pilot || failed=1 ;;
+  main) main_run || failed=1 ;;
+  *) stop "모르는 명령입니다: $MODE (bash run.sh 또는 bash run.sh main)" ;;
+esac
 
 (( failed == 0 )) && say "모두 끝났습니다." || say "끝나지 않은 단계가 있습니다. 결과 파일을 보내 주세요."
 exit "$failed"

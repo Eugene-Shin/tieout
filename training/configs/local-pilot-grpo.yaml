@@ -1,0 +1,11 @@
+# 오전 시험: 빠른 생성으로 GRPO를 세 단계만 돌려 한 단계 시간과 메모리를 잰다.
+# pilot.yaml과 local-fast.yaml 위에 덮어쓴다. 본 학습 단계 수는 이 시간으로 정한다(training/plan.py).
+train_file: data/training/main/train.jsonl
+eval_file: data/training/main/eval.jsonl
+output_dir: data/training/runs/pilot-grpo
+grpo:
+  max_completion_length: 8192
+  max_steps: 3
+  save_steps: 1
+  eval_strategy: 'no'
+  eval_on_start: false
