@@ -39,7 +39,7 @@ uv run tieout verify <압축 파일>             # 합계 검증. 오류가 있�
 - 회계 처리의 적정성은 판단하지 않는다. 투자 추천이 아니다. 내부적으로 일관되게 조작된 숫자는 찾지 못한다.
 - 계산 관계 규칙은 사업보고서 600건에서 오탐이 0건이었다([기록](docs/false-positive-check.md)). 분기·반기보고서와 재현율은 아직 확인하지 않았다.
 - 세부 항목이 많은 합계는 허용 오차도 커서 작은 차이를 놓친다. 백만원 단위 항목 20개면 ±10.5백만원이다.
-- 2022 회계연도까지의 공시는 압축 파일 구조가 달라 아직 읽지 못한다.
+- 2011 사업연도 사업보고서부터 읽는다. 2011년 분기·반기보고서와 그 이전 공시는 읽지 못한다([기록](docs/taxonomy-normalization.md)).
 - 회계 전문가 검수를 받지 않았다. 규칙의 출처를 공식 문서로 한정한다.
 
 ## 구조
@@ -50,7 +50,7 @@ uv run tieout verify <압축 파일>             # 합계 검증. 오류가 있�
 | `worker/collectors/` | OpenDART 수집기 | 동작 |
 | `worker/parsing/` | XBRL 파서 | 본문 숫자와 계산 관계 |
 | `worker/verifier/` | 규칙 엔진. 산술은 여기서만 한다 | 계산 관계 |
-| `taxonomies/` | 택사노미 버전별 매핑표 | 7개 버전 |
+| `taxonomies/` | 택사노미 버전별 매핑표와 옛 공시용 기본 계산 관계 | 9개 버전 |
 | `worker/normalize/` | 항목 이름 표준화([기록](docs/taxonomy-normalization.md)) | 동작 |
 | `worker/harness/`, `worker/mcp_server/` | 하네스, MCP | 예정 |
 | `api/`, `web/`, `training/`, `eval/` | Spring Boot, Next.js, 학습, 평가 | 예정 |
