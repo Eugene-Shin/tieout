@@ -1,5 +1,6 @@
 import json
 from collections.abc import Sequence
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -511,6 +512,16 @@ def test_tax_line_explains_only_other_comprehensive_income(tmp_path: Path, rule:
     report = [("매출액", "5,000", "4,050"), income, TAX, ("기본주당이익", "244", "211")]
     found = _verify(tmp_path, rule, printed, report, code="IS_S")
     assert [f.verdict for f in found] == [OK, DIFFERENT, OK, OK, OK, DIFFERENT]
+
+
+def test_fiscal_years_before_the_confirmed_one_are_not_errors(tmp_path: Path, rule: Rule) -> None:
+    """2023 사업연도는 오탐 검사를 통과하지 못해 오류로 확정하지 않는다."""
+    assert rule.confirmed_from == date(2024, 1, 1)
+    earlier = rule.model_copy(update={"confirmed_from": date(2026, 1, 1)})
+    rows = [("자산총계", "1,000", "900"), ("부채총계", "500", "(400)")]
+    report = [("자산총계", "1,000", "800"), ("부채총계", "500", "400")]
+    found = _verify(tmp_path, earlier, rows, report)
+    assert [f.verdict for f in found] == [OK, Verdict.POSSIBLE] * 2
 
 
 def test_missing_documents(tmp_path: Path, rule: Rule) -> None:

@@ -76,6 +76,8 @@ class _Table:
     pairs: dict[int, _Pair]
     # 짝을 찾지 못한 감사보고서 행.
     unpaired: Sequence[AuditedRow]
+    # 금액이나 부호가 다를 때의 판정.
+    mismatch: Verdict
 
 
 def verify_audited_amounts(
@@ -134,7 +136,15 @@ def _table(
         others,
         {i: _pair(printed[i], others[j]) for i, j in pairs.items()},
         [row for j, row in enumerate(others) if j not in pairs.values()],
+        _mismatch_verdict(rule, printed),
     )
+
+
+def _mismatch_verdict(rule: Rule, rows: Sequence[PrintedRow]) -> Verdict:
+    ends = [cell.period.end for row in rows for cell in row.cells if cell.period]
+    if rule.confirmed_from and ends and max(ends) < rule.confirmed_from:
+        return Verdict.POSSIBLE
+    return MISMATCH_VERDICT[rule.tier]
 
 
 def _pair(printed: PrintedRow, audited: AuditedRow) -> _Pair:
@@ -197,7 +207,7 @@ def _judge(table: _Table, pair: _Pair, number: int, other: _Relation) -> _Judgem
     if year.relation is _Relation.OPPOSITE:
         if other is _Relation.SAME:
             reason = "감사보고서의 금액과 부호만 반대임. 다른 기간에는 부호까지 같음"
-            return MISMATCH_VERDICT[table.rule.tier], reason, Cause.SIGN
+            return table.mismatch, reason, Cause.SIGN
         # 비용을 양수로 적을지 음수로 적을지는 표마다 다르다.
         reason = "감사보고서의 금액과 크기가 같음. 부호를 적는 방식이 다름"
         return Verdict.CONSISTENT, reason, None
@@ -220,7 +230,7 @@ def _judge(table: _Table, pair: _Pair, number: int, other: _Relation) -> _Judgem
 def _judge_confirmed(table: _Table, pair: _Pair, number: int, other: _Relation) -> _Judgement:
     """다른 기간의 금액이 맞아 같은 항목임이 확인된 경우."""
     year = pair.years[number]
-    mismatch = MISMATCH_VERDICT[table.rule.tier]
+    mismatch = table.mismatch
     reason = "다른 기간에는 감사보고서와 맞는데 이 기간에는 다름"
     difference = abs(_oriented_difference(year, other))
     if (

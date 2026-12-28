@@ -128,6 +128,9 @@ class Rule(_Strict):
     source: Source
     valid_from: date
     valid_to: date | None = None
+    # 있으면 이 날 이후에 끝난 사업연도에서만 불일치를 오류로 확정한다. 그 전 양식은 오탐 검사를
+    # 통과하지 못했다.
+    confirmed_from: date | None = None
     tolerance: Tolerance
     applies_to: AppliesTo
     links: tuple[Link, ...] = ()
