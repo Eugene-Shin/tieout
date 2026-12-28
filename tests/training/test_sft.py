@@ -87,6 +87,47 @@ def test_sft_trains_only_on_the_answer_and_saves_an_adapter(
     PeftModel.from_pretrained(base, tmp_path / "sft" / "adapter")
 
 
+def test_sft_resumes_after_a_stop(tiny: Path, tmp_path: Path) -> None:
+    from training.grpo import read_tokenizer
+    from training.sft import load_config, main
+
+    tokenizer = read_tokenizer(str(tiny))
+    reply = tokenizer.encode(f"<|channel>thought\n짧게<channel|>{answer()}<turn|>")
+    save_problems(tmp_path / "train.jsonl", [broken()])
+    save_problems(tmp_path / "eval.jsonl", [])
+    line = json.dumps(record(broken(), 0, answer(), reply, finished=True), ensure_ascii=False)
+    (tmp_path / "answers.jsonl").write_text(line, encoding="utf-8")
+    settings = json.loads(load_config(ROOT / "training/configs/sft.yaml").model_dump_json())
+    settings |= {
+        "model": str(tiny),
+        "train_file": str(tmp_path / "train.jsonl"),
+        "eval_file": str(tmp_path / "eval.jsonl"),
+        "answers": [str(tmp_path / "answers.jsonl")],
+        "output_dir": str(tmp_path / "sft"),
+        "gpu_memory_fraction": None,
+        "experts_4bit": False,
+    }
+    settings["sft"] |= {
+        "bf16": False,
+        "use_cpu": True,
+        "model_init_kwargs": {"dtype": "float32"},
+        "gradient_accumulation_steps": 1,
+        "gradient_checkpointing": False,
+        "max_steps": 1,
+        "save_steps": 1,
+    }
+    path = tmp_path / "sft.yaml"
+    path.write_text(yaml.safe_dump(settings), encoding="utf-8")
+    assert main([str(path)]) == 0
+    settings["sft"]["max_steps"] = 3
+    path.write_text(yaml.safe_dump(settings), encoding="utf-8")
+    assert main([str(path)]) == 0
+    state = json.loads((tmp_path / "sft" / "checkpoint-3" / "trainer_state.json").read_text())
+    # 처음부터 다시 했다면 기록이 1단계부터 다시 쌓여 1단계가 두 번 나온다.
+    steps = [row["step"] for row in state["log_history"] if "loss" in row]
+    assert steps == [1, 2, 3]
+
+
 def test_an_eval_company_in_the_training_file_is_an_error(tmp_path: Path) -> None:
     from training.sft import main
 

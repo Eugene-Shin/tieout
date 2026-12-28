@@ -158,3 +158,27 @@ def test_training_continues_from_a_given_adapter(
     used = load_file(adapters[0][0] / "adapter_model.safetensors")
     assert given.keys() == used.keys()
     assert all(given[name].equal(used[name]) for name in given)
+
+
+def test_training_from_a_given_adapter_resumes_after_a_stop(
+    tiny: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """본 학습은 하루 가까이 돈다. 멈췄다 다시 실행하면 마지막 저장 단계부터 잇는다."""
+    first = tmp_path / "first"
+    path = config_file(first, tiny, max_steps=1, eval_strategy="no", eval_on_start=False)
+    assert main(["train", str(path)]) == 0
+
+    adapters = fake_vllm(tiny, monkeypatch)
+    second = tmp_path / "second"
+    path = config_file(second, tiny, max_steps=1, eval_strategy="no", eval_on_start=False)
+    extra = f"generator: vllm\ninit_adapter: {first / 'run' / 'adapter'}\n"
+    path.write_text(path.read_text(encoding="utf-8") + extra, encoding="utf-8")
+    assert main(["train", str(path)]) == 0
+    text = path.read_text(encoding="utf-8").replace("max_steps: 1", "max_steps: 2")
+    path.write_text(text, encoding="utf-8")
+    assert main(["train", str(path)]) == 0
+    assert [row["step"] for row in rollouts(second, "train")] == [0, 0, 1, 1]
+    # 이어 할 때 처음 붙는 어댑터는 시작 어댑터가 아니라 1단계까지 학습한 것이다.
+    resumed = load_file(adapters[-1][0] / "adapter_model.safetensors")
+    saved = load_file(second / "run" / "checkpoint-1" / "adapter_model.safetensors")
+    assert all(resumed[name].equal(saved[name]) for name in saved)
