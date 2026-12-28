@@ -12,6 +12,7 @@ from tests.xbrl_builder import (
     ReportSpec,
     build,
     load_case,
+    write_zip,
 )
 from worker.cli import main
 
@@ -164,3 +165,31 @@ def test_verify_groups_periods_and_counts_what_was_not_checked(
     assert "합계와 세부 항목이 모두 없음 1건" in out
     main(["verify", path, "--all"])
     assert "[검증 불가] ifrs-full_Liabilities" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("broken", ["zip", "member"])
+def test_an_unreadable_body_does_not_stop_the_other_checks(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], broken: str
+) -> None:
+    spec, _ = load_case(f"{CASES}/violation.json")
+    path = str(build(tmp_path / "r.zip", spec))
+    body = tmp_path / "b.zip"
+    if broken == "zip":
+        body.write_text("아님")
+    else:
+        write_zip(body, {"readme.txt": ""})
+    without = main(["verify", path])
+    expected = capsys.readouterr().out
+    assert main(["verify", path, "--body", str(body)]) == without
+    out = capsys.readouterr().out
+    assert "공시 본문을 읽지 못함" in out
+    assert out.endswith(expected)
+
+
+def test_a_missing_body_file_is_an_error(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    spec, _ = load_case(f"{CASES}/valid.json")
+    path = str(build(tmp_path / "r.zip", spec))
+    assert main(["verify", path, "--body", str(tmp_path / "none.zip")]) == 2
+    assert "none.zip" in capsys.readouterr().err

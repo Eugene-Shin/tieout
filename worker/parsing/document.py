@@ -35,23 +35,27 @@ class Cell:
 def read_document(path: Path) -> tuple[str, str]:
     """OpenDART `document`로 받은 압축 파일에서 보고서 본문의 파일 이름과 글자를 돌려준다."""
     with zipfile.ZipFile(path) as archive:
+        # 옛 공시에는 이름이 `/`로 시작하는 파일이 있다.
         # `접수번호_00760.xml`처럼 밑줄이 붙은 파일은 첨부된 감사보고서다.
-        names = [n for n in archive.namelist() if re.fullmatch(r"\d+\.xml", n)]
+        names = [n for n in archive.namelist() if re.fullmatch(r"/?\d+\.xml", n)]
         if len(names) != 1:
             raise DocumentFormatError(f"공시 본문 파일이 하나가 아니다: {len(names)}개")
         if archive.getinfo(names[0]).file_size > MAX_MEMBER_BYTES:
             raise DocumentFormatError(f"공시 본문 파일이 너무 크다: {names[0]}")
-        return names[0], _decode(archive.read(names[0]))
+        return names[0].removeprefix("/"), _decode(archive.read(names[0]))
 
 
 def _decode(content: bytes) -> str:
     declared = _ENCODING.match(content)
     encoding = declared[1].decode("ascii", "replace").lower() if declared else "utf-8"
-    try:
-        # DART의 euc-kr 문서에는 확장 완성형 글자가 섞여 있다.
-        return content.decode("cp949" if encoding == "euc-kr" else encoding)
-    except (UnicodeDecodeError, LookupError):
-        raise DocumentFormatError(f"공시 본문의 인코딩을 읽을 수 없다: {encoding}") from None
+    # DART의 euc-kr 문서에는 확장 완성형 글자가 섞여 있다. 옛 공시에는 utf-8이라고 적고 실제로는
+    # cp949인 문서가 있다. 글자가 하나라도 맞지 않으면 읽지 않으므로 잘못 읽은 채 넘어가지 않는다.
+    for candidate in ("cp949",) if encoding == "euc-kr" else (encoding, "cp949"):
+        try:
+            return content.decode(candidate)
+        except (UnicodeDecodeError, LookupError):
+            continue
+    raise DocumentFormatError(f"공시 본문의 인코딩을 읽을 수 없다: {encoding}")
 
 
 def span(cell: etree._Element, name: str) -> int:
