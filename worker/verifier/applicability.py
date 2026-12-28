@@ -1,0 +1,39 @@
+"""규칙을 돌리기 전에, 그 규칙을 쓸 수 있는 보고서인지 본다."""
+
+import re
+
+from worker.parsing.model import XbrlReport
+from worker.verifier.finding import Finding, Verdict
+from worker.verifier.rule import Report, Rule
+
+# 분기보고서는 문서 정보에 "1분기보고서", "3분기보고서"로 적혀 있다.
+_TITLES = (
+    (re.compile(r"사업보고서"), Report.ANNUAL),
+    (re.compile(r"반기보고서"), Report.HALF),
+    (re.compile(r"[13]?분기보고서"), Report.QUARTER),
+)
+
+
+def not_applicable(report: XbrlReport, rule: Rule) -> Finding | None:
+    """규칙의 applies_to.reports에 없는 보고서면 "검증 불가". 쓸 수 있는 보고서면 None."""
+    title = report.metadata.report_type
+    compact = "".join((title or "").split())
+    kind = next((kind for pattern, kind in _TITLES if pattern.fullmatch(compact)), None)
+    if kind in rule.applies_to.reports:
+        return None
+    if kind is None:
+        # 종류를 모르면 그 보고서에서 확인한 적 없는 규칙을 쓰게 될 수 있다.
+        reason = f"보고서 종류를 알 수 없음: {title or '표시 없음'}"
+    else:
+        reason = f"{kind}에는 적용하지 않는 규칙"
+    return Finding(
+        rule_id=rule.id,
+        rule_version=rule.version,
+        verdict=Verdict.NOT_VERIFIABLE,
+        statement="보고서 전체",
+        scope=None,
+        period=None,
+        total_concept="",
+        total_label="전체 항목",
+        reason=reason,
+    )

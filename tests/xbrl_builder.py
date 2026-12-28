@@ -62,7 +62,9 @@ class ReportSpec:
     labels: Mapping[str, str] = field(default_factory=dict)
     namespaces: Mapping[str, str] = field(default_factory=lambda: NAMESPACES)
     # 문서 정보(dart-gcd): 항목 이름 → (언어, 값) 목록. document_period는 보고서의 대상 기간.
-    document: Mapping[str, Sequence[tuple[str, str]]] = field(default_factory=dict)
+    document: Mapping[str, Sequence[tuple[str, str]]] = field(
+        default_factory=lambda: {"DocumentTitle": [("ko", "사업보고서")]}
+    )
     document_period: str = "2025-01-01~2025-12-31"
 
 
@@ -108,7 +110,7 @@ def _fact(index: int, fact: FactSpec) -> str:
 
 
 def _document(spec: ReportSpec) -> str:
-    if not spec.document:
+    if not spec.document or "dart-gcd" not in spec.namespaces:
         return ""
     start, _, end = spec.document_period.rpartition("~")
     context = (
