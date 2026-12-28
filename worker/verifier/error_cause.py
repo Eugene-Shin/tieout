@@ -11,6 +11,8 @@ from enum import StrEnum
 from worker.verifier.table import SumTable, row_id
 
 THOUSAND = Decimal(1000)
+# 고친 값이 전기 금액에 이만큼(log10 거리) 넘게 가까워지면 흔적으로 본다.
+_CLOSER = 0.3
 # 전기나 다른 재무제표와 같은 금액인 것이 보통인 항목. 같다는 이유로 의심하지 않는다.
 _STEADY = frozenset(
     {
@@ -35,6 +37,11 @@ class ErrorCause(StrEnum):
     SCOPE = "연결·별도 혼용"
     FORMULA = "잘못된 계산식"
     LABEL = "항목 이름을 잘못 붙임"
+    MISSING = "금액 빠뜨림"
+    MOVED = "다른 항목 금액을 옮겨 적음"
+    SUBTOTAL = "소계 갱신 누락"
+    # 표의 값으로는 목록의 어느 원인으로도 설명할 수 없다. 코드가 확인할 행이 없다.
+    UNLISTED = "목록에 없음"
     NONE = "오류 없음"
 
 
@@ -60,9 +67,23 @@ def explanations(table: SumTable) -> list[Explanation]:
     def add(cause: ErrorCause, *rows: int, traced: bool) -> None:
         found.append(Explanation(cause, frozenset(rows), traced))
 
+    moved: dict[int, float] = {}
     for index, line in enumerate(table.lines):
+        needed = _needed(table, index)
+        fills = needed is not None and balances(with_value(table, index, needed))
         if line.shown == 0:
+            if index > 0 and fills and needed:
+                add(ErrorCause.MISSING, index, traced=_similar(needed, line.prior))
             continue
+        repeated = any(o.shown == line.shown for o in table.lines[1:] if o is not line)
+        if index > 0 and fills and needed is not None and repeated:
+            # 같은 금액인 두 행 중 어느 쪽을 고쳐도 합계가 맞아, 전기에 가까워지는 쪽을 본다.
+            moved[index] = _distance_to(line.shown, line.prior) - _distance_to(needed, line.prior)
+        # 합계를 고치지 않은 채 이 항목이 더해졌다.
+        if index > 0 and balances(with_value(table, index, Decimal(0))):
+            # 합계가 나머지 항목의 합과 원 단위까지 같으면 우연으로 보기 어렵다.
+            exact = table.lines[0].shown == _sum(table) - line.weight * line.shown
+            add(ErrorCause.SUBTOTAL, 0, index, traced=exact)
         for value in (line.shown * THOUSAND, line.shown / THOUSAND):
             if balances(with_value(table, index, value)):
                 near = _similar(value, line.prior) and not _similar(line.shown, line.prior)
@@ -89,7 +110,35 @@ def explanations(table: SumTable) -> list[Explanation]:
             if balances(swapped):
                 near = _distance(swapped, index, other) < _distance(table, index, other) / 2
                 add(ErrorCause.LABEL, index, other, traced=near)
+    for index, gain in moved.items():
+        shown = table.lines[index].shown
+        rivals = [g for i, g in moved.items() if i != index and table.lines[i].shown == shown]
+        clear = gain > _CLOSER and gain > 3 * max([*rivals, 0.01])
+        add(ErrorCause.MOVED, index, traced=clear)
     return found
+
+
+def _needed(table: SumTable, index: int) -> Decimal | None:
+    """그 행만 고쳐 합계를 맞출 때의 값. 정수가 아니면 한 행의 잘못으로 보지 않는다."""
+    total = table.lines[0]
+    computed = _sum(table)
+    if index == 0:
+        value = computed
+    else:
+        value = table.lines[index].shown + (total.shown - computed) / table.lines[index].weight
+    if value != value.to_integral_value() or value == table.lines[index].shown:
+        return None
+    return value
+
+
+def _sum(table: SumTable) -> Decimal:
+    return sum((item.weight * item.shown for item in table.lines[1:]), Decimal(0))
+
+
+def _distance_to(value: Decimal, prior: Decimal | None) -> float:
+    if not prior or not value or (value < 0) != (prior < 0):
+        return 9.0
+    return abs(float((value / prior).copy_abs().log10()))
 
 
 def is_possible(table: SumTable, cause: ErrorCause, row: str) -> bool:

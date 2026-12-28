@@ -75,6 +75,15 @@ def _ask(table: SumTable, model: Model) -> Explanation:
         answer = parse(reply.content)
         problems = _problems(table, answer)
         attempts.append(Attempt(tuple(asked), reply, problems))
+        if answer is not None and answer.cause is ErrorCause.UNLISTED and not problems:
+            # 코드가 확인할 행이 없어 가능한 원인으로 두지 않는다.
+            return Explanation(
+                State.UNCONFIRMED,
+                "모델이 목록의 원인으로 설명하지 못함",
+                cause=answer.cause,
+                text=answer.explanation,
+                attempts=tuple(attempts),
+            )
         if answer is not None and answer.row is not None and not problems:
             return Explanation(
                 State.POSSIBLE,
@@ -104,7 +113,7 @@ def _problems(table: SumTable, answer: Answer | None) -> tuple[str, ...]:
         problems.append(f"표에 없는 행을 적었다: {', '.join(invented)}")
     if not table.is_computed(answer.recalculated):
         problems.append("recalculated가 표 아래에 적힌 다시 계산한 합계와 다르다.")
-    if answer.row is None:
+    if answer.row is None and answer.cause is not ErrorCause.UNLISTED:
         problems.append("오류가 없다고 했지만 차이가 허용 오차를 넘어 맞지 않는다.")
     elif answer.row in table.row_ids and not is_possible(table, answer.cause, answer.row):
         problems.append(f"{answer.row}에 적은 원인({answer.cause})이 표의 값과 맞지 않는다.")

@@ -4,7 +4,7 @@ import random
 from collections.abc import Iterator
 from decimal import Decimal
 
-from training.problem import Cause, Line, Problem
+from training.problem import Cause, Problem
 from worker.verifier.error_cause import (
     THOUSAND,
     can_swap,
@@ -23,7 +23,7 @@ _MAX_TRIES = 12
 def inject(problem: Problem, cause: Cause, rng: random.Random) -> Problem | None:
     """잘못 적을 행과 값을 무작위로 고른다. 큰 금액에만 심으면 모델이 그 습관을 배운다."""
     by_row: dict[int, list[Problem]] = {}
-    for index, broken in _candidates(problem, cause):
+    for index, broken in _candidates(problem, cause, rng):
         by_row.setdefault(index, []).append(broken)
     candidates: list[tuple[int, Problem]] = []
     for tables in by_row.values():
@@ -54,17 +54,29 @@ def is_decidable(problem: Problem) -> bool:
     """
     rows = frozenset(problem.row_ids.index(row) for row in problem.rows)
     found = explanations(problem)
+    if problem.cause is Cause.UNLISTED:
+        # 코드가 우연히 맞는 설명을 찾았지만 바꾼 행은 어느 설명에도 없다. 서비스는 설명이
+        # 하나도 없으면 모델에 묻지 않으므로 그런 표는 쓰지 않는다.
+        changed = problem.row_ids.index(problem.changed or "")
+        return bool(found) and all(changed not in e.rows for e in found)
     traced = [e for e in found if e.traced]
     best = traced or found
     return len(best) == 1 and best[0].cause is problem.cause and best[0].rows == rows
 
 
-def _candidates(problem: Problem, cause: Cause) -> Iterator[tuple[int, Problem]]:
+def _candidates(
+    problem: Problem, cause: Cause, rng: random.Random
+) -> Iterator[tuple[int, Problem]]:
     for index, line in enumerate(problem.lines):
-        for value in _wrong_values(line, cause):
-            if value == value.to_integral_value() and value not in (0, line.shown):
+        for value in _wrong_values(problem, index, cause, rng):
+            if value == value.to_integral_value() and value != line.shown:
                 broken = with_value(problem, index, value)
                 yield index, _marked(broken, cause, index, original=line.shown)
+        if cause is Cause.SUBTOTAL and index > 0 and line.shown != 0:
+            # 이 항목을 더하기 전의 합계를 적었다. 정답은 항목 행이고 합계 행도 받는다.
+            total = problem.lines[0].shown - line.weight * line.shown
+            broken = with_value(problem, 0, total)
+            yield index, _marked(broken, cause, index, original=problem.lines[0].shown, partner=0)
         if cause is Cause.FORMULA and index > 0 and line.shown != 0:
             yield index, _marked(flip(problem, index), cause, index)
         if cause is Cause.LABEL:
@@ -85,15 +97,29 @@ def _marked(
     return problem.model_copy(
         update={
             "cause": cause,
-            "row": row_id(index),
+            "row": None if cause is Cause.UNLISTED else row_id(index),
+            "changed": row_id(0 if cause is Cause.SUBTOTAL else index),
             "partner": None if partner is None else row_id(partner),
             "original": original,
         }
     )
 
 
-def _wrong_values(line: Line, cause: Cause) -> Iterator[Decimal]:
+def _wrong_values(
+    problem: Problem, index: int, cause: Cause, rng: random.Random
+) -> Iterator[Decimal]:
+    line = problem.lines[index]
+    if line.shown == 0:
+        return
     match cause:
+        case Cause.MISSING if index > 0:
+            yield Decimal(0)
+        case Cause.MOVED if index > 0:
+            others = {o.shown for o in problem.lines[1:]} - {Decimal(0), line.shown}
+            yield from sorted(others)
+        case Cause.UNLISTED:
+            # 목록의 어느 모양도 아닌 금액. 원래 값의 50~150%에서 고른다.
+            yield (line.shown * Decimal(rng.randint(50, 150)) / 100).to_integral_value()
         case Cause.UNIT:
             yield line.shown / THOUSAND
             yield line.shown * THOUSAND

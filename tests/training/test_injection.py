@@ -9,7 +9,7 @@ from training.problem import Cause, Problem
 from worker.verifier.error_cause import explanations
 from worker.verifier.finding import Verdict
 
-CAUSES = [cause for cause in Cause if cause is not Cause.NONE]
+CAUSES = [cause for cause in Cause if cause not in (Cause.NONE, Cause.UNLISTED)]
 
 
 def injected(problem: Problem, cause: Cause, seed: int = 0) -> Problem | None:
@@ -112,3 +112,32 @@ def test_an_exact_total_cannot_be_rounded() -> None:
     problem = clean()
     exact = tuple(item.model_copy(update={"decimals": None}) for item in problem.lines)
     assert round_total(problem.model_copy(update={"lines": exact})) is None
+
+
+def test_an_unlisted_error_leaves_its_row_out_of_every_explanation() -> None:
+    # 현금은 원래 전기와 같은 금액이라 코드가 전기 수치 복사로 의심할 수 있다.
+    problem = with_lines(clean(), r2=line("현금", 862, 862, 640))
+    broken = injected(problem, Cause.UNLISTED)
+    assert broken is not None
+    assert (broken.row, broken.rows) == (None, ())
+    assert broken.changed is not None
+    changed = broken.row_ids.index(broken.changed)
+    found = explanations(broken)
+    assert found
+    assert all(changed not in e.rows for e in found)
+
+
+def test_an_unlisted_error_needs_a_wrong_guess_to_be_worth_asking() -> None:
+    # 코드가 아무 설명도 찾지 못하면 서비스는 모델에 묻지 않는다.
+    assert injected(clean(), Cause.UNLISTED) is None
+
+
+def test_a_total_not_updated_takes_the_item_or_the_total() -> None:
+    broken = injected(clean(), Cause.SUBTOTAL)
+    assert broken is not None
+    assert broken.partner == "R01"
+    item = broken.row_ids.index(broken.row or "")
+    assert (
+        broken.lines[0].shown
+        == clean().lines[0].shown - clean().lines[item].shown * clean().lines[item].weight
+    )

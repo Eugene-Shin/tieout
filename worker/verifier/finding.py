@@ -19,6 +19,8 @@ class Cause(StrEnum):
     """불일치의 원인. 이유 문장을 고쳐도 분류가 바뀌지 않게 따로 남긴다."""
 
     AMOUNT = "금액"
+    UNIT = "단위"
+    SCOPE = "연결·별도"
     SIGN = "부호"
     RELATION = "계산식"
     LABEL = "이름·열"
@@ -34,6 +36,7 @@ class Group(StrEnum):
     CHECK = "확인 필요"
 
 
+_AMOUNT_CAUSES = frozenset({Cause.AMOUNT, Cause.UNIT, Cause.SCOPE})
 _XBRL_CAUSES = frozenset({Cause.SIGN, Cause.RELATION, Cause.LABEL, Cause.XBRL_VALUE})
 
 
@@ -93,6 +96,6 @@ class Finding:
         if self.cause in _XBRL_CAUSES:
             return Group.XBRL
         # D등급은 두 금액이 같아야 한다는 근거가 없어 금액이 틀렸다고 의심하지 않는다.
-        if self.cause is Cause.AMOUNT and self.verdict is not Verdict.REVIEW:
+        if self.cause in _AMOUNT_CAUSES and self.verdict is not Verdict.REVIEW:
             return Group.AMOUNT
         return Group.CHECK

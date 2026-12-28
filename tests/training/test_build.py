@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from tests.xbrl_builder import CONSOLIDATED, SEPARATE, FactSpec, RelationSpec, ReportSpec, build
-from training.datasets.build import TooFewCompaniesError, clean_tables, main
+from training.datasets.build import ERRORS, TooFewCompaniesError, clean_tables, main
 from training.datasets.difficulty import keep_learnable
 from training.problem import Cause, load_problems
 from worker.parsing.xbrl import load_report
@@ -105,12 +105,12 @@ def test_training_follows_the_shares_while_evaluation_stays_even(tmp_path: Path)
     shares = tmp_path / "shares.json"
     shares.write_text(json.dumps({"단위 착오": 3, "전기 수치 복사": 1}), encoding="utf-8")
     counts = ["--train-companies", "0", "--eval-companies", "1", "--at-least", "2"]
-    recipe = ["--normals", "1", "--errors", "7", "--shares", str(shares)]
+    recipe = ["--normals", "1", "--errors", str(len(ERRORS)), "--shares", str(shares)]
     assert main([*arguments, *counts, *recipe]) == 0
     train = Counter(p.cause for p in load_problems(tmp_path / "train.jsonl"))
     evaluation = Counter(p.cause for p in load_problems(tmp_path / "eval.jsonl"))
-    assert train == {Cause.NONE: 8, Cause.UNIT: 42, Cause.PRIOR: 14}
-    assert evaluation == dict.fromkeys(Cause, 1)
+    assert train == {Cause.NONE: 8, Cause.UNIT: 60, Cause.PRIOR: 20}
+    assert evaluation == dict.fromkeys((Cause.NONE, *ERRORS), 1)
 
 
 def test_a_company_with_too_few_problems_is_dropped(tmp_path: Path) -> None:
