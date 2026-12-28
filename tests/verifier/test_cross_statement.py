@@ -13,6 +13,8 @@ from worker.verifier.rule import Rule, Tier, load_rules
 RULES = {rule.id: rule for rule in load_rules(ROOT)}
 CLOSING = RULES["closing-cash-balance"]
 COMPONENTS = RULES["equity-component-balance"]
+# 차이를 설명할 수 있으면 "오류"로 확정하지 않는지 보려고 B등급으로 올린 같은 규칙.
+STRICT_COMPONENTS = COMPONENTS.model_copy(update={"tier": Tier.B})
 OPENING_CASH_RULE = RULES["opening-cash-balance"]
 OPENING_EQUITY_RULE = RULES["opening-equity-balance"]
 
@@ -146,15 +148,17 @@ def test_consolidated_only_components_are_not_expected_in_separate(tmp_path: Pat
     }
 
 
-def test_component_mismatch_is_an_error(tmp_path: Path) -> None:
+def test_component_mismatch_is_not_confirmed(tmp_path: Path) -> None:
     findings = _verify(
         tmp_path,
         COMPONENTS,
         FactSpec(EQUITY, "9000000", component="ifrs-full_RetainedEarningsMember"),
         FactSpec(RETAINED, "3000000"),
     )
-    (error,) = [f for f in findings if f.verdict is Verdict.ERROR]
-    assert error.total_label == "이익잉여금 기말 잔액"
+    # XBRL 태깅만 틀린 공시를 실제 불일치와 구분할 수 없어 C등급으로 둔다.
+    assert COMPONENTS.tier is Tier.C
+    (mismatch,) = [f for f in findings if f.verdict is Verdict.POSSIBLE]
+    assert mismatch.total_label == "이익잉여금 기말 잔액"
 
 
 CAPITAL = "ifrs-full_IssuedCapital"
@@ -176,7 +180,7 @@ def test_column_that_bundles_other_lines_is_not_confirmed(
     # "납입자본" 열이 자본금으로 태깅되고 주식발행초과금까지 담은 실제 공시가 있다.
     findings = _verify(
         tmp_path,
-        COMPONENTS,
+        STRICT_COMPONENTS,
         FactSpec(EQUITY, column, component="ifrs-full_IssuedCapitalMember"),
         FactSpec(CAPITAL, "8829000000"),
         FactSpec(PREMIUM, "11430000000"),
@@ -212,7 +216,7 @@ def test_restated_comparative_is_not_confirmed(
     component = "ifrs-full_RetainedEarningsMember"
     findings = _verify(
         tmp_path,
-        COMPONENTS,
+        STRICT_COMPONENTS,
         FactSpec(EQUITY, "-31454000000", period="2023-12-31", component=component),
         FactSpec(RETAINED, "-30234000000", period="2023-12-31"),
         *(
@@ -231,7 +235,7 @@ def test_small_component_difference_stays_an_error(tmp_path: Path) -> None:
     # 원 단위로 100원만 다른 실제 공시 오류. 다른 자본 항목이 있어도 낮추지 않는다.
     findings = _verify(
         tmp_path,
-        COMPONENTS,
+        STRICT_COMPONENTS,
         FactSpec(EQUITY, "142152406912", "0", component="ifrs-full_RetainedEarningsMember"),
         FactSpec(RETAINED, "142152406812", "0"),
         FactSpec(PREMIUM, "11430438371", "0"),
@@ -243,7 +247,7 @@ def test_small_component_difference_stays_an_error(tmp_path: Path) -> None:
 def test_zero_lines_do_not_widen_the_tolerance(tmp_path: Path) -> None:
     findings = _verify(
         tmp_path,
-        COMPONENTS,
+        STRICT_COMPONENTS,
         FactSpec(EQUITY, "8831000000", component="ifrs-full_IssuedCapitalMember"),
         FactSpec(CAPITAL, "8829000000"),
         FactSpec(PREMIUM, "0"),
@@ -257,13 +261,31 @@ def test_opposite_sign_is_not_confirmed(tmp_path: Path) -> None:
     # XBRL 태깅에서 부호만 뒤집힌 경우가 많아 본문 숫자의 오류라고 확정할 수 없다.
     findings = _verify(
         tmp_path,
-        COMPONENTS,
+        STRICT_COMPONENTS,
         FactSpec(EQUITY, "-3000000", component="ifrs-full_RetainedEarningsMember"),
         FactSpec(RETAINED, "3000000"),
     )
     (retained,) = [f for f in findings if f.total_label == "이익잉여금 기말 잔액"]
     assert retained.verdict is Verdict.POSSIBLE
     assert "부호" in retained.reason
+
+
+@pytest.mark.parametrize(
+    ("column", "reason"), [("-3000000", "부호"), ("8000000", PREMIUM), ("9000000", "허용 오차")]
+)
+def test_possible_mismatch_still_explains_the_difference(
+    tmp_path: Path, column: str, reason: str
+) -> None:
+    findings = _verify(
+        tmp_path,
+        COMPONENTS,
+        FactSpec(EQUITY, column, "0", component="ifrs-full_IssuedCapitalMember"),
+        FactSpec(CAPITAL, "3000000", "0"),
+        FactSpec(PREMIUM, "5000000", "0"),
+    )
+    (capital,) = [f for f in findings if f.total_label == "자본금 기말 잔액"]
+    assert capital.verdict is Verdict.POSSIBLE
+    assert reason in capital.reason
 
 
 def test_opening_cash_is_compared_with_the_day_before_the_period(tmp_path: Path) -> None:

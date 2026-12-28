@@ -81,17 +81,17 @@ def _verify_binding(
 
     verdict, reason = _judge(rule, left, right)
     explained: tuple[Amount, ...] = ()
-    if verdict is Verdict.ERROR:
+    if verdict is not Verdict.CONSISTENT:
         lines = _amounts(right_facts, link.may_include, right_period, unit)
         restatements = _restatements(left_facts, rule.restated_by, period, unit)
         if explained := _bridging(left, right, lines):
-            verdict = Verdict.POSSIBLE
+            verdict = _unconfirmed(verdict)
             reason = (
                 f"차이가 {_names(report, explained)} 금액과 같음. "
                 f"{link.left.statement}의 열이 함께 담은 것일 수 있음"
             )
         elif explained := _bridging(right, left, restatements):
-            verdict = Verdict.POSSIBLE
+            verdict = _unconfirmed(verdict)
             reason = (
                 f"차이가 다음 기간의 {_names(report, explained)} 금액과 같음. "
                 f"{link.right.statement}에만 소급 적용한 것일 수 있음"
@@ -140,14 +140,17 @@ def _judge(rule: Rule, left: Amount, right: Amount) -> tuple[Verdict, str]:
         return Verdict.CONSISTENT, "두 금액이 허용 오차 안에서 같음"
     verdict = MISMATCH_VERDICT[rule.tier]
     reason = "두 금액의 차이가 허용 오차를 넘음"
-    if verdict is not Verdict.ERROR:
-        return verdict, reason
     if left.interval.overlaps(right.interval.scaled(Decimal(-1))):
-        return Verdict.POSSIBLE, "두 금액이 부호만 다름. XBRL 부호 표시의 문제일 수 있음"
+        return _unconfirmed(verdict), "두 금액이 부호만 다름. XBRL 부호 표시의 문제일 수 있음"
     if rule.allowed_difference is not None:
         allowed = rule.allowed_difference
-        return Verdict.POSSIBLE, f"{reason}. {allowed.reason} ({allowed.source.clause})"
+        return _unconfirmed(verdict), f"{reason}. {allowed.reason} ({allowed.source.clause})"
     return verdict, reason
+
+
+def _unconfirmed(verdict: Verdict) -> Verdict:
+    """차이를 설명할 수 있으면 "오류"만 한 단계 낮춘다."""
+    return Verdict.POSSIBLE if verdict is Verdict.ERROR else verdict
 
 
 def _restatements(

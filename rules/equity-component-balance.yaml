@@ -1,7 +1,10 @@
 id: equity-component-balance
-version: 3
+version: 4
 description: 자본변동표에 실린 자본 구성요소의 기말 장부금액은 재무상태표의 같은 항목과 같아야 한다.
-tier: B
+# 근거는 기준서 조항(B등급)이지만 C등급으로 낮춰 "오류"로 확정하지 않는다. 확인용 공시 300건에서
+# 오탐이 11건 나왔고, 대부분 본문은 맞는데 XBRL 태깅만 틀린 경우였다. 공시 본문과 대조할 수 있게
+# 된 뒤 새 표본에서 오탐 0건을 확인하면 B등급으로 되돌린다.
+tier: C
 check: cross_statement
 source:
   document: 기업회계기준서 제1001호 재무제표 표시
