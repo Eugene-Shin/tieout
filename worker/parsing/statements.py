@@ -2,6 +2,7 @@
 
 DART는 금액 칸에 표준 항목 이름(ACODE)과 XBRL 컨텍스트 이름(ACONTEXT)을 적어 둔다. 그래서 칸과
 XBRL 값을 이름 추측 없이 이을 수 있다. 컨텍스트 이름이 없는 공시는 열의 기간으로 대신 찾는다.
+2023 사업연도까지는 항목 이름이 없는 공시가 많다. 그런 줄은 이름을 비워 두고 금액만 읽는다.
 """
 
 import re
@@ -60,6 +61,7 @@ class PrintedCell:
 @dataclass(frozen=True, slots=True)
 class PrintedRow:
     label: str
+    # 본문에 XBRL 항목 이름이 없으면 비어 있다.
     concept: str
     cells: tuple[PrintedCell, ...]
     line: int
@@ -105,8 +107,8 @@ def _read_group(source: str, statement: Statement, lines_before: int) -> list[Pr
     rows: list[PrintedRow] = []
     for row in grids[0].iterfind("TBODY/TR"):
         label, *cells = list(row.iterchildren(*CELL_TAGS))
-        concept = next((code for cell in cells if (code := cell.get("ACODE"))), None)
-        if concept is None:
+        concept = next((code for cell in cells if (code := cell.get("ACODE"))), "")
+        if not concept and not any(cell_text(cell) for cell in cells):
             continue
         name = cell_text(label)
         if len(cells) != len(columns):

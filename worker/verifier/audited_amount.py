@@ -76,6 +76,8 @@ class _Table:
     pairs: dict[int, _Pair]
     # 짝을 찾지 못한 감사보고서 행.
     unpaired: Sequence[AuditedRow]
+    # 금액이나 부호가 다를 때의 판정.
+    mismatch: Verdict
 
 
 def verify_audited_amounts(
@@ -92,7 +94,7 @@ def verify_audited_amounts(
         if scope not in rule.applies_to.scopes or statement is Statement.CHANGES_IN_EQUITY:
             continue
         if not rows:
-            reason = "본문의 표에 XBRL 항목 이름이 붙은 금액이 없음"
+            reason = "본문의 표에서 금액이 적힌 줄을 찾지 못함"
             findings.append(_whole(rule, statement, scope, reason))
             continue
         ends = [cell.period.end for row in rows for cell in row.cells if cell.period]
@@ -134,7 +136,15 @@ def _table(
         others,
         {i: _pair(printed[i], others[j]) for i, j in pairs.items()},
         [row for j, row in enumerate(others) if j not in pairs.values()],
+        _mismatch_verdict(rule, printed),
     )
+
+
+def _mismatch_verdict(rule: Rule, rows: Sequence[PrintedRow]) -> Verdict:
+    ends = [cell.period.end for row in rows for cell in row.cells if cell.period]
+    if rule.confirmed_from and ends and max(ends) < rule.confirmed_from:
+        return Verdict.POSSIBLE
+    return MISMATCH_VERDICT[rule.tier]
 
 
 def _pair(printed: PrintedRow, audited: AuditedRow) -> _Pair:
@@ -192,13 +202,12 @@ def _verify_row(table: _Table, index: int, row: PrintedRow) -> Iterator[Finding]
 
 def _judge(table: _Table, pair: _Pair, number: int, other: _Relation) -> _Judgement:
     year = pair.years[number]
-    mismatch = MISMATCH_VERDICT[table.rule.tier]
     if year.relation is _Relation.SAME:
         return Verdict.CONSISTENT, "감사보고서의 금액과 같음", None
     if year.relation is _Relation.OPPOSITE:
         if other is _Relation.SAME:
             reason = "감사보고서의 금액과 부호만 반대임. 다른 기간에는 부호까지 같음"
-            return mismatch, reason, Cause.SIGN
+            return table.mismatch, reason, Cause.SIGN
         # 비용을 양수로 적을지 음수로 적을지는 표마다 다르다.
         reason = "감사보고서의 금액과 크기가 같음. 부호를 적는 방식이 다름"
         return Verdict.CONSISTENT, reason, None
@@ -221,7 +230,7 @@ def _judge(table: _Table, pair: _Pair, number: int, other: _Relation) -> _Judgem
 def _judge_confirmed(table: _Table, pair: _Pair, number: int, other: _Relation) -> _Judgement:
     """다른 기간의 금액이 맞아 같은 항목임이 확인된 경우."""
     year = pair.years[number]
-    mismatch = MISMATCH_VERDICT[table.rule.tier]
+    mismatch = table.mismatch
     reason = "다른 기간에는 감사보고서와 맞는데 이 기간에는 다름"
     difference = abs(_oriented_difference(year, other))
     if (
@@ -233,6 +242,12 @@ def _judge_confirmed(table: _Table, pair: _Pair, number: int, other: _Relation) 
         return Verdict.REVIEW, reason, Cause.COVERAGE
     if name := _line_of(table, pair, number, difference):
         reason = f"{reason}. 차이가 {name} 금액과 같아 이름이나 합계에 담은 범위가 다를 수 있음"
+        return Verdict.REVIEW, reason, Cause.COVERAGE
+    if _is_itemized(table, pair, number):
+        reason = f"{reason}. 보고서 본문은 이 금액을 아래 줄로 나누어 적음"
+        return Verdict.REVIEW, reason, Cause.COVERAGE
+    if _is_taxed_apart(table, pair):
+        reason = f"{reason}. 한 문서만 법인세효과를 따로 적어 세전과 세후 금액일 수 있음"
         return Verdict.REVIEW, reason, Cause.COVERAGE
     if not year.printed.text:
         return mismatch, f"{reason}. 보고서 본문에 금액이 비어 있음", Cause.AMOUNT
@@ -277,11 +292,43 @@ def _line_of(table: _Table, pair: _Pair, number: int, difference: Decimal) -> st
         audited = other.cells[number]
         if audited and other is not pair.audited and (is_optional or other in table.unpaired):
             amounts.append((other.label, audited.value))
-    tolerance = pair.years[number].tolerance
+    # 단위 아래를 반올림하지 않고 버린 표가 있어 한 단위까지 같다고 본다.
+    tolerance = pair.years[number].tolerance * 2
     for label, value in amounts:
         if value and abs(total((abs(value), -difference))) <= tolerance:
             return label
     return None
+
+
+def _is_itemized(table: _Table, pair: _Pair, number: int) -> bool:
+    """본문의 빈칸 바로 아래에 이어진, 감사보고서에 없는 줄들의 합이 감사보고서의 금액과 같은지."""
+    year = pair.years[number]
+    if year.printed.text:
+        return False
+    added: list[Decimal] = [-(year.audited.value or _ZERO)]
+    start = next(i for i, row in enumerate(table.printed) if row is pair.printed) + 1
+    for i in range(start, len(table.printed)):
+        cell = cell_at(table.printed[i], number)
+        if i in table.pairs or cell is None:
+            break
+        added.append(cell.value or _ZERO)
+        if abs(total(added)) <= year.tolerance * len(added):
+            return True
+    return False
+
+
+def _is_taxed_apart(table: _Table, pair: _Pair) -> bool:
+    """기타포괄손익에 속한 줄이고, 한 문서에만 기타포괄손익의 법인세효과 줄이 있는지."""
+    if table.statement is not Statement.PROFIT_OR_LOSS or "주당" in pair.printed.label:
+        return False
+    found: list[bool] = []
+    for rows, mine in ((table.printed, pair.printed), (table.audited, pair.audited)):
+        names = [plain_name(row.label) for row in rows]
+        start = next((i for i, name in enumerate(names) if name.startswith("기타포괄손익")), None)
+        if start is None or not any(row is mine for row in rows[start + 1 :]):
+            return False
+        found.append(any("법인세" in name for name in names[start + 1 :]))
+    return found[0] != found[1]
 
 
 def _is_repeated(table: _Table, row: PrintedRow) -> bool:

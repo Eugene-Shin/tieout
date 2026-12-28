@@ -93,7 +93,7 @@ def verify_source_amounts(
     for (statement, scope), rows in statements.rows.items():
         if scope not in rule.applies_to.scopes:
             continue
-        if not rows:
+        if not any(row.concept for row in rows):
             reason = "본문의 표에 XBRL 항목 이름이 붙은 금액이 없음"
             findings.append(_whole(rule, statement, scope, reason))
             continue
@@ -110,6 +110,9 @@ def verify_source_amounts(
 
 def _verify_cell(place: _Place, facts: _Facts) -> Finding | None:
     cell = place.cell
+    if not place.row.concept:
+        reason = "본문의 이 줄에 XBRL 항목 이름이 없음"
+        return _unverifiable(place, reason) if cell.text and cell.value != 0 else None
     if is_unreadable(cell):
         return _unverifiable(place, f"재무제표에 적힌 금액을 읽을 수 없음: {cell.text}")
     try:

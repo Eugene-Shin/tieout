@@ -87,6 +87,13 @@ def test_rows_without_tags_and_blank_cells(tmp_path: Path) -> None:
     assert not row.cells[0].text
 
 
+def test_rows_with_amounts_are_read_without_tags(tmp_path: Path) -> None:
+    group = tagged("BS_S", Tagged("자산", "", ("", "")), Tagged("자산총계", "", ("1,000", "")))
+    (row,) = load_statements(build_filing(tmp_path / "f.zip", group)).rows[POSITION]
+    assert (row.label, row.concept) == ("자산총계", "")
+    assert [cell.value for cell in row.cells] == [Decimal(1000), None]
+
+
 @pytest.mark.parametrize(
     ("group", "reason"),
     [

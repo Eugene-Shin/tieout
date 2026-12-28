@@ -53,6 +53,12 @@ def test_different_items_rules_and_verdicts_stay_apart() -> None:
     assert len(issues([base, *others])) == 6
 
 
+def test_rows_without_an_item_name_are_told_apart_by_place() -> None:
+    same_row = [_finding(year, concept="") for year in (2024, 2025)]
+    other_row = _finding(2025, concept="", lines=(3, 4))
+    assert [len(issue) for issue in issues([*same_row, other_row])] == [2, 1]
+
+
 def test_errors_come_first_then_by_group() -> None:
     check = _finding(2025, Cause.COVERAGE, concept="a")
     xbrl = _finding(2025, Cause.SIGN, concept="b")

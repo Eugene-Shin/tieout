@@ -48,7 +48,8 @@ def _key(finding: Finding) -> Hashable:
         finding.rule_id,
         finding.statement,
         finding.scope,
-        finding.total_concept,
+        # 본문에 항목 이름이 없는 공시는 줄의 위치로 항목을 가린다.
+        finding.total_concept or finding.evidence[0].location.line,
         finding.verdict,
         finding.cause,
     )

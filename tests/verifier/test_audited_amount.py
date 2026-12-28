@@ -1,5 +1,6 @@
 import json
 from collections.abc import Sequence
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -38,7 +39,7 @@ def _verify(
     code: str = "BS_S",
     unit_name: str = "원",
 ) -> tuple[Finding, ...]:
-    title = "재무상태표" if code == "BS_S" else "현금흐름표"
+    title = {"BS_S": "재무상태표", "IS_S": "손익계산서", "CF_S": "현금흐름표"}[code]
     rows = [Tagged(label, f"dart_{i}", amounts) for i, (label, *amounts) in enumerate(printed)]
     group = tagged(code, *rows, terms=INSTANT if code == "BS_S" else DURATION)
     audit = audited(title, *((r[0], "", *r[1:]) for r in report), unit_name=unit_name)
@@ -184,6 +185,40 @@ def test_attribution_lines_that_agree_in_one_year(tmp_path: Path, rule: Rule) ->
     printed += [(owners, "30", "40"), (share, *total)]
     report = [(owners, "10", "20"), (share, *net), (owners, "30", "40"), (share, *total)]
     assert {f.verdict for f in _verify(tmp_path, rule, printed, report)} == {OK}
+
+
+def test_line_that_joins_two_printed_lines_with_amounts_cut_off(tmp_path: Path, rule: Rule) -> None:
+    """감사보고서가 전입과 환입을 한 줄로 적고 백만원 아래를 버린 경우."""
+    printed = [
+        ("당기순이익", "9,000,000,000", "8,000,000,000"),
+        ("대손충당금전입액", "321,063,419", "0"),
+        ("대손충당금환입액", "0", "(123,517,533)"),
+    ]
+    report = [("당기순이익", "9,000", "8,000"), ("대손충당금전입(환입)액", "321", "(123)")]
+    found = _verify(tmp_path, rule, printed, report, unit_name="백만원")[2:]
+    assert [f.verdict for f in found] == [OK, REVIEW, UNKNOWN]
+    assert "대손충당금환입액 금액과 같아" in found[1].reason
+
+
+def test_gain_or_loss_names_of_the_same_item_are_not_swapped(tmp_path: Path, rule: Rule) -> None:
+    """이익(손실)과 손실은 같은 항목의 다른 이름이라, 전체와 비지배지분 몫이 바뀐 것이 아니다."""
+    loss, minority = ("(5,700)", "(1,400)"), ("(300)", "500")
+    total: list[Row] = [("계속영업이익", "(7,900)", "1,800")]
+    owners: list[Row] = [
+        ("당기순이익", "(13,600)", "400"),
+        ("지배기업소유주지분", "(11,700)", "300"),
+        ("비지배지분", "(1,900)", "100"),
+        ("계속영업이익", "(1,600)", "(400)"),
+    ]
+    names = ("당기순손실", "지배주주", "비지배주주", "계속영업손실")
+    renamed = [(name, *row[1:]) for name, row in zip(names, owners, strict=True)]
+    found = _verify(
+        tmp_path,
+        rule,
+        [*total, ("중단영업이익(손실)", *loss), *owners, ("중단영업손익", *minority)],
+        [*total, ("중단영업손실", *loss), *renamed, ("중단영업이익(손실)", *minority)],
+    )
+    assert {f.verdict for f in found} == {OK}
 
 
 def test_different_names_for_the_same_amounts_are_not_swapped(tmp_path: Path, rule: Rule) -> None:
@@ -436,6 +471,59 @@ def test_unaudited_year_is_left_out(tmp_path: Path, rule: Rule) -> None:
     assert _brief(found) == [("자산", CURRENT, OK)]
 
 
+def test_blank_line_itemized_below(tmp_path: Path, rule: Rule) -> None:
+    """본문이 한 기간만 합계를 비우고 아래 줄로 나누어 적은 경우."""
+    printed = [
+        ("유형자산의 취득", "(900)", ""),
+        ("건물의 취득", "", "(1,200)"),
+        ("기계장치의 취득", "", "(300)"),
+        ("보증금의 증가", "(50)", "(40)"),
+    ]
+    report = [("유형자산의 취득", "(900)", "(1,500)"), ("보증금의 증가", "(50)", "(40)")]
+    found = _verify(tmp_path, rule, printed, report, code="CF_S")
+    assert _brief(found)[1] == ("유형자산의 취득", PRIOR, REVIEW)
+    assert "아래 줄로 나누어 적음" in found[1].reason
+    printed[2] = ("기계장치의 취득", "", "(310)")
+    found = _verify(tmp_path, rule, printed, report, code="CF_S")
+    assert _brief(found)[1] == ("유형자산의 취득", PRIOR, DIFFERENT)
+
+
+TAX: Row = ("법인세효과", "(300)", "(100)")
+
+
+@pytest.mark.parametrize(
+    ("printed_tax", "audited_tax", "verdict"),
+    [([], [TAX], REVIEW), ([TAX], [], REVIEW), ([TAX], [TAX], DIFFERENT), ([], [], DIFFERENT)],
+)
+def test_other_comprehensive_income_before_and_after_tax(
+    tmp_path: Path, rule: Rule, printed_tax: list[Row], audited_tax: list[Row], verdict: Verdict
+) -> None:
+    """한 문서만 법인세효과를 따로 적으면 같은 이름의 줄이 한쪽은 세전, 한쪽은 세후 금액이다."""
+    printed: list[Row] = [("매출액", "5,000", "4,000"), ("기타포괄손익", "1,570", "700")]
+    report: list[Row] = [*printed, ("금융자산평가손익", "2,420", "290"), *audited_tax]
+    printed += [("금융자산평가손익", "2,220", "290"), *printed_tax]
+    found = _verify(tmp_path, rule, printed, report, code="IS_S")
+    assert _brief(found)[4] == ("금융자산평가손익", CURRENT, verdict)
+
+
+def test_tax_line_explains_only_other_comprehensive_income(tmp_path: Path, rule: Rule) -> None:
+    income: Row = ("기타포괄손익", "1,570", "700")
+    printed = [("매출액", "5,000", "4,000"), income, ("기본주당이익", "244", "207")]
+    report = [("매출액", "5,000", "4,050"), income, TAX, ("기본주당이익", "244", "211")]
+    found = _verify(tmp_path, rule, printed, report, code="IS_S")
+    assert [f.verdict for f in found] == [OK, DIFFERENT, OK, OK, OK, DIFFERENT]
+
+
+def test_fiscal_years_before_the_confirmed_one_are_not_errors(tmp_path: Path, rule: Rule) -> None:
+    """2023 사업연도는 오탐 검사를 통과하지 못해 오류로 확정하지 않는다."""
+    assert rule.confirmed_from == date(2024, 1, 1)
+    earlier = rule.model_copy(update={"confirmed_from": date(2026, 1, 1)})
+    rows = [("자산총계", "1,000", "900"), ("부채총계", "500", "(400)")]
+    report = [("자산총계", "1,000", "800"), ("부채총계", "500", "400")]
+    found = _verify(tmp_path, earlier, rows, report)
+    assert [f.verdict for f in found] == [OK, Verdict.POSSIBLE] * 2
+
+
 def test_missing_documents(tmp_path: Path, rule: Rule) -> None:
     group = tagged("BS_S", Tagged("자산", "a", ("500", "9,000")))
     equity = tagged("EF_S", Tagged("기말", "a", ("500", "9,000")), terms=DURATION)
@@ -456,15 +544,24 @@ def test_missing_documents(tmp_path: Path, rule: Rule) -> None:
     assert finding.reason == "공시 원본이 없어 비교하지 않음"
 
 
-def test_statement_without_item_names_is_reported(tmp_path: Path, rule: Rule) -> None:
-    """2023 사업연도 본문은 표는 있지만 칸에 XBRL 항목 이름이 없는 경우가 많다."""
-    group = tagged("BS_S", Tagged("자산", "", ("500", "9,000"))).replace('ACODE="" ', "")
+def test_rows_without_item_names_are_compared_by_label(tmp_path: Path, rule: Rule) -> None:
+    """2023 사업연도 본문은 칸에 XBRL 항목 이름이 없는 경우가 많다."""
+    group = tagged("BS_S", Tagged("자산", "", ("500", "9,000")))
+    path = build_filing(
+        tmp_path / "f.zip", group, separate=[audited("재무상태표", ("자산", "", "500", "7,000"))]
+    )
+    found = verify_audited_amounts(rule, load_statements(path), load_audited(path))
+    assert _brief(found) == [("자산", CURRENT, OK), ("자산", PRIOR, DIFFERENT)]
+
+
+def test_statement_without_amounts_is_reported(tmp_path: Path, rule: Rule) -> None:
+    group = tagged("BS_S", Tagged("자산", "", ("", "")))
     path = build_filing(
         tmp_path / "f.zip", group, separate=[audited("재무상태표", ("자산", "", "500", "7,000"))]
     )
     (finding,) = verify_audited_amounts(rule, load_statements(path), load_audited(path))
     assert finding.verdict is UNKNOWN
-    assert finding.reason == "본문의 표에 XBRL 항목 이름이 붙은 금액이 없음"
+    assert finding.reason == "본문의 표에서 금액이 적힌 줄을 찾지 못함"
 
 
 def test_statement_missing_from_a_readable_report(tmp_path: Path, rule: Rule) -> None:
