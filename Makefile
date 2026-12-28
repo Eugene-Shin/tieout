@@ -1,0 +1,25 @@
+.PHONY: setup check lint type test coverage-verifier format
+
+setup:
+	uv sync
+	uv run pre-commit install
+
+check: lint type test coverage-verifier
+
+lint:
+	uv run ruff check .
+	uv run ruff format --check .
+
+type:
+	uv run mypy
+
+test:
+	uv run pytest -q
+
+# 규칙 엔진은 커버리지 100%를 지킨다.
+coverage-verifier:
+	uv run pytest -q tests/verifier --cov=worker/verifier --cov-fail-under=100 --cov-report=term-missing
+
+format:
+	uv run ruff check --fix .
+	uv run ruff format .
