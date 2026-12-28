@@ -26,6 +26,7 @@ from worker.verifier.cross_statement import verify_links
 from worker.verifier.finding import Finding, Verdict
 from worker.verifier.note_amount import verify_note_amounts
 from worker.verifier.rule import Check, Rule, RuleError, load_rules
+from worker.verifier.source_amount import verify_source_amounts
 
 ROOT = Path(__file__).resolve().parent.parent
 CACHE_DIR = ROOT / "data" / "raw" / "opendart"
@@ -176,6 +177,8 @@ def _check(report: XbrlReport, source: _Source, rule: Rule) -> tuple[Finding, ..
             return verify_links(report, rule, source.body)
         case Check.NOTE_AMOUNT:
             return verify_note_amounts(report, rule, source.notes)
+        case Check.SOURCE_AMOUNT:
+            return verify_source_amounts(report, rule, source.statements, source.audited)
         case Check.AUDITED_AMOUNT:
             return verify_audited_amounts(rule, source.statements, source.audited)
         case Check.KISA_INVESTMENT_RATIO | Check.KISA_STAFF_RATIO:

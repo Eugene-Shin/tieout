@@ -105,6 +105,7 @@ def test_verify_compares_the_statements_and_the_audit_report(
     body = build_filing(tmp_path / "b.zip", "<TITLE>재무제표</TITLE>", printed, separate=[audit])
     main(["verify", str(path), "--body", str(body)])
     out = capsys.readouterr().out
+    assert "감사보고서의 금액은 보고서 본문과 같아 XBRL 값이 잘못된 것일 수 있음" in out
     assert "감사보고서 자산총계 = 770,000" in out
 
 

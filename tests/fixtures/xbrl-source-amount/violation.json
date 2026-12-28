@@ -1,0 +1,24 @@
+{
+  "decimals": 0,
+  "facts": [
+    {
+      "concept": "ifrs-full_Assets",
+      "value": "700000",
+      "period": "2025-12-31"
+    },
+    {
+      "concept": "ifrs-full_Assets",
+      "value": "700000",
+      "period": "2024-12-31"
+    }
+  ],
+  "relations": [],
+  "printed": [
+    "900,000",
+    "700,000"
+  ],
+  "expected": {
+    "2025-12-31": "불일치 가능성",
+    "2024-12-31": "일치"
+  }
+}
