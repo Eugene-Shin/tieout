@@ -189,3 +189,31 @@ def test_nothing_is_asked_when_no_cause_fits(tmp_path: Path) -> None:
     result = explain(finding, tables, Script())
     assert result is not None
     assert (result.state, result.attempts) == (State.UNCONFIRMED, ())
+
+
+def test_unlisted_is_kept_as_unconfirmed_without_asking_again(tmp_path: Path) -> None:
+    tables, finding = copied(tmp_path)
+    unlisted = text(row=None, cause="목록에 없음", evidence=["R01"])
+    model = Script(unlisted)
+    result = explain(finding, tables, model)
+    assert result is not None
+    expected = (State.UNCONFIRMED, ErrorCause.UNLISTED, None)
+    assert (result.state, result.cause, result.row) == expected
+    assert "목록" in result.reason
+    assert [a.problems for a in result.attempts] == [()]
+
+
+def test_unlisted_must_not_point_at_a_row(tmp_path: Path) -> None:
+    tables, finding = copied(tmp_path)
+    model = Script(text(cause="목록에 없음"), text())
+    result = explain(finding, tables, model)
+    assert result is not None
+    assert "JSON" in result.attempts[0].problems[0]
+
+
+def test_the_prompt_lists_every_cause(tmp_path: Path) -> None:
+    tables, finding = copied(tmp_path)
+    table = tables.of(finding)
+    assert table is not None
+    asked = messages(table)[-1]["content"]
+    assert all(f"- {cause}:" in asked for cause in ErrorCause)

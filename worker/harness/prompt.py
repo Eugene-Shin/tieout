@@ -43,6 +43,11 @@ _TASK = """아래 표는 한 상장사의 {scope} 재무제표 합계 하나를 
 정해 두었다. 같은 계산식을 쓰는 전기 합계도 맞지 않는다.
 - 항목 이름을 잘못 붙임: 두 행의 당기 금액이 서로 바뀌어 다른 항목 이름에 붙었다. \
 row에는 둘 중 한 행을 적는다.
+- 금액 빠뜨림: 금액이 있어야 할 행이 0으로 적혔다.
+- 다른 항목 금액을 옮겨 적음: 다른 행의 당기 금액을 이 행에도 그대로 적어 두 행의 금액이 같다. \
+row에는 잘못 적힌 쪽을 적는다.
+- 소계 갱신 누락: 세부 항목 하나를 더하기 전의 합계를 그대로 적었다. row에는 그 세부 항목을 적는다.
+- 목록에 없음: 위의 어느 원인으로도 표의 값을 설명할 수 없다.
 - 오류 없음: 차이가 허용 오차 안에 있다.
 
 {table}
@@ -57,7 +62,8 @@ row에는 둘 중 한 행을 적는다.
 출력 형식: {{"has_error": true 또는 false, "row": "<잘못 적힌 행 번호>", "cause": "<원인>", \
 "recalculated": "<다시 계산한 합계>", "evidence": ["<근거로 본 행 번호>"], \
 "explanation": "<근거 한 문장>"}}
-오류가 없으면 has_error는 false, row는 null, cause는 "오류 없음"으로 적는다."""
+오류가 없으면 has_error는 false, row는 null, cause는 "오류 없음"으로 적는다.
+원인이 목록에 없으면 has_error는 true, row는 null, cause는 "목록에 없음"으로 적는다."""
 
 _FENCE = re.compile(r"\A```(?:json)?\s*\n(.*?)\n?```\Z", re.DOTALL)
 
@@ -92,7 +98,9 @@ class Answer(BaseModel):
     @model_validator(mode="after")
     def _agrees_with_itself(self) -> Self:
         """오류가 없다면서 행을 짚는 식의 답은 어느 쪽인지 정할 수 없다."""
-        if self.has_error != (self.row is not None) or self.has_error != (
+        # 목록에 없는 원인은 오류가 있지만 짚을 행이 없다.
+        located = self.has_error and self.cause is not ErrorCause.UNLISTED
+        if located != (self.row is not None) or self.has_error != (
             self.cause is not ErrorCause.NONE
         ):
             raise ValueError("오류 유무와 행, 원인이 서로 맞지 않는다")

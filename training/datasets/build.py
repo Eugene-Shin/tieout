@@ -48,7 +48,8 @@ COMPARISON_CORPS = frozenset(
 
 # 합계를 뺀 세부 항목 수. 너무 적으면 추측으로 맞고, 많으면 프롬프트가 길어진다.
 MIN_ITEMS, MAX_ITEMS = 3, 30
-ERRORS = tuple(cause for cause in Cause if cause is not Cause.NONE)
+# 목록에 없음은 우연히 맞는 설명이 있는 표에서만 만들어져 비율(--shares)로만 넣는다.
+ERRORS = tuple(cause for cause in Cause if cause not in (Cause.NONE, Cause.UNLISTED))
 # 원인 하나에 살펴볼 표의 수.
 _MAX_TABLES = 6
 _WORKERS = 4
