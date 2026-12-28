@@ -51,6 +51,9 @@ class RunConfig(BaseModel):
     vllm_memory: float = 0.45
     # 풀이 예시로 먼저 학습한 어댑터(training/sft.py). 여기서부터 이어 학습한다.
     init_adapter: Path | None = None
+    # 평가 평균 보상이 이만큼 넘게 오르지 않은 평가가 patience번 이어지면 멈춘다. 0이면 끝까지 돈다.
+    patience: int = 0
+    min_delta: float = 0.03
     lora: dict[str, Any]
     grpo: dict[str, Any]
 
@@ -106,6 +109,50 @@ class Timing(TrainerCallback):  # type: ignore[misc]
             file.write(json.dumps(row) + "\n")
 
 
+class BestAdapter(TrainerCallback):  # type: ignore[misc]
+    """평가 점수가 가장 높은 어댑터를 따로 저장하고, 더 오르지 않으면 학습을 멈춘다.
+
+    멈췄다 이어 해도 기록이 남도록 상태를 파일에 둔다.
+    """
+
+    def __init__(self, folder: Path, patience: int, min_delta: float) -> None:
+        self._folder = folder
+        self._record = folder / "best.json"
+        self._patience = patience
+        self._min_delta = min_delta
+
+    def _state(self) -> dict[str, Any]:
+        if self._record.is_file():
+            state: dict[str, Any] = json.loads(self._record.read_text(encoding="utf-8"))
+            return state
+        return {"best": None, "step": None, "stale": 0, "history": []}
+
+    def on_evaluate(
+        self,
+        _args: object,
+        state: Any,  # noqa: ANN401
+        control: Any,  # noqa: ANN401
+        metrics: dict[str, float],
+        model: Any = None,  # noqa: ANN401
+        **_: object,
+    ) -> None:
+        reward = metrics.get("eval_reward")
+        if reward is None:
+            return
+        saved = self._state()
+        saved["history"].append({"step": state.global_step, "reward": reward})
+        if saved["best"] is None or reward > saved["best"] + self._min_delta:
+            saved |= {"best": reward, "step": state.global_step, "stale": 0}
+            if model is not None:
+                model.save_pretrained(str(self._folder / "best-adapter"))
+        else:
+            saved["stale"] += 1
+        self._folder.mkdir(parents=True, exist_ok=True)
+        self._record.write_text(json.dumps(saved, indent=1), encoding="utf-8")
+        if self._patience and saved["stale"] >= self._patience:
+            control.should_training_stop = True
+
+
 def dataset(problems: Sequence[Problem]) -> Dataset:
     return Dataset.from_list(
         [{"prompt": p.messages(), "problem": p.model_dump_json()} for p in problems]
@@ -156,10 +203,11 @@ def build_trainer(config: RunConfig, mode: str) -> GRPOTrainer:
         RewardFunction(config.output_dir / f"rollouts-{mode}.jsonl"),
         config.output_dir / "timing.jsonl",
     )
+    best = BestAdapter(config.output_dir, config.patience, config.min_delta)
     return GRPOTrainer(
         model=model,
         reward_funcs=timing,
-        callbacks=[timing],
+        callbacks=[timing, best],
         args=GRPOConfig(output_dir=str(config.output_dir), **settings),
         train_dataset=dataset(train),
         eval_dataset=dataset(evaluation),
