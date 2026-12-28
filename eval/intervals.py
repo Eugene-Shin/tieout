@@ -17,5 +17,7 @@ def rate(hits: int, count: int) -> str:
     """맞은 수 (비율, 95% 구간)"""
     if not count:
         return "-"
-    low, high = (round(100 * edge) for edge in wilson(hits, count))
-    return f"{hits:,} ({hits / count:.0%}, {low}~{high}%)"
+    # 표본이 크면 1%가 안 되는 비율도 가려 적는다.
+    digits = 1 if count >= 1_000 else 0
+    low, high = (100 * edge for edge in wilson(hits, count))
+    return f"{hits:,} ({hits / count:.{digits}%}, {low:.{digits}f}~{high:.{digits}f}%)"
