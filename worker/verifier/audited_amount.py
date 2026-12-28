@@ -91,6 +91,10 @@ def verify_audited_amounts(
         # 자본변동표는 감사보고서의 열이 어느 자본 구성요소인지 이름만으로 확실히 알 수 없다.
         if scope not in rule.applies_to.scopes or statement is Statement.CHANGES_IN_EQUITY:
             continue
+        if not rows:
+            reason = "본문의 표에 XBRL 항목 이름이 붙은 금액이 없음"
+            findings.append(_whole(rule, statement, scope, reason))
+            continue
         ends = [cell.period.end for row in rows for cell in row.cells if cell.period]
         if ends and not rule.is_valid_on(max(ends)):
             findings.append(_whole(rule, statement, scope, "규칙의 유효기간 밖"))
