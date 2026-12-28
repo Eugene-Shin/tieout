@@ -16,86 +16,13 @@ from training.problem import save_problems
 
 pytest.importorskip("trl")
 
-import torch
 from peft import PeftModel
-from tokenizers import Tokenizer, decoders, models, pre_tokenizers
-from transformers import (
-    Gemma4Config,
-    Gemma4ForConditionalGeneration,
-    PreTrainedTokenizerFast,
-)
-from trl.chat_template_utils import gemma4_v10_chat_template
+from transformers import Gemma4ForConditionalGeneration
+from trl import GRPOConfig
 
 from training.grpo import RunConfig, load_config, main, read_tokenizer
 
 ROOT = Path(__file__).resolve().parents[2]
-SPECIAL = [
-    *("<pad>", "<eos>", "<bos>", "<unk>", "<|turn>", "<turn|>", "<|channel>", "<channel|>"),
-    *("<|think|>", "<|tool>", "<tool|>", "<|tool_call>", "<tool_call|>", "<|tool_response>"),
-    *("<tool_response|>", '<|"|>'),
-]
-
-
-def tiny_tokenizer() -> PreTrainedTokenizerFast:
-    """바이트 하나가 토큰 하나인 토크나이저. 특수 토큰과 대화 형식은 Gemma 4와 같다."""
-    letters = sorted(pre_tokenizers.ByteLevel.alphabet())
-    vocabulary = {token: index for index, token in enumerate([*SPECIAL, *letters])}
-    core = Tokenizer(models.BPE(vocab=vocabulary, merges=[]))
-    core.pre_tokenizer = pre_tokenizers.ByteLevel(add_prefix_space=False)
-    core.decoder = decoders.ByteLevel()
-    tokenizer = PreTrainedTokenizerFast(
-        tokenizer_object=core,
-        pad_token="<pad>",  # noqa: S106
-        eos_token="<turn|>",  # noqa: S106
-        bos_token="<bos>",  # noqa: S106
-        unk_token="<unk>",  # noqa: S106
-        additional_special_tokens=SPECIAL[4:],
-    )
-    tokenizer.chat_template = gemma4_v10_chat_template
-    return tokenizer
-
-
-@pytest.fixture(scope="module")
-def tiny(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """원본과 구조가 같은 모델(전문가 층, 이미지 모듈 포함)을 저장한다."""
-    folder = tmp_path_factory.mktemp("tiny-gemma4")
-    tokenizer = tiny_tokenizer()
-    torch.manual_seed(0)
-    size = len(tokenizer)
-    config = Gemma4Config(
-        text_config={
-            "vocab_size": size,
-            "hidden_size": 32,
-            "intermediate_size": 32,
-            "num_hidden_layers": 2,
-            "num_attention_heads": 2,
-            "num_key_value_heads": 1,
-            "num_global_key_value_heads": 1,
-            "head_dim": 16,
-            "global_head_dim": 16,
-            "hidden_size_per_layer_input": 0,
-            "enable_moe_block": True,
-            "num_experts": 4,
-            "top_k_experts": 2,
-            "moe_intermediate_size": 16,
-            "layer_types": ["sliding_attention", "full_attention"],
-            "pad_token_id": 0,
-            "eos_token_id": 5,
-            "bos_token_id": 2,
-        },
-        vision_config={
-            "hidden_size": 16,
-            "intermediate_size": 16,
-            "num_hidden_layers": 1,
-            "num_attention_heads": 2,
-        },
-        image_token_id=size - 1,
-        video_token_id=size - 2,
-        audio_token_id=size - 3,
-    )
-    Gemma4ForConditionalGeneration(config).save_pretrained(folder)
-    tokenizer.save_pretrained(folder)
-    return folder
 
 
 def config_file(folder: Path, model: Path, **grpo: object) -> Path:
@@ -204,3 +131,53 @@ def test_the_probe_answers_each_training_problem_eight_times(tiny: Path, tmp_pat
     rows = rollouts(tmp_path, "probe")
     assert sorted(row["id"] for row in rows) == ["P1"] * 8 + ["P2"] * 8
     assert not (tmp_path / "run" / "checkpoint-1").exists()
+
+
+def test_a_model_with_4bit_experts_trains_and_resumes(tiny: Path, tmp_path: Path) -> None:
+    path = config_file(tmp_path, tiny, max_steps=1)
+    path.write_text(path.read_text(encoding="utf-8") + "experts_4bit: true\n", encoding="utf-8")
+    assert main(["train", str(path)]) == 0
+    text = path.read_text(encoding="utf-8").replace("max_steps: 1", "max_steps: 2")
+    path.write_text(text, encoding="utf-8")
+    assert main(["train", str(path)]) == 0
+    assert [row["step"] for row in rollouts(tmp_path, "train")] == [0, 0, 1, 1]
+    # 저장한 어댑터는 줄이지 않은 원본에 그대로 붙는다.
+    base = Gemma4ForConditionalGeneration.from_pretrained(tiny)
+    PeftModel.from_pretrained(base, tmp_path / "run" / "checkpoint-2")
+
+
+def test_each_step_records_time_length_and_memory(tiny: Path, tmp_path: Path) -> None:
+    path = config_file(tmp_path, tiny, eval_strategy="no", eval_on_start=False)
+    assert main(["train", str(path)]) == 0
+    lines = (tmp_path / "run" / "timing.jsonl").read_text(encoding="utf-8").splitlines()
+    rows = [json.loads(line) for line in lines]
+    assert [row["step"] for row in rows] == [1, 2]
+    for row in rows:
+        assert row["generate_seconds"] > 0
+        assert row["update_seconds"] > 0
+        assert 2 <= row["tokens"] <= 16
+        assert row["peak_gb"] == 0
+
+
+def test_later_configs_override_earlier_ones(tmp_path: Path) -> None:
+    change = tmp_path / "change.yaml"
+    change.write_text("experts_4bit: true\ngrpo:\n  max_steps: 2\n", encoding="utf-8")
+    config = load_config(ROOT / "training/configs/pilot.yaml", change)
+    assert config.experts_4bit
+    assert config.grpo["max_steps"] == 2
+    assert config.grpo["num_generations"] == 8
+
+
+@pytest.mark.parametrize("name", ["small", "quick", "measure"])
+def test_the_local_configs_are_valid(name: str) -> None:
+    configs = ROOT / "training/configs"
+    names = ["pilot.yaml", "local-48gb.yaml", f"local-{name}.yaml"]
+    if name == "small":
+        names.remove("local-48gb.yaml")
+    config = load_config(*(configs / n for n in names))
+    assert config.experts_4bit == (name != "small")
+    assert config.grpo["use_vllm"] == (name == "small")
+    settings = {**config.grpo, "bf16": False, "use_cpu": True}
+    GRPOConfig(output_dir="unused", **settings)
+    batch = config.grpo["per_device_train_batch_size"] * config.grpo["gradient_accumulation_steps"]
+    assert batch % config.grpo["num_generations"] == 0

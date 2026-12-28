@@ -1,0 +1,10 @@
+# 26B가 실리고 생성, 채점, 학습, 저장이 되는지만 몇 분 안에 본다.
+output_dir: data/training/runs/quick
+grpo:
+  max_steps: 1
+  save_steps: 1
+  num_generations: 2
+  gradient_accumulation_steps: 2
+  max_completion_length: 128
+  eval_strategy: 'no'
+  eval_on_start: false

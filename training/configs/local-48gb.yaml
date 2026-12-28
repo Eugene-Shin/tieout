@@ -1,0 +1,6 @@
+# 48GB GPU 한 장에서 26B A4B를 돌릴 때 pilot.yaml 위에 덮어쓰는 값.
+# 전문가 층을 4비트로 줄여 한 벌만 싣고, 생성도 학습하는 모델로 직접 한다(vLLM 없음).
+experts_4bit: true
+gpu_memory_fraction: 0.92
+grpo:
+  use_vllm: false

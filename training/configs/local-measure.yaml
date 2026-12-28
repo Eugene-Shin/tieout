@@ -1,0 +1,7 @@
+# 시험 학습과 같은 크기로 두 단계만 돌려 시간과 메모리를 잰다. 평가는 하지 않는다.
+output_dir: data/training/runs/measure
+grpo:
+  max_steps: 2
+  save_steps: 1
+  eval_strategy: 'no'
+  eval_on_start: false

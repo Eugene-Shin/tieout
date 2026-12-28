@@ -26,6 +26,7 @@ dev = [
 # GPU 서버에서만 설치한다: uv sync --group train
 # TRL 1.20.0이 vLLM 0.36 미만만 지원하고, vLLM 0.35.0이 torch 2.14.0을 요구한다.
 train = [
+  "bitsandbytes==0.51.0",
   "peft==0.22.0",
   "torch==2.14.0",
   "transformers==5.25.1",
@@ -58,7 +59,7 @@ packages = ["worker", "tests", "training"]
 
 # 학습 도구는 GPU 서버에만 설치하므로 있든 없든 같은 결과가 나오게 한다.
 [[tool.mypy.overrides]]
-module = ["datasets.*", "peft.*", "tokenizers.*", "torch.*", "transformers.*", "trl.*"]
+module = ["accelerate.*", "bitsandbytes.*", "datasets.*", "huggingface_hub.*", "peft.*", "tokenizers.*", "safetensors.*", "torch.*", "transformers.*", "trl.*"]
 ignore_missing_imports = true
 follow_imports = "skip"
 
