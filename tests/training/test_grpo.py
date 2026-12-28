@@ -181,3 +181,20 @@ def test_the_local_configs_are_valid(name: str) -> None:
     GRPOConfig(output_dir="unused", **settings)
     batch = config.grpo["per_device_train_batch_size"] * config.grpo["gradient_accumulation_steps"]
     assert batch % config.grpo["num_generations"] == 0
+
+
+def test_the_best_adapter_is_kept_and_training_stops_when_eval_stalls(
+    tiny: Path, tmp_path: Path
+) -> None:
+    """무작위 가중치라 보상이 늘 0이다. 첫 평가가 최고이고 그 뒤로 오르지 않는다."""
+    path = config_file(tmp_path, tiny, max_steps=5, eval_on_start=False)
+    path.write_text(path.read_text(encoding="utf-8") + "patience: 2\n", encoding="utf-8")
+    assert main(["train", str(path)]) == 0
+    run = tmp_path / "run"
+    best = json.loads((run / "best.json").read_text(encoding="utf-8"))
+    assert best["step"] == 1
+    assert [row["step"] for row in best["history"]] == [1, 2, 3]
+    assert (run / "best-adapter" / "adapter_config.json").is_file()
+    # 5단계까지 가지 않고 3단계에서 멈췄다.
+    assert (run / "checkpoint-3").is_dir()
+    assert not (run / "checkpoint-4").exists()
