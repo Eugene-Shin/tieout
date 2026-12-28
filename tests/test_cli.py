@@ -113,6 +113,26 @@ def test_verify_compares_the_statements_and_the_audit_report(
     assert "감사보고서 자산총계 = 770,000" in out
 
 
+def test_verify_shows_the_lines_that_explain_a_different_coverage(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = build(tmp_path / "r.zip", ReportSpec([FactSpec(ASSETS, "900000", "0", SEPARATE)], []))
+    rows = [
+        Tagged("사채", "ifrs-full_BondsIssued", ("40,000", "30,000")),
+        Tagged("사채할인발행차금", "dart_Discount", ("-1,000", "-900")),
+    ]
+    audit = audited("재무상태표", ("사채", "", "39,000", "29,100"))
+    body = build_filing(
+        tmp_path / "b.zip", "<TITLE>재무제표</TITLE>", tagged("BS_S", *rows), separate=[audit]
+    )
+    main(["verify", str(path), "--body", str(body)])
+    out = capsys.readouterr().out
+    note = "담은 범위: 본문의 사채 + 사채할인발행차금 = 감사보고서의 사채. 두 기간 모두 맞음"
+    # 당기와 전기가 한 건으로 묶이므로 한 번만 적는다.
+    assert out.count(note) == 1
+    assert "행 사채할인발행차금\n" in out
+
+
 def test_info_shows_metadata_and_unmapped_items(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

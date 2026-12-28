@@ -11,7 +11,7 @@ from worker.parsing.audited import YEARS, load_audited
 from worker.parsing.model import Scope
 from worker.parsing.statements import load_statements
 from worker.verifier.audited_amount import verify_audited_amounts
-from worker.verifier.finding import Cause, Finding, Verdict
+from worker.verifier.finding import Cause, Coverage, Finding, Verdict
 from worker.verifier.rule import Rule, load_rules
 
 type Row = tuple[str, str, str]
@@ -592,3 +592,58 @@ def test_outside_the_rule_period_and_scope(tmp_path: Path, rule: Rule) -> None:
         update={"applies_to": rule.applies_to.model_copy(update={"scopes": ()})}
     )
     assert _verify(tmp_path, narrow, [("자산", "500", "400")], [("자산", "500", "400")]) == ()
+
+
+def test_lines_joined_in_the_audit_report_are_named(tmp_path: Path, rule: Rule) -> None:
+    printed = [("사채", "40,000", "30,000"), ("사채할인발행차금", "-1,000", "-900")]
+    found = _verify(tmp_path, rule, printed, [("사채", "39,000", "29,100")])
+    assert _brief(found) == [
+        ("사채", CURRENT, REVIEW),
+        ("사채", PRIOR, REVIEW),
+        ("사채할인발행차금", "None", UNKNOWN),
+    ]
+    notes = {f.coverage.note for f in found if f.coverage}
+    assert notes == {"본문의 사채 + 사채할인발행차금 = 감사보고서의 사채. 두 기간 모두 맞음"}
+    # 기간마다 그 기간의 금액과 원문 위치를 적는다.
+    current = [("사채", 40000), ("사채할인발행차금", -1000), ("사채", 39000)]
+    prior = [("사채", 30000), ("사채할인발행차금", -900), ("사채", 29100)]
+    lines = [f.coverage.evidence for f in found if f.coverage]
+    assert [[(e.label, int(e.value)) for e in some] for some in lines] == [current, prior, current]
+    assert [e.location.file for e in lines[0]] == [
+        "20260318000001.xml",
+        "20260318000001.xml",
+        "20260318000001_00760.xml",
+    ]
+
+
+def test_joined_outflows_written_with_the_other_sign(tmp_path: Path, rule: Rule) -> None:
+    report = [("단기차입금의 상환", "6,000", "5,000"), ("유동성장기부채의 상환", "4,000", "4,000")]
+    printed = [("차입금의 상환", "-10,000", "-9,000")]
+    (found,) = _verify(tmp_path, rule, printed, report, code="CF_S")
+    assert found.verdict is UNKNOWN
+    assert found.coverage is not None
+    assert found.coverage.note.endswith("두 기간 모두 맞음(부호는 반대로 적음)")
+
+
+def test_several_groups_are_not_narrowed_to_one(tmp_path: Path, rule: Rule) -> None:
+    amounts = [("6,000", "5,000"), ("4,000", "4,000"), ("7,000", "7,000"), ("3,000", "2,000")]
+    report = [(name, *pair) for name, pair in zip("가나다라", amounts, strict=True)]
+    (found,) = _verify(tmp_path, rule, [("기타채권", "10,000", "9,000")], report)
+    assert found.coverage == Coverage("두 기간 모두 맞는 줄 묶음이 2개라 어느 것인지 정하지 못함")
+
+
+def test_settled_difference_has_no_coverage(tmp_path: Path, rule: Rule) -> None:
+    """오류로 판정한 차이를 범위 차이라고 설명하지 않는다."""
+    printed = [("매출채권", "10,000", "9,000"), ("기타채권", "2,000", "3,000")]
+    report = [("매출채권", "10,000", "7,000"), ("기타채권", "2,000", "5,000")]
+    found = _verify(tmp_path, rule, printed, report)
+    assert [f.verdict for f in found] == [OK, DIFFERENT, OK, DIFFERENT]
+    assert not any(f.coverage for f in found)
+
+
+@pytest.mark.parametrize("amounts", [("０", "9,000"), ("0", "0")])
+def test_lines_without_usable_amounts_are_not_joined(
+    tmp_path: Path, rule: Rule, amounts: tuple[str, str]
+) -> None:
+    found = _verify(tmp_path, rule, [("기타채권", *amounts), CASH], [("미수금", "1,000", "900")])
+    assert not any(f.coverage for f in found)
