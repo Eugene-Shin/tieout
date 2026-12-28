@@ -52,9 +52,9 @@ def test_verify_compares_with_the_body(tmp_path: Path, capsys: pytest.CaptureFix
         equity_statement(("자본금",), ("2025.12.31 (기말자본)", "17")),
         balance_sheet(("자본금", "170", "170")),
     )
-    main(["verify", str(path)])
+    assert main(["verify", str(path)]) == 0
     assert "공시 본문과 대조하지 않음" in capsys.readouterr().out
-    main(["verify", str(path), "--body", str(body)])
+    assert main(["verify", str(path), "--body", str(body)]) == 1
     out = capsys.readouterr().out
     assert "공시 본문에서도 두 금액이 다름" in out
     assert "본문: 20260318000001.xml" in out

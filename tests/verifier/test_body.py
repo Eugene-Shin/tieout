@@ -13,7 +13,6 @@ from worker.verifier.finding import Finding, Verdict
 from worker.verifier.rule import Tier, load_rules
 
 COMPONENTS = {rule.id: rule for rule in load_rules(ROOT)}["equity-component-balance"]
-STRICT = COMPONENTS.model_copy(update={"tier": Tier.B})
 
 CAPITAL = "자본금"
 COLUMNS = ("자본금", "자본잉여금", "이익잉여금", "자본 합계")
@@ -32,7 +31,7 @@ def _verify(tmp_path: Path, *tables: TableSpec, xbrl: tuple[str, str] = XBRL) ->
     ]
     report = load_report(build(tmp_path / "r.zip", ReportSpec(facts, [])))
     body = load_body(build_body(tmp_path / "b.zip", *tables)) if tables else None
-    findings = verify_links(report, STRICT, body)
+    findings = verify_links(report, COMPONENTS, body)
     return next(f for f in findings if f.total_label.startswith(CAPITAL) and f.recalculation)
 
 
@@ -243,7 +242,7 @@ def test_other_names_of_retained_earnings(tmp_path: Path, column: str) -> None:
         equity_statement((column,), (CLOSING, "912")),
         _position(("이익잉여금(결손금)", "812")),
     )
-    (finding,) = (f for f in verify_links(report, STRICT, load_body(path)) if f.recalculation)
+    (finding,) = (f for f in verify_links(report, COMPONENTS, load_body(path)) if f.recalculation)
     assert finding.verdict is Verdict.ERROR
 
 
