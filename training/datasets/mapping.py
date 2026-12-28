@@ -17,7 +17,7 @@ import sys
 from collections import Counter, defaultdict
 from collections.abc import Iterator, Mapping, Sequence
 from concurrent.futures import ProcessPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from difflib import SequenceMatcher
 from functools import partial
 from itertools import zip_longest
@@ -31,14 +31,25 @@ from worker.parsing.body import Statement
 from worker.parsing.model import Scope
 from worker.parsing.notes import NoteTable, load_notes, read_period
 from worker.parsing.statements import FilingStatements, PrintedRow, load_statements
-from worker.verifier.pairing import cell_at, plain_name, same_amounts
+from worker.verifier.pairing import cell_at, pair_rows, plain_name, same_amounts
 
 ROOT = Path(__file__).resolve().parents[2]
 
-# 후보가 적으면 추측으로 맞고, 많으면 질문이 길어진다. 짝을 빼도 아래 끝을 지킨다.
-MIN_CANDIDATES, MAX_CANDIDATES = 4, 60
-# 짝이 없는 문제의 비율(넷 중 하나).
+# 많으면 질문이 길어진다. 짝을 빼도 후보가 하나는 남아야 한다.
+MAX_CANDIDATES = 60
+# 주석 문제에서 짝이 없는 문제의 비율(넷 중 하나).
 _NONE_EVERY = 4
+# 감사보고서 문제의 후보 수(최소, 최대)와 짝이 있는지. 서비스에서 물을 줄을 센 비율을 본떴다
+# (docs/mapping-problems.md). 후보가 하나면 짝이 없는 일이 많아, 무조건 고르지 않게 넷 중 셋을
+# "해당 없음"으로 둔다.
+_SHAPES = (
+    *((1, 1, has_match) for has_match in (True, False, False, False)),
+    *((2, 3, has_match) for has_match in (True, False) * 3),
+    *((4, 10, has_match) for has_match in (True, True, False) * 3),
+    (11, MAX_CANDIDATES, False),
+)
+# 짝이 아닌 후보 가운데 하나를 찾을 줄과 가장 비슷한 이름으로 넣는 문제의 비율.
+_NEAR_MISS = 1 / 3
 # 이름이 가장 비슷한 후보를 고르기만 해도 맞는 문제의 최대 비율.
 _EASY_SHARE = 0.4
 # 이름이 이보다 덜 비슷한 짝은 회사 두 곳 이상에서 나와야 쓴다. 한 곳에만 있으면 그 회사가
@@ -76,6 +87,8 @@ class Pair:
     labels: tuple[str, ...]
     offered: tuple[int, ...]
     match: int
+    # 상대 표에서 코드가 짝을 찾지 못한 줄. 서비스에서는 이 줄만 후보가 된다.
+    left: tuple[int, ...] = ()
 
     @property
     def names(self) -> tuple[str, str]:
@@ -97,6 +110,18 @@ class Pair:
             candidates=tuple(found[i] for i in self.offered if i in found),
             context=self.context,
         )
+
+    def narrowed(self, others: int, rng: random.Random) -> "Pair":
+        """짝과, 짝이 아닌 후보를 others개만 남긴다. 코드가 실제로 잇지 못한 줄부터 넣는다."""
+        taken = {plain_name(name) for name in self.names}
+        # 짝과 이름이 같은 다른 줄은 짝을 뺐을 때 정답처럼 보인다.
+        pool = [i for i in self.offered if plain_name(self.labels[i]) not in taken]
+        rng.shuffle(pool)
+        pool.sort(key=lambda i: i not in self.left)
+        if rng.random() < _NEAR_MISS:
+            pool.sort(key=lambda i: likeness(self.item.name, self.labels[i]), reverse=True)
+            pool[1:] = sorted(pool[1:], key=lambda i: i not in self.left)
+        return replace(self, offered=tuple(sorted((*pool[:others], self.match))))
 
 
 @dataclass(frozen=True, slots=True)
@@ -134,6 +159,7 @@ def _audited_pairs(path: Path, statements: FilingStatements) -> Iterator[Pair]:
         )
         items = places([row.label for row in printed])
         source, target = audited_titles(statement)
+        linked = set(pair_rows(printed, audited).values()) if audited else set()
         for i, j in _matches(printed, audited):
             # 상대 문서에 같은 이름의 줄이 따로 있으면 이름이 바뀌어 적힌 것일 수 있다.
             if printed_names[i] in audited_names or audited_names[j] in printed_names:
@@ -148,6 +174,7 @@ def _audited_pairs(path: Path, statements: FilingStatements) -> Iterator[Pair]:
                 labels=tuple(row.label for row in audited),
                 offered=offered,
                 match=j,
+                left=tuple(k for k in offered if k not in linked),
             )
 
 
@@ -246,7 +273,7 @@ def _context(table: NoteTable) -> str:
 def _is_usable(pair: Pair) -> bool:
     if not all(plain_name(name) for name in pair.names) or pair.match not in pair.offered:
         return False
-    if not MIN_CANDIDATES < len(pair.offered) <= MAX_CANDIDATES:
+    if not 1 < len(pair.offered) <= MAX_CANDIDATES:
         return False
     if len({plain_name(_NOTE_MARK.sub("", name)) for name in pair.names}) == 1:
         return False
@@ -385,17 +412,23 @@ def _choose(found: Sequence[_Found], count: int) -> list[_Found]:
 
 def _problems(chosen: Sequence[_Found], kind: Kind) -> list[MappingProblem]:
     problems = []
+    rng = random.Random(0)  # noqa: S311
     for number, one in enumerate(chosen, start=1):
-        has_match = number % _NONE_EVERY != 0
-        question = one.pair.question(with_match=has_match)
+        pair, has_match = one.pair, number % _NONE_EVERY != 0
+        if kind is Kind.AUDITED:
+            fewest, most, has_match = _SHAPES[number % len(_SHAPES)]
+            pair = pair.narrowed(rng.randint(fewest, most) - has_match, rng)
+        question = pair.question(with_match=has_match)
+        if not question.candidates:
+            continue
         problems.append(
             MappingProblem(
-                id=f"map-{kind.name.lower()}-{one.rcept}-{number}",
+                id=f"map-{kind.name.lower()}-{one.rcept}-{number}-c{len(question.candidates)}",
                 corp_code=one.corp,
                 rcept_no=one.rcept,
                 kind=kind,
                 question=question,
-                match=_answer(one.pair) if has_match else None,
+                match=_answer(pair) if has_match else None,
             )
         )
     return problems
@@ -414,6 +447,10 @@ def _report(name: str, found: Sequence[_Found], problems: Sequence[MappingProble
             f"(해당 없음 {len(own) - len(paired)}개), "
             f"이름이 가장 비슷한 후보를 고르면 {right}/{len(paired)} 맞음"
         )
+        for fewest, most in ((1, 1), (2, 3), (4, MAX_CANDIDATES)):
+            sized = [p for p in own if fewest <= len(p.question.candidates) <= most]
+            none = sum(p.match is None for p in sized)
+            print(f"    후보 {fewest}~{most}개: {len(sized)}개(해당 없음 {none}개)")
 
 
 if __name__ == "__main__":
