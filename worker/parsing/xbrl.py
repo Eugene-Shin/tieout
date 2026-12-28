@@ -7,12 +7,25 @@
 import re
 import zipfile
 from collections import defaultdict
+from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 from lxml import etree
 
+from worker.parsing.base_taxonomy import BaseTaxonomy, load_base
+from worker.parsing.linkbase import (
+    LINK,
+    XLINK,
+    Arc,
+    XbrlFormatError,
+    read_arcs,
+    read_labels,
+    read_role_names,
+    required,
+    resolve_arcs,
+)
 from worker.parsing.model import (
     CalculationItem,
     CalculationRelation,
@@ -27,27 +40,25 @@ from worker.parsing.model import (
     XbrlReport,
 )
 
+__all__ = ["XbrlFormatError", "load_report"]
+
 XBRLI = "http://www.xbrl.org/2003/instance"
-LINK = "http://www.xbrl.org/2003/linkbase"
-XLINK = "http://www.w3.org/1999/xlink"
 XBRLDI = "http://xbrl.org/2006/xbrldi"
 XML_LANG = "{http://www.w3.org/XML/1998/namespace}lang"
 XSI_NIL = "{http://www.w3.org/2001/XMLSchema-instance}nil"
 
-SUMMATION_ARCROLES = frozenset(
-    {
-        "http://www.xbrl.org/2003/arcrole/summation-item",
-        "https://xbrl.org/2023/arcrole/summation-item",
-    }
-)
-STANDARD_LABEL = "http://www.xbrl.org/2003/role/label"
 
 # 압축 폭탄 방지. 삼성전자 2025 사업보고서의 가장 큰 파일이 약 4.4MB다.
 MAX_MEMBER_BYTES = 200 * 1024 * 1024
 
 
-class XbrlFormatError(ValueError):
-    """XBRL 압축 파일의 구조가 예상과 다르다."""
+@dataclass(frozen=True, slots=True)
+class _Definitions:
+    """인스턴스 밖에서 읽는 것: 계산 관계, 역할 이름, 레이블."""
+
+    arcs: list[Arc]
+    role_names: dict[str, str]
+    labels: dict[str, str]
 
 
 def load_report(path: Path) -> XbrlReport:
@@ -55,22 +66,77 @@ def load_report(path: Path) -> XbrlReport:
     with zipfile.ZipFile(path) as archive:
         instance_name = _find_one(archive, ".xbrl")
         instance = _parse(archive, instance_name)
-        schema = _parse(archive, _find_one(archive, ".xsd"))
-        calculation = _parse(archive, _find_one(archive, "_cal.xml"))
-        label_name = _find_optional(archive, "_lab-ko.xml")
-        labels = _read_labels(_parse(archive, label_name)) if label_name else {}
+        legacy = _find_by_prefix(archive, "cal_ifrs_for_")
+        definitions = (
+            _read_definitions(archive)
+            if legacy is None
+            else _read_legacy_definitions(archive, legacy, _base_of(instance))
+        )
 
     contexts = _read_contexts(instance)
-    role_names = _read_role_names(schema)
     return XbrlReport(
         entity=_single_entity(contexts),
         instance_file=instance_name,
         facts=tuple(_read_facts(instance, contexts, instance_name)),
-        relations=tuple(_read_relations(calculation, role_names)),
-        labels=labels,
+        relations=tuple(_to_relations(definitions.arcs, definitions.role_names)),
+        labels=definitions.labels,
         namespaces={prefix: uri for prefix, uri in instance.nsmap.items() if prefix},
-        metadata=_read_metadata(instance, contexts, role_names),
+        metadata=_read_metadata(instance, contexts, definitions.role_names),
     )
+
+
+def _read_definitions(archive: zipfile.ZipFile) -> _Definitions:
+    schema = _parse(archive, _find_one(archive, ".xsd"))
+    arcs = read_arcs(_parse(archive, _find_one(archive, "_cal.xml")))
+    if any(arc.prohibited for arc in arcs):
+        # 금지 관계는 기본 택사노미와 함께 풀어야 한다. 조용히 틀리지 않게 멈춘다.
+        raise XbrlFormatError("prohibited 계산 관계는 아직 지원하지 않는다")
+    label_name = _find_optional(archive, "_lab-ko.xml")
+    return _Definitions(
+        arcs=arcs,
+        role_names=read_role_names(schema),
+        labels=read_labels(_parse(archive, label_name)) if label_name else {},
+    )
+
+
+def _read_legacy_definitions(
+    archive: zipfile.ZipFile, calculation: str, base: BaseTaxonomy
+) -> _Definitions:
+    """2022 사업연도까지의 공시. 기본 양식에서 바꾼 것만 적으므로 공식 자료와 합쳐 읽는다."""
+    changes = read_arcs(_parse(archive, calculation))
+    presentation = _find_by_prefix(archive, "pre_ifrs_for_")
+    label_name = _find_by_prefix(archive, "lab_", "-ko")
+    roles = {arc.role_uri for arc in changes}
+    if presentation is not None:
+        # 기본 양식을 그대로 쓴 표는 계산 링크베이스에 나오지 않는다.
+        links = _parse(archive, presentation).iterfind(f"{{{LINK}}}presentationLink")
+        roles |= {required(link, f"{{{XLINK}}}role") for link in links}
+    official = [arc for role in sorted(roles) for arc in base.arcs.get(role, ())]
+    company_labels = read_labels(_parse(archive, label_name)) if label_name else {}
+    return _Definitions(
+        arcs=resolve_arcs([*official, *changes]),
+        role_names={role: name for role, name in base.role_names.items() if role in roles},
+        labels=base.labels | company_labels,
+    )
+
+
+def _base_of(instance: etree._Element) -> BaseTaxonomy:
+    namespace = instance.nsmap.get("dart") or ""
+    match = re.fullmatch(r"http://dart\.fss\.or\.kr/taxonomy/([\d-]+)/ifrs/dart", namespace)
+    base = load_base(match[1]) if match else None
+    if base is None:
+        version = match[1] if match else namespace or "알 수 없는"
+        raise XbrlFormatError(f"{version} 택사노미의 공식 계산 관계가 없어 읽을 수 없다")
+    return base
+
+
+def _find_by_prefix(archive: zipfile.ZipFile, prefix: str, part: str = "") -> str | None:
+    """하위 폴더까지 찾는다. 옛 공시의 압축 파일은 폴더 구분자가 역슬래시다."""
+    names = {name: re.split(r"[\\/]", name)[-1] for name in archive.namelist()}
+    found = [name for name, base in names.items() if base.startswith(prefix) and part in base]
+    if len(found) > 1:
+        raise XbrlFormatError(f"{prefix} 파일이 여러 개다: {found}")
+    return found[0] if found else None
 
 
 def _find_optional(archive: zipfile.ZipFile, suffix: str) -> str | None:
@@ -99,13 +165,6 @@ def _parse(archive: zipfile.ZipFile, name: str) -> etree._Element:
         raise XbrlFormatError(f"{name} 파일을 XML로 읽을 수 없다: {error}") from error
 
 
-def _required(element: etree._Element, attribute: str) -> str:
-    value = element.get(attribute)
-    if value is None:
-        raise XbrlFormatError(f"{element.tag} 요소에 {attribute} 속성이 없다")
-    return value
-
-
 def _text(element: etree._Element, path: str) -> str:
     found = element.find(path)
     text = (found.text or "").strip() if found is not None else ""
@@ -121,7 +180,7 @@ def _concept_id(qname: str) -> str:
 def _read_contexts(instance: etree._Element) -> dict[str, Context]:
     contexts: dict[str, Context] = {}
     for element in instance.iterfind(f"{{{XBRLI}}}context"):
-        context_id = _required(element, "id")
+        context_id = required(element, "id")
         contexts[context_id] = Context(
             id=context_id,
             entity=_text(element, f".//{{{XBRLI}}}identifier"),
@@ -149,12 +208,12 @@ def _date(text: str) -> date:
 
 def _read_dimensions(context: etree._Element) -> list[tuple[str, str]]:
     dimensions = [
-        (_concept_id(_required(member, "dimension")), _concept_id(member.text or ""))
+        (_concept_id(required(member, "dimension")), _concept_id(member.text or ""))
         for member in context.iter(f"{{{XBRLDI}}}explicitMember")
     ]
     for member in context.iter(f"{{{XBRLDI}}}typedMember"):
         text = " ".join("".join(str(t) for t in member.itertext()).split())
-        dimensions.append((_concept_id(_required(member, "dimension")), text))
+        dimensions.append((_concept_id(required(member, "dimension")), text))
     return dimensions
 
 
@@ -246,75 +305,32 @@ def _read_precision(decimals: str | None) -> Precision | None:
         return None
 
 
-def _read_role_names(schema: etree._Element) -> dict[str, str]:
-    return {
-        _required(role, "roleURI"): (role.findtext(f"{{{LINK}}}definition") or "").strip()
-        for role in schema.iter(f"{{{LINK}}}roleType")
-    }
-
-
 def _scope_of(role_name: str) -> Scope | None:
-    """역할 이름의 한글 부분 끝에 붙은 '- 연결', '- 별도'를 읽는다."""
-    match = re.search(r"-\s*(연결|별도)\s*$", role_name.split("|")[0])
-    return Scope(match.group(1)) if match else None
+    """역할 이름의 한글 부분 끝에 붙은 '- 연결', '- 별도'를 읽는다. 옛 공식 이름은 영어뿐이다."""
+    match = re.search(
+        r"-\s*(연결|별도|Consolidated financial statements|Separate financial statements)\s*$",
+        role_name.split("|")[0],
+    )
+    if match is None:
+        return None
+    return Scope.CONSOLIDATED if match[1].startswith(("연결", "Consolidated")) else Scope.SEPARATE
 
 
-def _locators(link: etree._Element) -> dict[str, str]:
-    return {
-        _required(loc, f"{{{XLINK}}}label"): _required(loc, f"{{{XLINK}}}href").rpartition("#")[2]
-        for loc in link.iterfind(f"{{{LINK}}}loc")
-    }
-
-
-def _read_relations(
-    linkbase: etree._Element, role_names: dict[str, str]
-) -> list[CalculationRelation]:
+def _to_relations(arcs: list[Arc], role_names: dict[str, str]) -> list[CalculationRelation]:
     # 같은 역할이 여러 calculationLink로 나뉘어 있어도 하나의 관계망이다.
-    arcs_by_role: dict[str, list[tuple[str, CalculationItem, Decimal]]] = defaultdict(list)
-    for link in linkbase.iterfind(f"{{{LINK}}}calculationLink"):
-        role_uri = _required(link, f"{{{XLINK}}}role")
-        locators = _locators(link)
-        for arc in link.iterfind(f"{{{LINK}}}calculationArc"):
-            if arc.get(f"{{{XLINK}}}arcrole") not in SUMMATION_ARCROLES:
-                continue
-            if arc.get("use") == "prohibited":
-                # 금지 관계는 기본 택사노미와 함께 풀어야 한다. 조용히 틀리지 않게 멈춘다.
-                raise XbrlFormatError("prohibited 계산 관계는 아직 지원하지 않는다")
-            try:
-                total = locators[_required(arc, f"{{{XLINK}}}from")]
-                concept = locators[_required(arc, f"{{{XLINK}}}to")]
-                weight = Decimal(_required(arc, "weight"))
-                order = Decimal(arc.get("order", "1"))
-            except (KeyError, InvalidOperation) as error:
-                raise XbrlFormatError(f"{arc.sourceline}행의 계산 관계를 읽을 수 없다") from error
-            arcs_by_role[role_uri].append((total, CalculationItem(concept, weight), order))
-
+    arcs_by_role: dict[str, list[Arc]] = defaultdict(list)
+    for arc in arcs:
+        arcs_by_role[arc.role_uri].append(arc)
     relations: list[CalculationRelation] = []
-    for role_uri, arcs in arcs_by_role.items():
+    for role_uri, role_arcs in arcs_by_role.items():
         items_by_total: dict[str, list[CalculationItem]] = defaultdict(list)
-        for total, item, _ in sorted(arcs, key=lambda arc: arc[2]):
-            if item not in items_by_total[total]:
-                items_by_total[total].append(item)
+        for arc in sorted(role_arcs, key=lambda arc: arc.order):
+            item = CalculationItem(arc.concept, arc.weight)
+            if item not in items_by_total[arc.total]:
+                items_by_total[arc.total].append(item)
         role_name = role_names.get(role_uri, role_uri)
         relations.extend(
             CalculationRelation(role_uri, role_name, _scope_of(role_name), total, tuple(items))
             for total, items in items_by_total.items()
         )
     return relations
-
-
-def _read_labels(linkbase: etree._Element) -> dict[str, str]:
-    labels: dict[str, str] = {}
-    for link in linkbase.iterfind(f"{{{LINK}}}labelLink"):
-        locators = _locators(link)
-        texts = {
-            _required(label, f"{{{XLINK}}}label"): " ".join((label.text or "").split())
-            for label in link.iterfind(f"{{{LINK}}}label")
-            if label.get(f"{{{XLINK}}}role") == STANDARD_LABEL
-        }
-        for arc in link.iterfind(f"{{{LINK}}}labelArc"):
-            concept = locators.get(_required(arc, f"{{{XLINK}}}from"))
-            text = texts.get(_required(arc, f"{{{XLINK}}}to"))
-            if concept and text:
-                labels.setdefault(concept, text)
-    return labels
