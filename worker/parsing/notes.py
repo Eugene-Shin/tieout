@@ -77,7 +77,8 @@ class NoteRow:
 
 @dataclass(frozen=True, slots=True)
 class NoteTable:
-    scope: Scope
+    # 요약재무정보는 제목만으로 연결·별도를 확실히 가릴 수 없어 None이다.
+    scope: Scope | None
     number: int
     # 제목 뒤에 설명이 줄바꿈 없이 붙어 있는 공시가 있어 첫 문단 전체를 담는다.
     heading: str
@@ -94,7 +95,7 @@ class NoteTable:
 
 @dataclass(frozen=True, slots=True)
 class NoteProblem:
-    scope: Scope
+    scope: Scope | None
     number: int
     line: int
     reason: str
@@ -115,11 +116,14 @@ class FilingNotes:
     problems: tuple[NoteProblem, ...]
     # 재무제표 본문에 적힌 항목. 키의 두 번째 값은 표준 항목이다.
     printed: dict[tuple[Scope, str], PrintedItem]
+    # 사업보고서 앞쪽의 요약재무정보. 주석처럼 회사가 자유롭게 적은 표다.
+    summary: tuple[NoteTable, ...] = ()
+    summary_problems: tuple[NoteProblem, ...] = ()
 
 
 @dataclass(slots=True)
 class _Section:
-    scope: Scope
+    scope: Scope | None
     number: int = 0
     heading: str = ""
     captions: list[str] = field(default_factory=list)
@@ -151,15 +155,24 @@ class _Section:
 def load_notes(path: Path) -> FilingNotes:
     """OpenDART `document`로 받은 압축 파일에서 연결·별도 주석의 금액 표를 모두 읽는다."""
     file, text = read_document(path)
-    tables: list[NoteTable] = []
-    problems: list[NoteProblem] = []
-    for scope, start, end in _sections(text):
-        for found in _read_section(text, _Section(scope), start, end):
-            if isinstance(found, NoteTable):
-                tables.append(found)
-            else:
-                problems.append(found)
-    return FilingNotes(file, tuple(tables), tuple(problems), _printed_items(text))
+    found = [
+        item
+        for scope, start, end in _sections(text)
+        for item in _read_section(text, _Section(scope), start, end)
+    ]
+    summary = [
+        item
+        for start, end in _summary_section(text)
+        for item in _read_section(text, _Section(None), start, end)
+    ]
+    return FilingNotes(
+        file,
+        tuple(item for item in found if isinstance(item, NoteTable)),
+        tuple(item for item in found if isinstance(item, NoteProblem)),
+        _printed_items(text),
+        tuple(item for item in summary if isinstance(item, NoteTable)),
+        tuple(item for item in summary if isinstance(item, NoteProblem)),
+    )
 
 
 def _printed_items(text: str) -> dict[tuple[Scope, str], PrintedItem]:
@@ -186,13 +199,23 @@ def _printed_items(text: str) -> dict[tuple[Scope, str], PrintedItem]:
 
 
 def _sections(text: str) -> Iterator[tuple[Scope, int, int]]:
+    for name, start, end in _titled(text):
+        if match := _SECTION.fullmatch(name):
+            yield Scope.CONSOLIDATED if match[1] else Scope.SEPARATE, start, end
+
+
+def _summary_section(text: str) -> list[tuple[int, int]]:
+    """제목이 `1. 요약재무정보`인 첫 부분."""
+    return [(start, end) for name, start, end in _titled(text) if "요약재무정보" in name][:1]
+
+
+def _titled(text: str) -> Iterator[tuple[str, int, int]]:
+    """제목과, 그 제목부터 다음 제목까지의 위치."""
     titles = list(_TITLE.finditer(text))
     ends = [title.start() for title in titles[1:]] + [len(text)]
     # 제목이 하나도 없는 문서에서는 문서 끝만 남는다.
     for title, end in zip(titles, ends, strict=False):
-        name = "".join(re.sub(r"<[^>]+>", "", title[1]).split())
-        if match := _SECTION.fullmatch(name):
-            yield Scope.CONSOLIDATED if match[1] else Scope.SEPARATE, title.end(), end
+        yield "".join(re.sub(r"<[^>]+>", "", title[1]).split()), title.end(), end
 
 
 def _read_section(

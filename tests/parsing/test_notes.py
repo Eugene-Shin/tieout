@@ -269,3 +269,19 @@ def test_reads_items_printed_in_the_statements(tmp_path: Path) -> None:
 def test_a_document_without_titles_has_no_notes(tmp_path: Path) -> None:
     path = write_zip(tmp_path / "d.zip", {f"{RCEPT_NO}.xml": document("<P>제목 없음</P>")})
     assert load_notes(path).tables == ()
+
+
+def test_reads_the_summary_apart_from_the_notes(tmp_path: Path) -> None:
+    """요약재무정보는 제목만으로 연결·별도를 가릴 수 없다."""
+    blocks = [
+        "<TITLE>1. 요약재무정보</TITLE>",
+        unit("백만원"),
+        table(HEADER, ROW),
+        "<TITLE>2. 연결재무제표</TITLE>",
+        unit(),
+        table(HEADER, ROW),
+    ]
+    notes = load_notes(write_zip(tmp_path / "b.zip", {f"{RCEPT_NO}.xml": document(*blocks)}))
+    (found,) = notes.summary
+    assert (found.scope, found.precision) == (None, Precision(-6))
+    assert notes.tables == ()

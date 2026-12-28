@@ -13,9 +13,10 @@ from worker.parsing.notes import load_notes
 from worker.parsing.statements import load_statements
 from worker.verifier.finding import Cause, Finding, Verdict
 from worker.verifier.rule import load_rules
-from worker.verifier.written_unit import verify_note_units
+from worker.verifier.written_unit import verify_note_units, verify_summary_units
 
-(RULE,) = [rule for rule in load_rules(ROOT) if rule.id == "note-unit"]
+RULES = {rule.id: rule for rule in load_rules(ROOT)}
+RULE, SUMMARY = RULES["note-unit"], RULES["summary-unit"]
 OK, POSSIBLE, UNKNOWN = Verdict.CONSISTENT, Verdict.POSSIBLE, Verdict.NOT_VERIFIABLE
 type Row = tuple[str, str, str]
 DEBT: list[Row] = [
@@ -75,7 +76,7 @@ def test_rule_cases(tmp_path: Path, case: str) -> None:
 def test_finding_points_at_the_note_and_the_statement(tmp_path: Path) -> None:
     (found,) = _verify(tmp_path, DEBT[:2], "천원")
     assert (found.verdict, found.cause) == (POSSIBLE, Cause.UNIT)
-    assert "표의 단위는 천원인데 본문과 같은 숫자 4개가 모두 원 단위여야 맞음" in found.reason
+    assert "표의 단위는 천원인데 본문과 같은 숫자 4개가 원 단위여야 맞음" in found.reason
     assert found.statement == "본문과 주석 1 - 별도"
     assert [e.label for e in found.evidence] == [
         "단기차입금",
@@ -145,4 +146,65 @@ def test_periods_and_documents_the_rule_cannot_use(tmp_path: Path) -> None:
     (found,) = _verify(tmp_path, DEBT, statement_unit="USD", terms=old)
     assert found.reason == "본문의 재무제표를 읽지 못함"
     (found,) = verify_note_units(RULE, None, None, None)
+    assert found.reason == "공시 원본이 없어 비교하지 않음"
+
+
+# ── 요약재무정보 ──────────────────────────────────────────
+
+
+def _summary(
+    tmp_path: Path,
+    *blocks: str,
+    statement: Sequence[Sequence[str]] = DEBT,
+    statement_unit: str = "원",
+) -> tuple[Finding, ...]:
+    rows = [Tagged(label, f"dart_{i}", amounts) for i, (label, *amounts) in enumerate(statement)]
+    path = write_zip(
+        tmp_path / "s.zip",
+        {
+            f"{RCEPT_NO}.xml": document(
+                "<TITLE>1. 요약재무정보</TITLE>",
+                *blocks,
+                "<TITLE>2. 재무제표</TITLE>",
+                tagged("BS_S", *rows, unit_name=statement_unit),
+            ),
+            f"{RCEPT_NO}_00760.xml": report(
+                audited("재무상태표", *((r[0], "", *r[1:]) for r in statement))
+            ),
+        },
+    )
+    return verify_summary_units(
+        SUMMARY, load_notes(path), load_statements(path), load_audited(path)
+    )
+
+
+@pytest.mark.parametrize("case", ["valid", "violation"])
+def test_summary_rule_cases(tmp_path: Path, case: str) -> None:
+    found = json.loads((ROOT / getattr(SUMMARY.tests, case)).read_text(encoding="utf-8"))
+    blocks = (unit(found["summary_unit"]), table([HEADER], *found["summary"]))
+    findings = _summary(tmp_path, *blocks, statement=found["statement"])
+    result = [[f.total_label, str(f.period and f.period.end), f.verdict] for f in findings]
+    assert result == found["expected"]
+
+
+def test_summary_finding_has_no_scope(tmp_path: Path) -> None:
+    (found,) = _summary(tmp_path, unit("백만원"), table([HEADER], *DEBT))
+    assert (found.statement, found.scope, found.cause) == (
+        "본문과 요약재무정보",
+        None,
+        Cause.UNIT,
+    )
+
+
+def test_summary_needs_three_equal_amounts(tmp_path: Path) -> None:
+    (found,) = _summary(tmp_path, unit("천원"), table([HEADER], DEBT[0]))
+    assert (found.verdict, found.total_label) == (UNKNOWN, "요약재무정보 표 1개")
+
+
+def test_summary_that_cannot_be_compared(tmp_path: Path) -> None:
+    (found,) = _summary(tmp_path, paragraph("소규모기업에 해당하여 기재를 생략합니다."))
+    assert found.reason == "요약재무정보의 표가 없음. 소규모기업은 생략할 수 있음"
+    (found,) = _summary(tmp_path, unit("원"), table([HEADER], *DEBT), statement_unit="천원")
+    assert found.reason == "본문 재무제표의 단위가 감사보고서와 달라 비교하지 않음"
+    (found,) = verify_summary_units(SUMMARY, None, None, None)
     assert found.reason == "공시 원본이 없어 비교하지 않음"
