@@ -7,7 +7,7 @@ import pytest
 import yaml
 
 from tests.training.samples import broken, clean
-from training.plan import Plan, decide, main
+from training.plan import Plan, decide, main, refine
 from training.problem import Cause, Problem, save_problems
 
 
@@ -77,7 +77,7 @@ def test_steps_come_from_the_data_not_from_the_clock(tmp_path: Path) -> None:
     assert plan.sample_problems == 3000 - 128
 
 
-@pytest.mark.parametrize(("count", "steps"), [(40, 100), (8000, 600)])
+@pytest.mark.parametrize(("count", "steps"), [(40, 100), (8000, 1500)])
 def test_the_step_count_has_a_floor_and_a_ceiling(tmp_path: Path, count: int, steps: int) -> None:
     plan = decide(runs(tmp_path, summary(solved_by_cause={})), train(count), 120)
     assert plan.grpo_steps == steps
@@ -125,3 +125,47 @@ def test_the_plan_files_are_written(tmp_path: Path) -> None:
     assert args[:2] == ["--start", "128"]
     assert "GRPO" in (plan / "plan.md").read_text(encoding="utf-8")
     assert Plan(**json.loads((plan / "plan.json").read_text(encoding="utf-8")))
+
+
+def test_problems_always_solved_in_sampling_leave_grpo(tmp_path: Path) -> None:
+    folder = runs(tmp_path / "runs", summary(solved_by_cause={}))
+    problems = tmp_path / "main"
+    save_problems(problems / "train.jsonl", train(1000))
+    save_problems(problems / "eval.jsonl", [clean()])
+    assert main([str(folder), "--problems", str(problems)]) == 0
+
+    def answers(name: str, rows: list[tuple[str, bool]]) -> None:
+        lines = [json.dumps({"id": i, "solved": solved}) for i, solved in rows]
+        (folder / name).mkdir(exist_ok=True)
+        (folder / name / "answers.jsonl").write_text("\n".join(lines), encoding="utf-8")
+
+    # 시험에서 8개 모두 맞힌 문제와 학습 표본에서 4개 모두 맞힌 문제는 GRPO에서 신호가 없다.
+    answers("sample-pilot", [(f"P{i}", True) for i in range(200) for _ in range(8)])
+    answers(
+        "sample-train", [(f"P{i}", i % 2 == 0 or n > 0) for i in range(200, 1000) for n in range(4)]
+    )
+    assert main([str(folder), "--problems", str(problems), "--refine"]) == 0
+    plan = folder / "plan"
+    kept = [json.loads(line)["id"] for line in (plan / "grpo-train.jsonl").read_text().splitlines()]
+    assert len(kept) == 400
+    assert all(int(i[1:]) % 2 for i in kept)
+    grpo = yaml.safe_load((plan / "grpo.yaml").read_text(encoding="utf-8"))
+    assert (grpo["grpo"]["max_steps"], grpo["grpo"]["warmup_steps"]) == (100, 5)
+    decided = json.loads((plan / "plan.json").read_text(encoding="utf-8"))
+    assert (decided["grpo_problems"], decided["grpo_steps"]) == (400, 100)
+    assert "모두 맞힌" in (plan / "plan.md").read_text(encoding="utf-8")
+
+
+def test_refining_twice_changes_nothing(tmp_path: Path) -> None:
+    folder = runs(tmp_path / "runs", summary(solved_by_cause={}))
+    problems = tmp_path / "main"
+    save_problems(problems / "train.jsonl", train(30))
+    save_problems(problems / "eval.jsonl", [clean()])
+    main([str(folder), "--problems", str(problems)])
+    (folder / "sample-train").mkdir()
+    rows = [json.dumps({"id": "P0", "solved": True}) for _ in range(4)]
+    (folder / "sample-train" / "answers.jsonl").write_text("\n".join(rows), encoding="utf-8")
+    refine(folder, problems)
+    first = (folder / "plan" / "plan.md").read_text(encoding="utf-8")
+    refine(folder, problems)
+    assert (folder / "plan" / "plan.md").read_text(encoding="utf-8") == first

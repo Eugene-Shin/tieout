@@ -227,6 +227,8 @@ main_run() {
     # shellcheck disable=SC2046
     gpu_stage sample-train 12h $PY training.sample $MAIN/train.jsonl $RUNS/sample-train \
       $(cat "$plan/sample-train.args") || return
+    # 답을 모두 맞힌 문제는 GRPO에서 배울 것이 없어 빼고 단계 수를 다시 정한다.
+    stage refine 10m $PY training.plan $RUNS --refine || return
     gpu_stage sft 12h $PY training.sft $CONFIGS/sft.yaml $plan/sft.yaml || return
     adapter=(--adapter $RUNS/sft/adapter)
   fi

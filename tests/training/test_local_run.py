@@ -16,7 +16,7 @@ from training.problem import save_problems
 
 SCRIPT = Path(__file__).resolve().parents[2] / "training/local/run.sh"
 STAGES = ["install", "download-26b", "download-fast", "sample-pilot", "pilot-sft", "pilot-grpo"]
-MAIN = ["plan", "sample-train", "sft", "eval-base", "eval-sft", "grpo", "eval-final"]
+MAIN = ["plan", "sample-train", "refine", "sft", "eval-base", "eval-sft", "grpo", "eval-final"]
 PLAN = (
     'if [[ "$*" == *training.plan* && "$*" != *--out* ]]; then mkdir -p data/training/runs/plan; '
     'echo \'{"sft": SFT, "max_completion_length": 8192}\' > data/training/runs/plan/plan.json; '
@@ -157,7 +157,7 @@ def test_the_main_run_follows_the_plan(
     machine.python(PLAN.replace("SFT", sft))
     result = machine.run("main")
     assert result.returncode == 0, result.stdout
-    skipped = {"sample-train", "sft", "eval-sft"}
+    skipped = {"sample-train", "refine", "sft", "eval-sft"}
     assert machine.done() == ["install", *(stages or [s for s in MAIN if s not in skipped])]
     assert "설정" in result.stdout
     calls = machine.called()
@@ -174,7 +174,15 @@ def test_the_main_run_continues_where_it_stopped(machine: Machine) -> None:
         time.sleep(0.05)
     os.killpg(process.pid, signal.SIGINT)
     process.communicate(timeout=20)
-    assert machine.done() == ["install", "plan", "sample-train", "sft", "eval-base", "eval-sft"]
+    assert machine.done() == [
+        "install",
+        "plan",
+        "sample-train",
+        "refine",
+        "sft",
+        "eval-base",
+        "eval-sft",
+    ]
 
     machine.calls.unlink()
     machine.python("")

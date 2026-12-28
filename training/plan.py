@@ -38,7 +38,8 @@ SFT_EPOCHS = 2
 # GRPO 한 단계의 문제 수(pilot.yaml: 응답 8개 × 문제 4개 = 32).
 PROMPTS_PER_STEP = 4
 GRPO_EPOCHS = 1
-MIN_STEPS, MAX_STEPS = 100, 600
+# 위 끝은 잘못된 설정으로 끝없이 도는 것만 막는다. 보통은 일찍 멈추기가 먼저 끝낸다.
+MIN_STEPS, MAX_STEPS = 100, 1500
 WARMUP = 0.05
 EVAL_STEPS = 40
 # 평가 점수가 최고점보다 MIN_DELTA 넘게 오르지 않은 평가가 PATIENCE번 이어지면 멈춘다.
@@ -274,6 +275,44 @@ def write(plan: Plan, out: Path, runs: Path, problems: Path, pilot_problems: int
     (out / "plan.md").write_text(describe(plan), encoding="utf-8")
 
 
+def always_solved(runs: Path) -> set[str]:
+    """시험과 학습 표본에서 답을 모두 맞힌 문제. 보상이 모두 같아 GRPO 신호가 없다."""
+    results: dict[str, list[bool]] = {}
+    for name in ("sample-pilot", "sample-train"):
+        path = runs / name / "answers.jsonl"
+        for row in read_rows(path) if path.is_file() else []:
+            results.setdefault(row["id"], []).append(bool(row["solved"]))
+    return {key for key, found in results.items() if len(found) >= SAMPLE_ANSWERS and all(found)}
+
+
+def refine(runs: Path, problems: Path = MAIN) -> Plan:
+    """풀이 예시를 모은 뒤 GRPO 문제와 단계 수를 다시 정한다. 몇 번 돌려도 결과가 같다."""
+    out = runs / "plan"
+    plan = Plan(**json.loads((out / "plan.json").read_text(encoding="utf-8")))
+    train = load_problems(problems / "train.jsonl")
+    solved = always_solved(runs)
+    by_cause = [problem for problem in train if problem.cause not in plan.dropped_causes]
+    kept = [problem for problem in by_cause if problem.id not in solved]
+    save_problems(out / "grpo-train.jsonl", kept)
+    before = plan.grpo_steps
+    plan.grpo_problems, plan.grpo_steps = len(kept), grpo_steps(len(kept))
+    if before and plan.hours.get("grpo"):
+        plan.hours["grpo"] = round(plan.hours["grpo"] * plan.grpo_steps / before, 1)
+    note = "학습 표본에서 모두 맞힌"
+    plan.reasons = [reason for reason in plan.reasons if not reason.startswith(note)]
+    plan.reasons.append(
+        f"{note} 문제 {len(by_cause) - len(kept)}개를 GRPO에서 뺐습니다. 답이 모두 같은 점수라 "
+        f"배울 것이 없습니다. 남은 문제 {len(kept)}개로 최대 {plan.grpo_steps}단계입니다."
+    )
+    grpo = yaml.safe_load((out / "grpo.yaml").read_text(encoding="utf-8"))
+    grpo["grpo"]["max_steps"] = plan.grpo_steps
+    grpo["grpo"]["warmup_steps"] = max(1, round(WARMUP * plan.grpo_steps))
+    (out / "grpo.yaml").write_text(yaml.safe_dump(grpo, allow_unicode=True), encoding="utf-8")
+    (out / "plan.json").write_text(json.dumps(asdict(plan), ensure_ascii=False, indent=1))
+    (out / "plan.md").write_text(describe(plan), encoding="utf-8")
+    return plan
+
+
 def describe(plan: Plan) -> str:
     names = {"sample": "풀이 예시 모으기", "sft": "SFT", "eval": "평가", "grpo": "GRPO"}
     lines = [
@@ -304,7 +343,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--out", type=Path)
     parser.add_argument("--problems", type=Path, default=MAIN, help="본 학습 문제 폴더")
     parser.add_argument("--pilot-problems", type=int, default=128)
+    parser.add_argument(
+        "--refine", action="store_true", help="풀이 예시를 모은 뒤 GRPO 문제를 다시 고른다"
+    )
     args = parser.parse_args(argv)
+    if args.refine:
+        print(describe(refine(args.runs, args.problems)))
+        return 0
     train = load_problems(args.problems / "train.jsonl")
     evaluation = load_problems(args.problems / "eval.jsonl")
     plan = decide(args.runs, train, len(evaluation))

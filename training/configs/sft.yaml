@@ -7,7 +7,7 @@ answers:
   - data/training/runs/sample-train/answers.jsonl
 output_dir: data/training/runs/sft
 # 문제마다 정답인 답을 짧은 것부터 몇 개까지 쓸지.
-per_problem: 2
+per_problem: 1
 experts_4bit: true
 gpu_memory_fraction: 0.92
 
