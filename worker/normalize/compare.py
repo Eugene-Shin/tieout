@@ -27,6 +27,8 @@ BASE_URL = "https://dart.fss.or.kr/Resource/Taxonomy/ifrs"
 _IFRS_2010 = {"ifrs-cor_2010-04-30.xsd": "ifrs-full"}
 _IFRS_2021 = {"full_ifrs/full_ifrs-cor_2021-03-24.xsd": "ifrs-full"}
 IFRS_SCHEMAS: dict[str, dict[str, str]] = {
+    "2012-01-27": _IFRS_2010,
+    "2013-02-01": _IFRS_2010,
     "2013-03-31": _IFRS_2010,
     "2017-10-01": _IFRS_2010,
     "2018-07-01": _IFRS_2010,
