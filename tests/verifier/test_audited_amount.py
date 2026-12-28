@@ -456,15 +456,24 @@ def test_missing_documents(tmp_path: Path, rule: Rule) -> None:
     assert finding.reason == "공시 원본이 없어 비교하지 않음"
 
 
-def test_statement_without_item_names_is_reported(tmp_path: Path, rule: Rule) -> None:
-    """2023 사업연도 본문은 표는 있지만 칸에 XBRL 항목 이름이 없는 경우가 많다."""
-    group = tagged("BS_S", Tagged("자산", "", ("500", "9,000"))).replace('ACODE="" ', "")
+def test_rows_without_item_names_are_compared_by_label(tmp_path: Path, rule: Rule) -> None:
+    """2023 사업연도 본문은 칸에 XBRL 항목 이름이 없는 경우가 많다."""
+    group = tagged("BS_S", Tagged("자산", "", ("500", "9,000")))
+    path = build_filing(
+        tmp_path / "f.zip", group, separate=[audited("재무상태표", ("자산", "", "500", "7,000"))]
+    )
+    found = verify_audited_amounts(rule, load_statements(path), load_audited(path))
+    assert _brief(found) == [("자산", CURRENT, OK), ("자산", PRIOR, DIFFERENT)]
+
+
+def test_statement_without_amounts_is_reported(tmp_path: Path, rule: Rule) -> None:
+    group = tagged("BS_S", Tagged("자산", "", ("", "")))
     path = build_filing(
         tmp_path / "f.zip", group, separate=[audited("재무상태표", ("자산", "", "500", "7,000"))]
     )
     (finding,) = verify_audited_amounts(rule, load_statements(path), load_audited(path))
     assert finding.verdict is UNKNOWN
-    assert finding.reason == "본문의 표에 XBRL 항목 이름이 붙은 금액이 없음"
+    assert finding.reason == "본문의 표에서 금액이 적힌 줄을 찾지 못함"
 
 
 def test_statement_missing_from_a_readable_report(tmp_path: Path, rule: Rule) -> None:

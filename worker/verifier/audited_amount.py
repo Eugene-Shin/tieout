@@ -92,7 +92,7 @@ def verify_audited_amounts(
         if scope not in rule.applies_to.scopes or statement is Statement.CHANGES_IN_EQUITY:
             continue
         if not rows:
-            reason = "본문의 표에 XBRL 항목 이름이 붙은 금액이 없음"
+            reason = "본문의 표에서 금액이 적힌 줄을 찾지 못함"
             findings.append(_whole(rule, statement, scope, reason))
             continue
         ends = [cell.period.end for row in rows for cell in row.cells if cell.period]

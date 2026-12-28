@@ -204,6 +204,18 @@ def test_zero_without_a_fact_is_not_reported(tmp_path: Path, rule: Rule) -> None
     assert _verify(tmp_path, rule, [_fact(REVENUE, "1")], _balance("-", "0")) == ()
 
 
+def test_row_without_an_item_name_among_named_rows(tmp_path: Path, rule: Rule) -> None:
+    group = _balance("900", "").replace(
+        "<TBODY>\n<TR>", "<TBODY>\n<TR><TE>기타자산</TE><TE>5</TE><TE>-</TE></TR><TR>", 1
+    )
+    found = _verify(tmp_path, rule, [_fact(ASSETS, "900")], group)
+    assert [(f.total_label, f.verdict) for f in found] == [
+        ("기타자산", Verdict.NOT_VERIFIABLE),
+        ("자산총계", Verdict.CONSISTENT),
+    ]
+    assert found[0].reason == "본문의 이 줄에 XBRL 항목 이름이 없음"
+
+
 def test_unreadable_and_missing_documents(tmp_path: Path, rule: Rule) -> None:
     facts = [_fact(ASSETS, "900")]
     (finding,) = _verify(tmp_path, rule, facts, _balance("1", "2").replace("원)", "USD)"))

@@ -17,7 +17,10 @@ DURATION = (
 
 @dataclass(frozen=True)
 class Tagged:
-    """금액 칸마다 XBRL 항목 이름이 붙은 행. contexts는 칸마다의 컨텍스트 이름이다."""
+    """금액 칸마다 XBRL 항목 이름이 붙은 행. contexts는 칸마다의 컨텍스트 이름이다.
+
+    concept가 비어 있으면 2023 사업연도까지의 본문처럼 칸에 항목 이름을 붙이지 않는다.
+    """
 
     label: str
     concept: str
@@ -44,8 +47,9 @@ def tagged(
 
 def _tagged_row(row: Tagged) -> str:
     contexts = [*row.contexts, *[""] * (len(row.amounts) - len(row.contexts))]
+    name = f'ACODE="{row.concept}" ' if row.concept else ""
     cells = "".join(
-        f'<TE ACODE="{row.concept}" {f'ACONTEXT="{context}" ' if context else ""}'
+        f"<TE {name}{f'ACONTEXT="{context}" ' if context else ''}"
         f'ANEGATED="{"Y" if row.negated else "N"}">{amount or BLANK}</TE>'
         for amount, context in zip(row.amounts, contexts, strict=True)
     )
