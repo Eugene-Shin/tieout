@@ -12,6 +12,7 @@ from worker.collectors.opendart import DartError, OpenDartClient, ReportCode
 from worker.normalize.schema import Normalized, normalize, total_assets
 from worker.normalize.taxonomy import TaxonomyError, load_taxonomies
 from worker.parsing.body import FilingBody, load_body
+from worker.parsing.document import DocumentFormatError
 from worker.parsing.model import XbrlReport
 from worker.parsing.notes import FilingNotes, load_notes
 from worker.parsing.xbrl import XbrlFormatError, load_report
@@ -41,8 +42,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         normalized = normalize(report, load_taxonomies(ROOT))
         if args.command == "info":
             return _info(normalized)
-        body = load_body(args.body) if args.body else None
-        notes = load_notes(args.body) if args.body else None
+        body, notes = _read_body(args.body)
         return _verify(normalized, body, notes, args.all)
     except BrokenPipeError:
         # `| head`처럼 받는 쪽이 먼저 닫힌 경우. 종료할 때 다시 쓰려다 나는 오류도 막는다.
@@ -116,6 +116,18 @@ def _relations(report: XbrlReport) -> int:
         print(f"  {report.label(relation.total)} = {terms.removeprefix('+ ')}")
     print(f"\n계산 관계 {len(report.relations)}개")
     return 0
+
+
+def _read_body(path: Path | None) -> tuple[FilingBody | None, FilingNotes | None]:
+    """본문을 읽지 못하면 본문 없이 나머지를 검증한다. 파일이 없는 것은 입력 실수라 멈춘다."""
+    if path is None:
+        return None, None
+    try:
+        return load_body(path), load_notes(path)
+    except (DocumentFormatError, zipfile.BadZipFile) as error:
+        reason = "압축 파일이 아니다" if isinstance(error, zipfile.BadZipFile) else error
+        print(f"공시 본문을 읽지 못함: {reason}. 본문 없이 검증한다\n")
+        return None, None
 
 
 def _taxonomy(normalized: Normalized) -> str:

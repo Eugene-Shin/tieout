@@ -15,7 +15,7 @@ from tests.body_builder import (
 )
 from tests.xbrl_builder import write_zip
 from worker.parsing.body import Statement, load_body
-from worker.parsing.document import DocumentFormatError
+from worker.parsing.document import DocumentFormatError, read_document
 from worker.parsing.model import Scope
 
 BS = (Statement.FINANCIAL_POSITION, Scope.SEPARATE)
@@ -181,3 +181,17 @@ def test_undecodable_document(tmp_path: Path) -> None:
         archive.writestr(f"{RCEPT_NO}.xml", b'<?xml version="1.0" encoding="utf-8"?>\xff\xff')
     with pytest.raises(DocumentFormatError, match="인코딩"):
         load_body(path)
+
+
+def test_reads_cp949_text_declared_as_utf8(tmp_path: Path) -> None:
+    """2022 사업연도까지의 공시에는 선언과 실제 인코딩이 다른 문서가 있다."""
+    path = tmp_path / "b.zip"
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr(f"{RCEPT_NO}.xml", document("<P>자본금</P>").encode("cp949"))
+    assert "자본금" in read_document(path)[1]
+
+
+def test_reads_a_member_name_that_starts_with_a_slash(tmp_path: Path) -> None:
+    files = {f"/{RCEPT_NO}_00760.xml": document(), f"/{RCEPT_NO}.xml": document()}
+    name, _ = read_document(write_zip(tmp_path / "b.zip", files))
+    assert name == f"{RCEPT_NO}.xml"
