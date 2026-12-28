@@ -15,22 +15,20 @@ import sys
 from collections.abc import Iterator, Mapping, Sequence
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, replace
-from decimal import Decimal
 from functools import partial
 from itertools import batched, islice
 from pathlib import Path
 from typing import Any
 
 from training.inject.calculation import inject, round_total
-from training.problem import Cause, Line, Problem, save_problems
-from worker.parsing.model import Fact, Period, Scope, XbrlReport
+from training.problem import Cause, Problem, save_problems
+from worker.parsing.model import XbrlReport
 from worker.parsing.xbrl import XbrlFormatError, load_report
-from worker.verifier.calculation import SCOPE_AXIS, SCOPE_MEMBERS, verify_calculations
+from worker.verifier.calculation import verify_calculations
 from worker.verifier.finding import Finding, Verdict
-from worker.verifier.rule import load_rules
+from worker.verifier.table import SumTables, calculation_rule
 
 ROOT = Path(__file__).resolve().parents[2]
-RULE_ID = "xbrl-calculation-linkbase"
 
 # docs/model-comparison.md의 비교 문항에 쓴 회사.
 COMPARISON_CORPS = frozenset(
@@ -54,8 +52,6 @@ ERRORS = tuple(cause for cause in Cause if cause is not Cause.NONE)
 # 원인 하나에 살펴볼 표의 수.
 _MAX_TABLES = 6
 _WORKERS = 4
-
-type _Values = Mapping[tuple[Scope, str, Period], Fact]
 
 
 class TooFewCompaniesError(Exception):
@@ -210,56 +206,34 @@ def _large_first(tables: Sequence[Problem], rng: random.Random) -> list[Problem]
 
 def clean_tables(report: XbrlReport, corp: str, rcept: str) -> tuple[Problem, ...]:
     """불일치가 없는 공시의 합계 표. 가장 최근 기간만 쓰고 전기와 다른 재무제표 값을 붙인다."""
-    (rule,) = (rule for rule in load_rules(ROOT) if rule.id == RULE_ID)
-    findings = verify_calculations(report, rule)
+    findings = verify_calculations(report, calculation_rule())
     if any(f.verdict in {Verdict.ERROR, Verdict.POSSIBLE} for f in findings):
         return ()
     consistent = [f for f in findings if f.verdict is Verdict.CONSISTENT and not f.missing]
     if not consistent:
         return ()
     latest = max(f.period.end for f in consistent if f.period is not None)
-    values = _values(report)
+    sums = SumTables(report)
     tables: dict[tuple[str, ...], Problem] = {}
     for finding in consistent:
         if finding.period is None or finding.period.end != latest:
             continue
-        if table := _table(report, finding, values, corp, rcept):
+        if table := _table(finding, sums, corp, rcept):
             # 같은 합계가 여러 표에 선언돼 있으면 하나만 쓴다.
             tables.setdefault((table.scope, *(line.concept for line in table.lines)), table)
     return tuple(tables.values())
 
 
-def _table(
-    report: XbrlReport, finding: Finding, values: _Values, corp: str, rcept: str
-) -> Problem | None:
+def _table(finding: Finding, tables: SumTables, corp: str, rcept: str) -> Problem | None:
     scope, period = finding.scope, finding.period
     if scope is None or period is None:
         return None
     if not MIN_ITEMS <= len(finding.evidence) - 1 <= MAX_ITEMS:
         return None
-    other = Scope.SEPARATE if scope is Scope.CONSOLIDATED else Scope.CONSOLIDATED
-    prior = _year_before(period)
-
-    def value(where: Scope, concept: str, when: Period | None) -> Decimal | None:
-        fact = values.get((where, concept, when)) if when else None
-        return fact.value if fact else None
-
-    lines = []
-    for item in finding.evidence:
-        fact = values[(scope, item.concept, period)]
-        if fact.value is None or fact.precision is None:
-            return None
-        lines.append(
-            Line(
-                concept=item.concept,
-                label=report.label(item.concept),
-                weight=item.weight,
-                shown=fact.value,
-                decimals=fact.precision.digits,
-                prior=value(scope, item.concept, prior),
-                other_scope=value(other, item.concept, period),
-            )
-        )
+    found = tables.of(finding)
+    if found is None:
+        return None
+    lines = found.lines
     labels = {line.label for line in lines}
     if len(labels) != len(lines) or sum(line.shown != 0 for line in lines) <= MIN_ITEMS:
         return None
@@ -270,28 +244,9 @@ def _table(
         scope=scope,
         start=period.start,
         end=period.end,
-        lines=tuple(lines),
+        lines=lines,
     )
     return None if table.has_error() else table
-
-
-def _values(report: XbrlReport) -> _Values:
-    """재무제표 본문 값. 같은 항목이 여러 번 보고되면 처음 것을 쓴다."""
-    scopes = {frozenset({(SCOPE_AXIS, SCOPE_MEMBERS[scope])}): scope for scope in Scope}
-    values: dict[tuple[Scope, str, Period], Fact] = {}
-    for fact in report.facts:
-        scope = scopes.get(fact.context.dimensions)
-        if scope is not None and fact.value is not None:
-            values.setdefault((scope, fact.concept, fact.context.period), fact)
-    return values
-
-
-def _year_before(period: Period) -> Period | None:
-    try:
-        start = period.start and period.start.replace(year=period.start.year - 1)
-        return Period(end=period.end.replace(year=period.end.year - 1), start=start)
-    except ValueError:  # 2월 29일
-        return None
 
 
 if __name__ == "__main__":

@@ -13,59 +13,16 @@
 """
 
 import json
-import re
 from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass
-from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from statistics import mean
-from typing import Annotated, Any, Protocol, Self
+from typing import Any, Protocol
 
-from pydantic import (
-    BaseModel,
-    BeforeValidator,
-    ConfigDict,
-    StrictBool,
-    StrictStr,
-    ValidationError,
-    model_validator,
-)
+from training.problem import Problem
+from worker.harness.prompt import parse
 
-from training.problem import Cause, Problem
-
-_FENCE = re.compile(r"\A```(?:json)?\s*\n(.*?)\n?```\Z", re.DOTALL)
 MAX_REWARD = 3
-
-
-def _number(value: object) -> Decimal:
-    if isinstance(value, bool) or not isinstance(value, int | str):
-        raise ValueError("숫자가 아니다")
-    try:
-        number = Decimal(str(value).replace(",", "").strip())
-    except InvalidOperation as error:
-        raise ValueError("숫자가 아니다") from error
-    if not number.is_finite():
-        raise ValueError("유한한 숫자가 아니다")
-    return number
-
-
-class Answer(BaseModel):
-    model_config = ConfigDict(frozen=True)
-
-    has_error: StrictBool
-    row: StrictStr | None
-    cause: Cause
-    recalculated: Annotated[Decimal, BeforeValidator(_number)]
-    evidence: tuple[StrictStr, ...]
-
-    @model_validator(mode="after")
-    def _agrees_with_itself(self) -> Self:
-        """오류가 없다면서 행을 짚는 식의 답은 어느 쪽인지 정할 수 없다."""
-        if self.has_error != (self.row is not None) or self.has_error != (
-            self.cause is not Cause.NONE
-        ):
-            raise ValueError("오류 유무와 행, 원인이 서로 맞지 않는다")
-        return self
 
 
 @dataclass(frozen=True, slots=True)
@@ -83,17 +40,6 @@ class Score:
     def reward(self) -> int:
         gained = self.detected + self.located + self.recalculated
         return gained - self.invented_row - 2 * self.false_alarm
-
-
-def parse(content: str) -> Answer | None:
-    """JSON 객체 하나만 받는다. 코드 블록으로 감싼 것은 허용하고 앞뒤 설명은 허용하지 않는다."""
-    text = content.strip()
-    if fenced := _FENCE.match(text):
-        text = fenced[1]
-    try:
-        return Answer.model_validate(json.loads(text))
-    except (ValueError, ValidationError, RecursionError):
-        return None
 
 
 def score(problem: Problem, content: str) -> Score:

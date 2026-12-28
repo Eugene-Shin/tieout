@@ -4,8 +4,9 @@ from decimal import Decimal
 import pytest
 
 from tests.training.samples import MILLION, clean, line
-from training.inject.calculation import explanations, inject, is_decidable, round_total
+from training.inject.calculation import inject, is_decidable, round_total
 from training.problem import Cause, Problem
+from worker.verifier.error_cause import explanations
 from worker.verifier.finding import Verdict
 
 CAUSES = [cause for cause in Cause if cause is not Cause.NONE]
