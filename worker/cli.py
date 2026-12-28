@@ -11,6 +11,7 @@ from pathlib import Path
 
 from worker.collectors.opendart import DartError, OpenDartClient, ReportCode
 from worker.harness.explain import Explanation, State
+from worker.harness.link import Link, LinkState
 from worker.harness.model import ChatModel, load_endpoints
 from worker.harness.pipeline import verify_filing
 from worker.harness.trace import Trace
@@ -86,7 +87,7 @@ def _parser() -> argparse.ArgumentParser:
     verify.add_argument(
         "--model",
         choices=load_endpoints(),
-        help="합계 불일치의 원인을 물을 모델(worker/harness/models.yaml). 외부 모델은 유료다",
+        help="불일치의 원인과 이름이 다른 항목을 물을 모델(models.yaml). 외부 모델은 유료다",
     )
     verify.add_argument("--trace", type=Path, help="단계별 기록을 남길 폴더")
     verify.add_argument(
@@ -170,6 +171,8 @@ def _verify(args: argparse.Namespace) -> int:
     _print_format_note(result.normalized.report)
     explained = _Explained(model.endpoint.name, result.explanations) if model else None
     _print_issues(issues(findings), explained)
+    if model:
+        _print_links(model.endpoint.name, result.links, show_all=args.all)
     if args.all:
         for finding in findings:
             if finding.group is None:
@@ -231,6 +234,26 @@ def _print_explanation(model: str, explanation: Explanation) -> None:
         print(f"      {explanation.text}")
     else:
         print(f"    원인 확인 못 함: {explanation.reason}")
+
+
+def _print_links(model: str, links: Sequence[Link], *, show_all: bool) -> None:
+    if not links:
+        return
+    # 모델이 이은 것이라 아래 판정별 건수에는 더하지 않는다.
+    print(f"## 모델이 이은 항목({model})\n")
+    for link in links:
+        found = [f for f in link.findings if show_all or f.verdict is not Verdict.CONSISTENT]
+        for finding in found:
+            _print_issue((finding,))
+        if found and link.text:
+            print(f"  이은 까닭: {link.text}\n")
+    states = Counter(link.state for link in links)
+    verdicts = Counter(f.verdict for link in links for f in link.findings)
+    print("  " + ", ".join(f"{state} {states[state]}건" for state in LinkState if states[state]))
+    if verdicts:
+        shown = (f"{verdict} {verdicts[verdict]}건" for verdict in Verdict if verdicts[verdict])
+        print(f"  이은 줄의 금액 비교: {', '.join(shown)}")
+    print()
 
 
 def _print_period(finding: Finding) -> None:

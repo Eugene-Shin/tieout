@@ -125,7 +125,7 @@ def _table(
         audited.files[scope],
         printed,
         others,
-        {i: _pair(printed[i], others[j]) for i, j in pairs.items()},
+        {i: pair_of(printed[i], others[j]) for i, j in pairs.items()},
         [row for j, row in enumerate(others) if j not in pairs.values()],
         audited.rows.get((statement, OPPOSITE[scope]), ()),
         _mismatch_verdict(rule, printed),
@@ -139,7 +139,7 @@ def _mismatch_verdict(rule: Rule, rows: Sequence[PrintedRow]) -> Verdict:
     return MISMATCH_VERDICT[rule.tier]
 
 
-def _pair(printed: PrintedRow, audited: AuditedRow) -> Pair:
+def pair_of(printed: PrintedRow, audited: AuditedRow) -> Pair:
     years: dict[int, Year] = {}
     for year in range(YEARS):
         mine, theirs = cell_at(printed, year), audited.cells[year]

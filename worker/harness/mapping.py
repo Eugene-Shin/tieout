@@ -11,6 +11,7 @@ from typing import Annotated
 from pydantic import BaseModel, BeforeValidator, ConfigDict, StrictStr, ValidationError
 
 from worker.harness.prompt import SYSTEM_PROMPT, as_text, read_json
+from worker.parsing.body import Statement
 from worker.parsing.model import Scope
 from worker.verifier.pairing import plain_name
 from worker.verifier.section import sections
@@ -70,6 +71,11 @@ class MappingAnswer(_Frozen):
 
 def candidate_id(index: int) -> str:
     return f"C{index + 1:02d}"
+
+
+def audited_titles(statement: Statement) -> tuple[str, str]:
+    """본문의 줄을 감사보고서에서 찾을 때 질문에 적는 두 표의 이름."""
+    return f"보고서 본문의 {statement}", f"감사보고서의 {statement}"
 
 
 def places(labels: Sequence[str]) -> tuple[Place, ...]:

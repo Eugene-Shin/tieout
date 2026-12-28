@@ -25,7 +25,7 @@ from pathlib import Path
 from typing import Any
 
 from training.mapping import Kind, MappingProblem, save_mapping
-from worker.harness.mapping import Place, Question, places
+from worker.harness.mapping import Place, Question, audited_titles, places
 from worker.parsing.audited import YEARS, AuditedRow, load_audited
 from worker.parsing.body import Statement
 from worker.parsing.model import Scope
@@ -133,6 +133,7 @@ def _audited_pairs(path: Path, statements: FilingStatements) -> Iterator[Pair]:
             )
         )
         items = places([row.label for row in printed])
+        source, target = audited_titles(statement)
         for i, j in _matches(printed, audited):
             # 상대 문서에 같은 이름의 줄이 따로 있으면 이름이 바뀌어 적힌 것일 수 있다.
             if printed_names[i] in audited_names or audited_names[j] in printed_names:
@@ -140,8 +141,8 @@ def _audited_pairs(path: Path, statements: FilingStatements) -> Iterator[Pair]:
             yield Pair(
                 kind=Kind.AUDITED,
                 scope=scope,
-                source=f"보고서 본문의 {statement}",
-                target=f"감사보고서의 {statement}",
+                source=source,
+                target=target,
                 item=items[i],
                 context="",
                 labels=tuple(row.label for row in audited),
