@@ -1,0 +1,36 @@
+id: closing-cash-balance
+version: 1
+description: 현금흐름표의 기말 현금및현금성자산은 재무상태표의 현금및현금성자산과 같거나, 차이가 조정내용으로 공시되어야 한다.
+tier: B
+check: cross_statement
+source:
+  document: 기업회계기준서 제1007호 현금흐름표
+  clause: 문단 45
+  url: https://www.kasb.or.kr/front/board/ingAccountingList.do
+valid_from: 2011-01-01
+valid_to: null
+tolerance:
+  method: xbrl_calculation_1_1_round_to_nearest
+  source:
+    document: XBRL Calculations 1.1
+    clause: Round-to-nearest 방식의 값 구간과 합계 일치 조건
+    url: https://www.xbrl.org/Specification/calculation-1.1/REC-2023-02-22/calculation-1.1-REC-2023-02-22.html
+applies_to:
+  scopes: [연결, 별도]
+  reports: [사업보고서, 반기보고서, 분기보고서]
+  taxonomies: []
+links:
+  - name: 기말 현금및현금성자산
+    left: {statement: 현금흐름표, concept: dart_CashAndCashEquivalentsAtEndOfPeriodCf}
+    right: {statement: 재무상태표, concept: ifrs-full_CashAndCashEquivalents}
+# 문단 45는 두 금액의 일치가 아니라 조정내용의 공시를 요구한다. 조정내용은 주석에 글이나
+# 표로 실려 아직 읽지 못하므로, 다르면 "오류"가 아니라 "불일치 가능성"으로 둔다.
+allowed_difference:
+  reason: 당좌차월이나 매각예정으로 분류한 현금이 있으면 다를 수 있으므로 조정내용 확인이 필요함
+  source:
+    document: 기업회계기준서 제1007호 현금흐름표
+    clause: 제1007호 문단 8, 45
+    url: https://www.kasb.or.kr/front/board/ingAccountingList.do
+tests:
+  valid: tests/fixtures/closing-cash-balance/valid.json
+  violation: tests/fixtures/closing-cash-balance/violation.json

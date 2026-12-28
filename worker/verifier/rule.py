@@ -28,6 +28,8 @@ class Check(StrEnum):
     """규칙이 쓰는 검증 방식. 구현은 verifier/ 안에 있다."""
 
     CALCULATION_LINKBASE = "calculation_linkbase"
+    CROSS_STATEMENT = "cross_statement"
+    NOTE_AMOUNT = "note_amount"
 
 
 class ToleranceMethod(StrEnum):
@@ -62,6 +64,46 @@ class AppliesTo(_Strict):
     taxonomies: tuple[NonEmpty, ...] = ()
 
 
+class StatementItem(_Strict):
+    """재무제표 한 곳의 값."""
+
+    statement: NonEmpty
+    concept: NonEmpty
+    # 자본변동표의 자본 구성요소 열. 없으면 차원이 붙지 않은 본문 값.
+    component: NonEmpty | None = None
+
+
+class CompareAt(StrEnum):
+    """오른쪽 값을 읽는 시점."""
+
+    SAME = "same"
+    PRIOR_CLOSING = "prior_closing"
+
+
+class Link(_Strict):
+    """서로 같아야 하는 두 값: left = right."""
+
+    name: NonEmpty
+    left: StatementItem
+    right: StatementItem
+    right_at: CompareAt = CompareAt.SAME
+    # left가 기간 끝 시점으로 태깅된 경우, 기간의 시작일을 알려 주는 항목.
+    period_from: NonEmpty | None = None
+    # 비어 있으면 규칙이 다루는 모든 범위. 별도재무제표에 없는 항목은 연결로 좁힌다.
+    scopes: tuple[Scope, ...] = ()
+    # 회사에 따라 left가 함께 담을 수 있는 right 쪽 재무제표의 다른 줄.
+    may_include: tuple[NonEmpty, ...] = ()
+    # 공시 본문의 두 재무제표에서 이 항목을 부르는 이름. 있으면 본문과 대조해야 "오류"로 확정한다.
+    body_labels: tuple[NonEmpty, ...] = ()
+
+
+class AllowedDifference(_Strict):
+    """기준서가 허용하는 차이. 있으면 불일치를 오류로 확정하지 않는다."""
+
+    reason: NonEmpty
+    source: Source
+
+
 class RuleTests(_Strict):
     """저장소 루트 기준 경로."""
 
@@ -80,12 +122,22 @@ class Rule(_Strict):
     valid_to: date | None = None
     tolerance: Tolerance
     applies_to: AppliesTo
+    links: tuple[Link, ...] = ()
+    allowed_difference: AllowedDifference | None = None
+    # 다음 기간 초에 전기 말 금액을 소급 조정하는 항목. 한 표에만 반영되면 두 표가 달라진다.
+    restated_by: tuple[NonEmpty, ...] = ()
     tests: RuleTests
 
     @model_validator(mode="after")
     def _period_is_ordered(self) -> Self:
         if self.valid_to is not None and self.valid_to < self.valid_from:
             raise ValueError("valid_to가 valid_from보다 빠르다")
+        return self
+
+    @model_validator(mode="after")
+    def _links_match_check(self) -> Self:
+        if bool(self.links) != (self.check is Check.CROSS_STATEMENT):
+            raise ValueError("links는 cross_statement 규칙에만, 반드시 있어야 한다")
         return self
 
     def is_valid_on(self, day: date) -> bool:

@@ -1,0 +1,19 @@
+{
+  "decimals": -6,
+  "facts": [
+    {
+      "concept": "dart_EquityAtBeginningOfPeriod",
+      "value": "402200000000",
+      "period": "2025-01-01~2025-12-31"
+    },
+    {
+      "concept": "ifrs-full_Equity",
+      "value": "402192000000",
+      "period": "2024-12-31"
+    }
+  ],
+  "relations": [],
+  "expected": {
+    "기초 자본총계": "검토 필요"
+  }
+}
