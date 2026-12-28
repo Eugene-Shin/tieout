@@ -27,7 +27,7 @@ def answer(**changes: object) -> str:
 
 def test_a_full_score_with_the_right_cause_is_an_example() -> None:
     row = record(broken(), 0, answer(), [1, 2, 3], finished=True)
-    assert row["reward"] == 3
+    assert row["reward"] == 2
     assert is_example(broken(), row)
 
 
@@ -39,7 +39,7 @@ def test_a_cut_or_partly_wrong_answer_is_not_an_example(content: str, finished: 
     assert not is_example(broken(), record(broken(), 0, content, [1, 2], finished))
 
 
-def test_a_normal_table_needs_two_points() -> None:
+def test_a_normal_table_has_the_same_best_score() -> None:
     content = answer(has_error=False, row=None, cause="오류 없음", recalculated="1204000000")
     row = record(clean(), 0, content, [1], finished=True)
     assert row["reward"] == 2

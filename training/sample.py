@@ -24,7 +24,7 @@ from statistics import mean
 from typing import Any
 
 from training.problem import Problem, load_problems
-from training.rewards.verification import Score, score, solved
+from training.rewards.verification import MAX_REWARD, Score, score, solved
 
 MODEL = "google/gemma-4-26B-A4B-it"
 # 한 번에 보내는 문제 수. 끊겼을 때 잃는 양과 vLLM이 한꺼번에 처리하는 양 사이의 타협이다.
@@ -33,14 +33,9 @@ CHUNK = 32
 LIMITS = (4096, 6144, 8192, 12288, 16384)
 
 
-def best_reward(problem: Problem) -> int:
-    """오류가 없는 문제는 위치 점수가 없어 2점이 최고다."""
-    return 3 if problem.has_error() else 2
-
-
 def is_example(problem: Problem, row: Mapping[str, Any]) -> bool:
     """풀이 예시로 쓸 답: 끝까지 썼고, 받을 수 있는 점수를 모두 받았고, 원인도 맞혔다."""
-    return bool(row["finished"] and row["reward"] == best_reward(problem) and row["cause"])
+    return bool(row["finished"] and row["reward"] == MAX_REWARD and row["cause"])
 
 
 def record(
