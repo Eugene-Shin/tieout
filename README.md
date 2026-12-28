@@ -73,4 +73,5 @@ uv run tieout verify <압축 파일> --body <본문 압축 파일>  # 자본변�
 | `taxonomies/` | 택사노미 버전별 매핑표와 옛 공시용 기본 계산 관계 | 9개 버전 |
 | `worker/normalize/` | 항목 이름 표준화([기록](docs/taxonomy-normalization.md)) | 동작 |
 | `worker/harness/`, `worker/mcp_server/` | 하네스, MCP | 예정 |
-| `api/`, `web/`, `training/`, `eval/` | Spring Boot, Next.js, 학습, 평가 | 예정 |
+| `training/` | 오류 주입, 보상 함수, GRPO 시험 학습 | 준비됨, GPU 실행 전 |
+| `api/`, `web/`, `eval/` | Spring Boot, Next.js, 평가 | 예정 |

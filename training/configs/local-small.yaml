@@ -1,0 +1,16 @@
+# 가장 작은 Gemma 4로 vLLM 생성, 가중치 전달, 채점, 학습, 저장이 이어지는지 본다.
+# 배관 점검용이다. 학습 대상은 26B A4B다.
+model: google/gemma-4-E2B-it
+output_dir: data/training/runs/small
+gpu_memory_fraction: 0.92
+grpo:
+  # GPU가 한 장이라 생성용 모델을 같은 프로세스에 함께 싣는다.
+  vllm_mode: colocate
+  vllm_gpu_memory_utilization: 0.4
+  vllm_max_model_length: 8192
+  max_completion_length: 2048
+  gradient_accumulation_steps: 16
+  max_steps: 2
+  save_steps: 1
+  eval_strategy: 'no'
+  eval_on_start: false
