@@ -4,11 +4,15 @@ import os
 import shutil
 import signal
 import subprocess
+import sys
 import time
 import zipfile
 from pathlib import Path
 
 import pytest
+
+from tests.training.samples import broken, clean
+from training.problem import save_problems
 
 SCRIPT = Path(__file__).resolve().parents[2] / "training/local/run.sh"
 STAGES = ["install", "download-small", "small", "download-26b", "quick", "measure"]
@@ -180,3 +184,31 @@ def test_ctrl_c_stops_everything_and_keeps_finished_stages(machine: Machine) -> 
     assert (machine.windows / "result.zip").is_file()
     running = subprocess.run(["ps", "-eo", "args"], capture_output=True, text=True)  # noqa: S607
     assert "sleep 987" not in running.stdout.splitlines()
+
+
+def test_the_packed_folder_is_enough_to_build_the_prompts(tmp_path: Path) -> None:
+    """옮긴 컴퓨터에는 저장소가 없다. 압축 파일에 든 것만으로 문제를 만들고 채점해야 한다."""
+    repository = tmp_path / "repository"
+    source = SCRIPT.parents[2]
+    subprocess.run(["git", "clone", "-q", source, repository], check=True)  # noqa: S603, S607
+    shutil.copy(SCRIPT.with_name("pack.sh"), repository / "training/local/pack.sh")
+    pilot = repository / "data/training/pilot"
+    pilot.mkdir(parents=True)
+    for name in ("train", "eval"):
+        save_problems(pilot / f"{name}.jsonl", [broken(), clean()])
+    archive = tmp_path / "pilot.zip"
+    subprocess.run(  # noqa: S603
+        ["/bin/bash", repository / "training/local/pack.sh", archive], check=True
+    )
+    moved = tmp_path / "moved"
+    with zipfile.ZipFile(archive) as packed:
+        packed.extractall(moved)
+    code = (
+        "from pathlib import Path\n"
+        "from training.problem import __file__ as used, load_problems\n"
+        "from training.rewards.verification import score\n"
+        "assert Path(used).is_relative_to(Path.cwd())\n"
+        "for p in load_problems(Path('data/training/pilot/train.jsonl')):\n"
+        "    p.messages(), score(p, '{}')\n"
+    )
+    subprocess.run([sys.executable, "-c", code], cwd=moved, check=True)  # noqa: S603
