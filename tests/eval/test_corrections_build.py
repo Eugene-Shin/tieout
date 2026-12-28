@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from eval.corrections.build import Kind, build_rows, kind_of, main_pattern, reason_of, summarize
+from eval.corrections.build import Kind, build_row, kind_of, main_pattern, reason_of, summarize
 from eval.corrections.collect import Collected, Status
 from eval.corrections.diff import PairDiff, Pattern, compare_reports
 from eval.corrections.notice import read_notice
@@ -30,7 +30,7 @@ def _collected(status: Status = Status.PAIR) -> Collected:
 
 def test_builds_a_row_for_each_pair(tmp_path: Path) -> None:
     collected = [_collected(), _collected(Status.NOT_STATEMENT)]
-    (row,) = build_rows(collected, _raw(tmp_path, "5000000", "-5000000", "단순 오기"))
+    row = build_row(collected[0], _raw(tmp_path, "5000000", "-5000000", "단순 오기"))
     assert (row["kind"], row["pattern"], row["reason"]) == (
         "잘못 적은 금액을 고침",
         "부호 반대",
@@ -59,7 +59,7 @@ def test_unreadable_report_is_kept_with_the_problem(tmp_path: Path) -> None:
     raw = _raw(tmp_path, "1", "2", "오기")
     broken = raw / "xbrl" / f"{BEFORE}_11011.zip"
     _report(broken, FactSpec("ifrs-full:Assets", "숫자 아님"))
-    (row,) = build_rows([_collected()], raw)
+    row = build_row(_collected(), raw)
     assert row["kind"] is None
     assert "숫자" in row["problem"]
 

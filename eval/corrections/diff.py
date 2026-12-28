@@ -6,11 +6,12 @@
 import re
 import zipfile
 from collections import defaultdict
-from collections.abc import Iterable, Mapping
+from collections.abc import Mapping
 from dataclasses import dataclass
 from decimal import Decimal
 from enum import StrEnum
 from pathlib import Path
+from typing import Self
 
 from lxml import etree
 
@@ -40,7 +41,10 @@ class Pattern(StrEnum):
     SIGN = "부호 반대"
     UNIT = "단위(1,000배·100만 배)"
     DIGITS = "자릿수(10배·100배 등)"
-    MOVED = "다른 항목·열로 이동"
+    PERIOD = "다른 기간의 금액을 적음"
+    SCOPE = "연결·별도를 바꿔 적음"
+    ITEM = "다른 항목에 적음"
+    COLUMN = "자본변동표의 다른 열에 적음"
     TYPO = "숫자 한 글자"
     ROUNDING = "끝자리 차이"
     AMOUNT = "그 밖의 금액"
@@ -68,6 +72,10 @@ class PairDiff:
     changes: tuple[Change, ...]
     # 두 공시에 모두 있어 비교한 금액의 수.
     compared: int
+    # 합계는 같은데 더하는 항목이나 더하고 빼는 방향을 고친 계산식의 수.
+    formulas: int
+    # 고치기 전 공시의 가장 최근 자산총계. 연결이 있으면 연결이다.
+    assets: Decimal | None
 
     @property
     def has_changed_amount(self) -> bool:
@@ -78,31 +86,77 @@ class PairDiff:
 
 def compare_reports(before: Path, after: Path) -> PairDiff:
     old, new = load_report(before), load_report(after)
-    statements = _statement_concepts(before)
-    for concept, codes in _statement_concepts(after).items():
-        statements.setdefault(concept, set()).update(codes)
+    statements: dict[str, set[str]] = defaultdict(set)
+    for path, report in ((before, old), (after, new)):
+        for concept, codes in _statement_concepts(path, report).items():
+            statements[concept].update(codes)
     labels = {_current(name): label for name, label in (old.labels | new.labels).items()}
-    return _compare(_amounts(old, statements), _amounts(new, statements), statements, labels)
+    amounts = _amounts(old, statements), _amounts(new, statements)
+    return PairDiff(
+        _changes(*amounts, statements, labels),
+        compared=len(amounts[0].keys() & amounts[1].keys()),
+        formulas=_changed_formulas(old, new),
+        assets=_total_assets(amounts[0]),
+    )
 
 
-def _statement_concepts(path: Path) -> dict[str, set[str]]:
-    """표시 링크베이스에서 항목이 어느 재무제표에 놓였는지 읽는다."""
+def _changed_formulas(old: XbrlReport, new: XbrlReport) -> int:
+    before, after = (
+        {
+            (relation.role_uri.rpartition("role-")[2], _current(relation.total)): {
+                (_current(item.concept), item.weight) for item in relation.items
+            }
+            for relation in report.relations
+        }
+        for report in (old, new)
+    )
+    return sum(before[key] != after[key] for key in before.keys() & after.keys())
+
+
+def _total_assets(amounts: Mapping[FactKey, Fact]) -> Decimal | None:
+    found = [
+        (key[1].end, not any(name.endswith("_SeparateMember") for _, name in key[2]), fact.value)
+        for key, fact in amounts.items()
+        if key[0] == "ifrs-full_Assets" and fact.value is not None
+    ]
+    return max(found)[2] if found else None
+
+
+def _statement_concepts(path: Path, report: XbrlReport) -> dict[str, set[str]]:
+    """재무제표 본문에 놓인 항목과 그 재무제표. 어느 표인지 모르면 빈 집합이다."""
     found: dict[str, set[str]] = defaultdict(set)
     with zipfile.ZipFile(path) as archive:
-        names = [
-            name
-            for name in archive.namelist()
-            if name.endswith("_pre.xml") or re.split(r"[\\/]", name)[-1].startswith("pre_ifrs_for_")
-        ]
-        if len(names) != 1:
-            raise XbrlFormatError(f"표시 링크베이스가 하나가 아니다: {names}")
+        name, legacy = _presentation(archive)
         parser = etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)
-        root = etree.fromstring(archive.read(names[0]), parser)
+        root = etree.fromstring(archive.read(name), parser)
+    if legacy:
+        # 2022 사업연도까지의 공시에는 주석 금액이 없다. 표시 링크베이스는 기본 양식에서
+        # 바꾼 것만 적어 놓아, 거기에 없는 항목도 재무제표 본문에 있다.
+        for fact in report.facts:
+            found[_current(fact.concept)]
+        for relation in report.relations:
+            if match := _STATEMENT_ROLE.search(relation.role_uri):
+                for concept in (relation.total, *(item.concept for item in relation.items)):
+                    found[_current(concept)].add(match[1])
     for link in root.iterfind(f"{{{LINK}}}presentationLink"):
         if match := _STATEMENT_ROLE.search(required(link, f"{{{XLINK}}}role")):
             for concept in locators(link).values():
                 found[_current(concept)].add(match[1])
     return dict(found)
+
+
+def _presentation(archive: zipfile.ZipFile) -> tuple[str, bool]:
+    """표시 링크베이스의 파일 이름과, 2022 사업연도까지의 구조인지."""
+    names = {
+        name: re.split(r"[\\/]", name)[-1].startswith("pre_ifrs_for_")
+        for name in archive.namelist()
+    }
+    found = [
+        (name, legacy) for name, legacy in names.items() if legacy or name.endswith("_pre.xml")
+    ]
+    if len(found) != 1:
+        raise XbrlFormatError(f"표시 링크베이스가 하나가 아니다: {[name for name, _ in found]}")
+    return found[0]
 
 
 def _amounts(report: XbrlReport, statements: Mapping[str, set[str]]) -> dict[FactKey, Fact]:
@@ -128,20 +182,20 @@ def _current(concept: str) -> str:
     return re.sub(r"^ifrs_", "ifrs-full_", concept)
 
 
-def _compare(
+def _changes(
     old: Mapping[FactKey, Fact],
     new: Mapping[FactKey, Fact],
     statements: Mapping[str, set[str]],
     labels: Mapping[str, str],
-) -> PairDiff:
+) -> tuple[Change, ...]:
     differing = [
         key for key in dict.fromkeys([*old, *new]) if _value(old.get(key)) != _value(new.get(key))
     ]
     # 0을 새로 적거나 지운 것은 금액이 달라진 것이 아니다.
     differing = [k for k in differing if _value(old.get(k)) or _value(new.get(k))]
     # 한 자리에서 사라진 금액이 다른 자리에 나타나면 자리를 옮긴 것이다.
-    moved = _values(old, differing) & _values(new, differing)
-    changes = tuple(
+    moves = _Moves.find(old, new, differing)
+    return tuple(
         Change(
             concept=key[0],
             label=labels.get(key[0], key[0]),
@@ -150,27 +204,74 @@ def _compare(
             dimensions=key[2],
             before=_value(old.get(key)),
             after=_value(new.get(key)),
-            pattern=_pattern(old.get(key), new.get(key), moved),
+            pattern=_pattern(key, old.get(key), new.get(key), moves),
         )
         for key in differing
     )
-    return PairDiff(changes, len(old.keys() & new.keys()))
 
 
-def _values(amounts: Mapping[FactKey, Fact], keys: Iterable[FactKey]) -> set[Decimal]:
-    return {value for key in keys if (value := _value(amounts.get(key)))}
+@dataclass(frozen=True, slots=True)
+class _Moves:
+    """금액 → 고친 뒤(before가 옮겨 간 곳)와 고치기 전(after가 옮겨 온 곳)의 자리."""
+
+    old: Mapping[Decimal, list[FactKey]]
+    new: Mapping[Decimal, list[FactKey]]
+    differing: frozenset[FactKey]
+
+    @classmethod
+    def find(
+        cls, old: Mapping[FactKey, Fact], new: Mapping[FactKey, Fact], differing: list[FactKey]
+    ) -> Self:
+        return cls(_places(old), _places(new), frozenset(differing))
+
+    def pattern(
+        self, key: FactKey, before: Decimal | None, after: Decimal | None
+    ) -> Pattern | None:
+        places = [
+            *(self.new.get(before, ()) if before else ()),
+            *(self.old.get(after, ()) if after else ()),
+        ]
+        kinds = {self._kind(key, place) for place in places if place != key}
+        order = (Pattern.PERIOD, Pattern.SCOPE, Pattern.ITEM, Pattern.COLUMN)
+        return next((pattern for pattern in order if pattern in kinds), None)
+
+    def _kind(self, key: FactKey, place: FactKey) -> Pattern | None:
+        concept, period, dimensions, _ = key
+        same = concept == place[0], period == place[1], dimensions == place[2]
+        if same == (True, False, True):
+            return Pattern.PERIOD
+        if same == (True, True, False) and _component(dimensions) == _component(place[2]):
+            return Pattern.SCOPE
+        if place not in self.differing:
+            # 합계와 세부 항목처럼 원래 금액이 같은 자리가 많아, 함께 고친 자리만 본다.
+            return None
+        if same == (False, True, True):
+            return Pattern.ITEM
+        return Pattern.COLUMN if same == (True, True, False) else None
+
+
+def _component(dimensions: frozenset[tuple[str, str]]) -> frozenset[tuple[str, str]]:
+    return frozenset(pair for pair in dimensions if pair[0] != SCOPE_AXIS)
+
+
+def _places(amounts: Mapping[FactKey, Fact]) -> dict[Decimal, list[FactKey]]:
+    places: dict[Decimal, list[FactKey]] = defaultdict(list)
+    for key, fact in amounts.items():
+        if fact.value:
+            places[fact.value].append(key)
+    return places
 
 
 def _value(fact: Fact | None) -> Decimal | None:
     return fact.value if fact is not None else None
 
 
-def _pattern(old: Fact | None, new: Fact | None, moved: set[Decimal]) -> Pattern:
+def _pattern(key: FactKey, old: Fact | None, new: Fact | None, moves: _Moves) -> Pattern:
     before, after = _value(old), _value(new)
     if before and after and before == -after:
         return Pattern.SIGN
-    if before in moved or after in moved:
-        return Pattern.MOVED
+    if (moved := moves.pattern(key, before, after)) is not None:
+        return moved
     if not before:
         return Pattern.ADDED
     if not after:

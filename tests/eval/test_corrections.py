@@ -12,7 +12,16 @@ from eval.corrections.collect import Status, chains, collect_one, report_title, 
 from eval.corrections.diff import Pattern, compare_reports
 from eval.corrections.notice import NoticeFormatError, decode_document, read_notice
 from eval.corrections.reason import Reason, classify_reasons
-from tests.xbrl_builder import NAMESPACES, FactSpec, RelationSpec, ReportSpec, members, write_zip
+from tests.xbrl_builder import (
+    NAMESPACES,
+    SEPARATE,
+    FactSpec,
+    RelationSpec,
+    ReportSpec,
+    legacy_members,
+    members,
+    write_zip,
+)
 from worker.collectors.opendart import DartNotFoundError, Filing, OpenDartClient
 
 HEADER = "<TR><TH>항 목</TH><TH>정정사유 </TH><TH>정 정 전</TH><TH>정 정 후</TH></TR>"
@@ -128,12 +137,17 @@ def test_classifies_reason_by_words(reason: str, expected: Reason) -> None:
 ROLES = {"ifrs_Assets": "D210000", "ifrs-full_Assets": "D210000", "ifrs-full_Equity": "D610000"}
 
 
-def _report(path: Path, *facts: FactSpec, namespaces: dict[str, str] | None = None) -> Path:
+def _report(
+    path: Path,
+    *facts: FactSpec,
+    namespaces: dict[str, str] | None = None,
+    weight: str = "1",
+) -> Path:
     concepts = {fact.concept.replace(":", "_") for fact in facts}
     files = members(
         ReportSpec(
             facts,
-            [RelationSpec("a_T", {"a_I": "1"})],
+            [RelationSpec("a_T", {"a_I": weight})],
             namespaces=NAMESPACES | (namespaces or {}),
         )
     )
@@ -180,12 +194,77 @@ def test_names_the_shape_of_a_change(
     assert result.has_changed_amount is (expected not in {Pattern.ADDED, Pattern.REMOVED})
 
 
-def test_same_amount_under_another_item_is_a_move(tmp_path: Path) -> None:
+PRIOR, COMPONENT = "2024-12-31", "ifrs-full:RetainedEarningsMember"
+
+
+@pytest.mark.parametrize(
+    ("before", "after", "expected"),
+    [
+        (
+            [FactSpec("ifrs-full:Assets", "7000000")],
+            [FactSpec("ifrs-full:Equity", "7000000")],
+            {Pattern.ITEM},
+        ),
+        (
+            [
+                FactSpec("ifrs-full:Assets", "7000000"),
+                FactSpec("ifrs-full:Assets", "7000000", period=PRIOR),
+            ],
+            [
+                FactSpec("ifrs-full:Assets", "9100000"),
+                FactSpec("ifrs-full:Assets", "7000000", period=PRIOR),
+            ],
+            {Pattern.PERIOD},
+        ),
+        (
+            [
+                FactSpec("ifrs-full:Assets", "7000000"),
+                FactSpec("ifrs-full:Assets", "7000000", member=SEPARATE),
+            ],
+            [
+                FactSpec("ifrs-full:Assets", "9100000"),
+                FactSpec("ifrs-full:Assets", "7000000", member=SEPARATE),
+            ],
+            {Pattern.SCOPE},
+        ),
+        (
+            [FactSpec("ifrs-full:Equity", "7000000")],
+            [FactSpec("ifrs-full:Equity", "7000000", component=COMPONENT)],
+            {Pattern.COLUMN},
+        ),
+    ],
+)
+def test_names_where_a_misplaced_amount_belongs(
+    tmp_path: Path, before: list[FactSpec], after: list[FactSpec], expected: set[Pattern]
+) -> None:
     result = compare_reports(
-        _report(tmp_path / "a.zip", FactSpec("ifrs-full:Assets", "7000000")),
-        _report(tmp_path / "b.zip", FactSpec("ifrs-full:Equity", "7000000")),
+        _report(tmp_path / "a.zip", *before), _report(tmp_path / "b.zip", *after)
     )
-    assert [change.pattern for change in result.changes] == [Pattern.MOVED, Pattern.MOVED]
+    assert {change.pattern for change in result.changes} == expected
+
+
+def test_equal_amount_that_was_not_corrected_is_not_a_move(tmp_path: Path) -> None:
+    equity = FactSpec("ifrs-full:Equity", "7000000")
+    result = compare_reports(
+        _report(tmp_path / "a.zip", FactSpec("ifrs-full:Assets", "7000000"), equity),
+        _report(tmp_path / "b.zip", FactSpec("ifrs-full:Assets", "9100000"), equity),
+    )
+    assert [change.pattern for change in result.changes] == [Pattern.AMOUNT]
+
+
+def test_counts_changed_formulas_and_keeps_consolidated_assets(tmp_path: Path) -> None:
+    facts = [
+        FactSpec("ifrs-full:Assets", "9000000"),
+        FactSpec("ifrs-full:Assets", "8000000", member=SEPARATE),
+        FactSpec("ifrs-full:Assets", "9900000", period=PRIOR),
+    ]
+    result = compare_reports(
+        _report(tmp_path / "a.zip", *facts, weight="1"),
+        _report(tmp_path / "b.zip", *facts, weight="-1"),
+    )
+    assert result.changes == ()
+    assert result.formulas == 1
+    assert result.assets == Decimal(9000000)
 
 
 def test_new_prefix_of_the_same_item_is_not_a_change(tmp_path: Path) -> None:
@@ -194,6 +273,31 @@ def test_new_prefix_of_the_same_item_is_not_a_change(tmp_path: Path) -> None:
     result = compare_reports(before, _report(tmp_path / "b.zip", assets[1]))
     assert result.changes == ()
     assert result.compared == 1
+
+
+def test_legacy_filing_lists_only_changed_items(tmp_path: Path) -> None:
+    role = "http://dart.fss.or.kr/role/ifrs/dart_2013-02-01_role-D210000"
+    spaces = {"dart": "http://dart.fss.or.kr/taxonomy/2013-02-01/ifrs/dart", "ifrs": "http://old"}
+    paths = [
+        write_zip(
+            tmp_path / f"{value}.zip",
+            legacy_members(
+                ReportSpec(
+                    [FactSpec("ifrs:Assets", value), FactSpec("ifrs:Unlisted", value)],
+                    [RelationSpec("ifrs_Assets", {"ifrs_CurrentAssets": "1"}, role=role)],
+                    namespaces=spaces,
+                ),
+                presented=[role],
+            ),
+        )
+        for value in ("5000000", "-5000000")
+    ]
+    result = compare_reports(*paths)
+    assert {change.concept: change.statements for change in result.changes} == {
+        "ifrs-full_Assets": ("재무상태표",),
+        "ifrs-full_Unlisted": (),
+    }
+    assert result.assets == Decimal(5000000)
 
 
 def test_notes_and_missing_zeros_are_ignored(tmp_path: Path) -> None:

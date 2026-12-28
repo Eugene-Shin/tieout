@@ -13,8 +13,11 @@ import argparse
 import json
 import sys
 from collections import Counter
-from collections.abc import Iterable, Iterator, Sequence
+from collections.abc import Sequence
+from concurrent.futures import ProcessPoolExecutor
+from decimal import Decimal
 from enum import StrEnum
+from itertools import repeat
 from pathlib import Path
 from typing import Any
 
@@ -77,35 +80,33 @@ def main_pattern(changes: Sequence[Change]) -> Pattern:
     return pattern if count * 2 >= len(patterns) else Pattern.AMOUNT
 
 
-def build_rows(collected: Iterable[Collected], raw: Path) -> Iterator[dict[str, Any]]:
-    for pair in collected:
-        if pair.status is not Status.PAIR or pair.before is None:
-            continue
-        notice = read_notice(decode_document((raw / "notice" / f"{pair.after}.xml").read_bytes()))
-        reason = reason_of(notice)
-        row: dict[str, Any] = {
-            "corp": pair.corp_code,
-            "name": pair.corp_name,
-            "report": pair.report_name,
-            "before": pair.before,
-            "after": pair.after,
-            "reason": reason.value,
-            "reason_text": list(notice.reasons),
-            "items": [item.item for item in notice.items],
-            "ordered": any(item.ordered for item in notice.items),
-        }
-        try:
-            diff = compare_reports(_xbrl(raw, pair.before), _xbrl(raw, pair.after))
-        except XbrlFormatError as problem:
-            yield {**row, "kind": None, "problem": str(problem)}
-            continue
-        yield {
-            **row,
-            "kind": kind_of(diff, reason).value,
-            "compared": diff.compared,
-            "pattern": main_pattern(diff.changes).value if diff.changes else None,
-            "changes": [_change(change) for change in diff.changes],
-        }
+def build_row(pair: Collected, raw: Path) -> dict[str, Any]:
+    notice = read_notice(decode_document((raw / "notice" / f"{pair.after}.xml").read_bytes()))
+    reason = reason_of(notice)
+    row: dict[str, Any] = {
+        "corp": pair.corp_code,
+        "name": pair.corp_name,
+        "report": pair.report_name,
+        "before": pair.before,
+        "after": pair.after,
+        "reason": reason.value,
+        "reason_text": list(notice.reasons),
+        "items": [item.item for item in notice.items],
+        "ordered": any(item.ordered for item in notice.items),
+    }
+    try:
+        diff = compare_reports(_xbrl(raw, pair.before or ""), _xbrl(raw, pair.after))
+    except XbrlFormatError as problem:
+        return {**row, "kind": None, "problem": str(problem)}
+    return {
+        **row,
+        "kind": kind_of(diff, reason).value,
+        "compared": diff.compared,
+        "formulas": diff.formulas,
+        "assets": None if diff.assets is None else str(diff.assets),
+        "pattern": main_pattern(diff.changes).value if diff.changes else None,
+        "changes": [_change(change) for change in diff.changes],
+    }
 
 
 def _xbrl(raw: Path, rcept_no: str) -> Path:
@@ -142,11 +143,16 @@ def _distribution(rows: Sequence[dict[str, Any]]) -> dict[str, Any]:
         "회사 수": len({row["corp"] for row in rows}),
         "사유": Counter(row["reason"] for row in rows),
         "대표 모양": Counter(row["pattern"] for row in rows),
+        "그 모양이 하나라도 있는 짝": Counter(
+            pattern for row in rows for pattern in {c["pattern"] for c in row["changes"]}
+        ),
+        "계산식을 고친 짝": sum(row["formulas"] > 0 for row in rows),
         "고친 재무제표": Counter(
             name
             for row in rows
             for name in {s for change in row["changes"] for s in change["statements"]}
         ),
+        "자산총계": Counter(_assets_band(row["assets"]) for row in rows),
         "바뀐 금액 수": Counter(_size(len(row["changes"])) for row in rows),
         "접수 연도": Counter(row["after"][:4] for row in rows),
         "정정요구·명령": sum(row["ordered"] for row in rows),
@@ -155,6 +161,14 @@ def _distribution(rows: Sequence[dict[str, Any]]) -> dict[str, Any]:
 
 def _size(changes: int) -> str:
     return "1~3개" if changes <= 3 else "4~20개" if changes <= 20 else "21개 이상"
+
+
+def _assets_band(assets: str | None) -> str:
+    if assets is None:
+        return "알 수 없음"
+    hundred_million = Decimal(assets) / 10**8
+    bands = ((1_000, "1천억 원 미만"), (5_000, "5천억 원 미만"), (20_000, "2조 원 미만"))
+    return next((name for limit, name in bands if hundred_million < limit), "2조 원 이상")
 
 
 def main(arguments: Sequence[str] | None = None) -> int:
@@ -169,7 +183,9 @@ def main(arguments: Sequence[str] | None = None) -> int:
         for row in json.loads(path.read_text(encoding="utf-8"))["train"]
     }
     collected = [row for row in load_collected(COLLECTED) if row.corp_code not in trained]
-    rows = list(build_rows(collected, RAW))
+    pairs = [row for row in collected if row.status is Status.PAIR]
+    with ProcessPoolExecutor() as pool:
+        rows = list(pool.map(build_row, pairs, repeat(RAW), chunksize=8))
     companies = [
         {key: row[key] for key in ("corp", "name", "before", "after", "kind")} for row in rows
     ]
