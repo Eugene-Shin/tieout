@@ -7,7 +7,7 @@ import pytest
 
 from tests.training.samples import broken, clean
 from training.problem import Cause
-from training.rewards.verification import RewardFunction, score
+from training.rewards.verification import MAX_REWARD, RewardFunction, score
 
 RIGHT = {
     "has_error": True,
@@ -32,29 +32,41 @@ def text(answer: dict[str, Any], **changes: object) -> str:
 @pytest.mark.parametrize(
     ("changes", "reward"),
     [
-        ({}, 3),
-        ({"row": "R02"}, 2),
-        ({"recalculated": "1,204,000,000"}, 2),
-        ({"cause": "부호 오류"}, 3),
-        ({"evidence": ["R09"]}, 2),
-        ({"row": "R09"}, 1),
-        ({"has_error": False, "row": None, "cause": "오류 없음"}, 1),
+        ({}, 2),
+        # 다른 행을 짚었고 그 행에는 전기 수치 복사가 성립하지 않는다.
+        ({"row": "R02"}, -1),
+        ({"recalculated": "1,204,000,000"}, 1),
+        # 행은 맞았지만 원인이 틀렸고 그 행에 성립하지도 않는다.
+        ({"cause": "부호 오류"}, 0),
+        ({"evidence": ["R09"]}, 1),
+        ({"row": "R09"}, -1),
+        ({"has_error": False, "row": None, "cause": "오류 없음"}, 0),
+        ({"row": None, "cause": "목록에 없음"}, 0),
     ],
 )
 def test_reward_on_a_broken_table(changes: dict[str, Any], reward: int) -> None:
     assert score(broken(), text(RIGHT, **changes)).reward == reward
 
 
+def test_the_cause_counts_only_on_the_right_row() -> None:
+    right = score(broken(), text(RIGHT))
+    assert (right.located, right.cause, right.reward) == (True, True, MAX_REWARD)
+    elsewhere = score(broken(), text(RIGHT, row="R02"))
+    assert elsewhere.cause
+    assert elsewhere.reward < 0
+
+
+def test_unlisted_is_the_full_answer_when_no_listed_cause_fits() -> None:
+    unlisted = broken().model_copy(update={"cause": Cause.UNLISTED, "row": None})
+    assert score(unlisted, text(RIGHT, row=None, cause="목록에 없음")).reward == MAX_REWARD
+    assert score(unlisted, text(RIGHT)).reward == 0
+
+
 def test_a_false_alarm_costs_two_points() -> None:
-    assert score(clean(), text(NORMAL)).reward == 2
+    assert score(clean(), text(NORMAL)).reward == MAX_REWARD
     alarm = score(clean(), text(NORMAL, has_error=True, row="R02", cause="부호 오류"))
     assert alarm.false_alarm
-    assert alarm.reward == -1
-
-
-def test_the_cause_is_recorded_without_changing_the_reward() -> None:
-    assert score(broken(), text(RIGHT)).cause
-    assert not score(broken(), text(RIGHT, cause="부호 오류")).cause
+    assert alarm.reward == -2
 
 
 @pytest.mark.parametrize(
@@ -80,15 +92,15 @@ def test_a_malformed_answer_scores_zero(content: str) -> None:
 
 @pytest.mark.parametrize("explanation", [None, 3, ["근거"]])
 def test_the_explanation_does_not_change_the_score(explanation: object) -> None:
-    assert score(broken(), text(RIGHT, explanation=explanation)).reward == 3
+    assert score(broken(), text(RIGHT, explanation=explanation)).reward == MAX_REWARD
 
 
 def test_a_fenced_answer_is_accepted() -> None:
-    assert score(broken(), f"```json\n{text(RIGHT)}\n```").reward == 3
+    assert score(broken(), f"```json\n{text(RIGHT)}\n```").reward == MAX_REWARD
 
 
 def test_a_number_may_be_written_as_a_json_number() -> None:
-    assert score(broken(), text(RIGHT, recalculated=1166000000)).reward == 3
+    assert score(broken(), text(RIGHT, recalculated=1166000000)).reward == MAX_REWARD
 
 
 def test_the_trl_reward_function_scores_logs_and_records(tmp_path: Path) -> None:
@@ -105,11 +117,11 @@ def test_the_trl_reward_function_scores_logs_and_records(tmp_path: Path) -> None
         log_metric=metrics.__setitem__,
         trainer_state=SimpleNamespace(global_step=7),
     )
-    assert rewards == [3.0, 0.0]
+    assert rewards == [2.0, 0.0]
     assert metrics["형식 맞음"] == 0.5
     rows = [json.loads(row) for row in path.read_text(encoding="utf-8").splitlines()]
     assert [(r["step"], r["id"], r["reward"], r["solved"], r["tokens"]) for r in rows] == [
-        (7, "P2", 3, True, 3),
+        (7, "P2", 2, True, 3),
         (7, "P1", 0, False, 1),
     ]
 

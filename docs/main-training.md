@@ -55,6 +55,21 @@ uv run python -m training.datasets.earlier --companies train-companies.json \
     --years 2025 2024 2023 --out data/training/earlier.json
 ```
 
+## 원인 추정 보상
+
+시험 학습의 보상(docs/pilot-training.md)에서 바꿨다. 오류 유무와 재계산은 서비스에서 코드가 하므로 맞혀도 점수를 주지 않고, 원인은 행을 맞혔을 때만 점수에 넣는다. 정의는 `training/rewards/verification.py`.
+
+| 구성 | 보상 |
+|---|---|
+| 잘못 적힌 행이 맞음 | +1 |
+| 행이 맞고 원인도 맞음 | +1 |
+| "목록에 없음" 문제에서 "목록에 없음"을 고름 | +2 |
+| 표에 없는 행을 적음 | -1 |
+| 다시 계산한 합계를 표에서 옮겨 적지 않음 | -1 |
+| 그 행에 성립하지 않는 원인(코드 확인 실패) | -1 |
+| 정상인 표를 오류라고 함 | -2 |
+| 형식 위반 | 전체 0 |
+
 ## 설정을 정하는 기준
 
 `training/plan.py`가 시험 결과만으로 정하고, 이유를 `data/training/runs/plan/plan.md`에 남긴다.

@@ -1,15 +1,19 @@
-"""검증 우선 RL의 보상. 숫자와 판정은 문제를 규칙 엔진으로 다시 돌려 얻는다.
+"""원인 추정의 보상. 숫자와 판정은 문제를 규칙 엔진으로 다시 돌려 얻는다(유진 승인, 12-29).
 
 | 구성 | 보상 |
 |---|---|
-| 오류 유무가 맞음 | +1 |
-| 오류가 있는 문제에서 잘못 적힌 행이 맞음 | +1 |
-| 재계산 값이 규칙 엔진 값과 같음 | +1 |
-| 표에 없는 행을 인용함 | -1 |
+| 잘못 적힌 행이 맞음 | +1 |
+| 행이 맞고 원인도 맞음 | +1 |
+| "목록에 없음" 문제에서 "목록에 없음"을 고름 | +2 |
+| 정상인 표를 "오류 없음"이라고 함 | +2 |
+| 표에 없는 행을 적음 | -1 |
+| 다시 계산한 합계를 표에서 옮겨 적지 않음 | -1 |
+| 그 행에 성립하지 않는 원인(코드 확인 실패) | -1 |
 | 정상인 표를 오류라고 함 | -2 |
 | 형식 위반 | 전체 0 |
 
-원인은 맞았는지 기록만 한다. 원인 설명은 그다음 단계인 생성 RL에서 보상에 넣는다.
+오류 유무와 재계산은 서비스에서 코드가 하므로 맞혀도 점수를 주지 않는다. 서비스는 합계가 맞지
+않는 표만 모델에 묻는다. 원인 설명 문장은 점수에 넣지 않는다.
 """
 
 import json
@@ -19,10 +23,11 @@ from pathlib import Path
 from statistics import mean
 from typing import Any, Protocol
 
-from training.problem import Problem
+from training.problem import Cause, Problem
 from worker.harness.prompt import parse
+from worker.verifier.error_cause import is_possible
 
-MAX_REWARD = 3
+MAX_REWARD = 2
 
 
 @dataclass(frozen=True, slots=True)
@@ -30,16 +35,19 @@ class Score:
     well_formed: bool
     detected: bool = False
     located: bool = False
+    cause: bool = False
     recalculated: bool = False
     invented_row: bool = False
+    impossible: bool = False
     false_alarm: bool = False
-    # 보상에 넣지 않는다.
-    cause: bool = False
+    # 행을 짚지 않고 맞히는 답(목록에 없음, 오류 없음).
+    unplaced: bool = False
 
     @property
     def reward(self) -> int:
-        gained = self.detected + self.located + self.recalculated
-        return gained - self.invented_row - 2 * self.false_alarm
+        gained = 2 if self.unplaced else self.located + (self.located and self.cause)
+        lost = self.invented_row + (not self.recalculated) + self.impossible
+        return gained - lost - 2 * self.false_alarm if self.well_formed else 0
 
 
 def score(problem: Problem, content: str) -> Score:
@@ -48,20 +56,24 @@ def score(problem: Problem, content: str) -> Score:
         return Score(well_formed=False)
     has_error = problem.has_error()
     cited = {*answer.evidence, *([answer.row] if answer.row is not None else [])}
+    checked = has_error and answer.row is not None and answer.row in problem.row_ids
+    unplaced = answer.cause is problem.cause and problem.cause in (Cause.UNLISTED, Cause.NONE)
     return Score(
         well_formed=True,
         detected=answer.has_error == has_error,
         located=has_error and answer.row in problem.rows,
+        cause=answer.cause is problem.cause,
         recalculated=answer.recalculated == problem.recalculation().computed,
         invented_row=not cited <= set(problem.row_ids),
+        impossible=checked and not is_possible(problem, answer.cause, answer.row or ""),
         false_alarm=answer.has_error and not has_error,
-        cause=answer.cause is problem.cause,
+        unplaced=unplaced,
     )
 
 
 def solved(problem: Problem, result: Score) -> bool:
-    """오류 유무와 위치를 모두 맞혔다. 난이도 필터가 쓴다."""
-    return result.detected and (result.located or not problem.has_error())
+    """받을 수 있는 점수를 모두 받았다. 난이도 필터와 풀이 예시가 쓴다."""
+    return result.reward == MAX_REWARD
 
 
 class TrainerState(Protocol):
