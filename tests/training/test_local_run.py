@@ -319,6 +319,7 @@ def test_pilot_grpo_uses_the_answer_length_the_main_run_will_use(machine: Machin
 def test_the_main_run_adds_mapping_and_long_answers_when_planned(machine: Machine) -> None:
     (machine.root / "data/training/mapping").mkdir(parents=True)
     (machine.root / "data/training/mapping/eval.jsonl").write_text("{}", encoding="utf-8")
+    (machine.root / "data/training/mapping/eval-service.jsonl").write_text("{}", encoding="utf-8")
     machine.python(
         PLAN.replace("SFT", "true") + '\nif [[ "$*" == *training.plan* && "$*" != *--out* ]]; then '
         "echo '--role 항목 매핑' > data/training/runs/plan/sample-mapping.args; "
@@ -327,7 +328,7 @@ def test_the_main_run_adds_mapping_and_long_answers_when_planned(machine: Machin
     result = machine.run("main")
     assert result.returncode == 0, result.stdout
     states = {path.stem for path in (machine.root / "state").glob("*.done")}
-    assert {"sample-mapping", "sample-long", "eval-base-mapping", "eval-final-mapping"} <= states
+    assert {"sample-mapping", "sample-long", "eval-base-mapping", "eval-final-service"} <= states
     calls = machine.called()
     assert "data/training/runs/plan/long.jsonl data/training/runs/sample-long" in calls
     assert "--max-tokens 32768" in calls

@@ -278,6 +278,11 @@ evaluate() {
     gpu_stage "$name-mapping" 3h $PY training.sample $MAPPING/eval.jsonl $RUNS/$name-mapping \
       --role "항목 매핑" --answers 4 --max-tokens "$length" "$@" || return
   fi
+  # 서비스와 같은 후보 수로 만든 매핑 평가. 위 평가와 점수를 섞지 않고 따로 적는다.
+  if [[ -f $MAPPING/eval-service.jsonl ]]; then
+    gpu_stage "$name-service" 3h $PY training.sample $MAPPING/eval-service.jsonl \
+      $RUNS/$name-service --role "항목 매핑" --answers 4 --max-tokens "$length" "$@" || return
+  fi
 }
 
 case $MODE in
