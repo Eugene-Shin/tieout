@@ -1,0 +1,202 @@
+"""계산 링크베이스 검증: 보고서가 스스로 선언한 합계가 맞는지 다시 더한다."""
+
+from collections import defaultdict
+from collections.abc import Sequence
+from dataclasses import dataclass
+from decimal import Decimal
+
+from worker.parsing.model import CalculationRelation, Fact, Period, Scope, XbrlReport
+from worker.verifier.finding import Evidence, Finding, Recalculation, Verdict
+from worker.verifier.interval import Interval, sum_intervals, total
+from worker.verifier.rule import Rule, Tier
+
+SCOPE_AXIS = "ifrs-full_ConsolidatedAndSeparateFinancialStatementsAxis"
+SCOPE_MEMBERS = {
+    Scope.CONSOLIDATED: "ifrs-full_ConsolidatedMember",
+    Scope.SEPARATE: "ifrs-full_SeparateMember",
+}
+
+_MISMATCH_VERDICT = {
+    Tier.A: Verdict.ERROR,
+    Tier.B: Verdict.ERROR,
+    Tier.C: Verdict.POSSIBLE,
+    Tier.D: Verdict.REVIEW,
+}
+
+type _Key = tuple[str, Period, str]
+
+
+class _Unusable(Exception):
+    """값이 있지만 비교에 쓸 수 없다. 메시지가 '검증 불가'의 이유가 된다."""
+
+
+@dataclass(frozen=True, slots=True)
+class _Amount:
+    fact: Fact
+    value: Decimal
+    interval: Interval
+
+
+def verify_calculations(report: XbrlReport, rule: Rule) -> tuple[Finding, ...]:
+    """모든 계산 관계를 보고된 모든 기간에 대해 검증한다."""
+    findings: list[Finding] = []
+    facts_by_scope = {scope: _statement_facts(report, scope) for scope in Scope}
+    for relation in report.relations:
+        if relation.scope is None:
+            # 연결·별도를 모르면 어느 값과 비교할지 정할 수 없다. 추측하지 않는다.
+            findings.append(
+                _not_verifiable(report, rule, relation, None, "연결·별도 구분을 알 수 없음")
+            )
+            continue
+        if relation.scope not in rule.applies_to.scopes:
+            continue
+        findings.extend(_verify_relation(report, rule, relation, facts_by_scope[relation.scope]))
+    return tuple(findings)
+
+
+def _statement_facts(report: XbrlReport, scope: Scope) -> dict[_Key, list[Fact]]:
+    """재무제표 본문 값: 연결·별도 외의 다른 차원이 붙지 않은 사실값."""
+    dimensions = frozenset({(SCOPE_AXIS, SCOPE_MEMBERS[scope])})
+    facts: dict[_Key, list[Fact]] = defaultdict(list)
+    for fact in report.facts:
+        if fact.context.dimensions == dimensions:
+            facts[(fact.concept, fact.context.period, fact.unit)].append(fact)
+    return facts
+
+
+def _verify_relation(
+    report: XbrlReport,
+    rule: Rule,
+    relation: CalculationRelation,
+    facts: dict[_Key, list[Fact]],
+) -> list[Finding]:
+    concepts = {relation.total, *(item.concept for item in relation.items)}
+    bindings = sorted(
+        {(period, unit) for concept, period, unit in facts if concept in concepts},
+        key=lambda binding: (str(binding[0]), binding[1]),
+    )
+    if not bindings:
+        return [_not_verifiable(report, rule, relation, None, "합계와 세부 항목이 모두 없음")]
+    return [
+        _verify_binding(report, rule, relation, facts, period, unit) for period, unit in bindings
+    ]
+
+
+def _verify_binding(
+    report: XbrlReport,
+    rule: Rule,
+    relation: CalculationRelation,
+    facts: dict[_Key, list[Fact]],
+    period: Period,
+    unit: str,
+) -> Finding:
+    try:
+        reported = _amount(facts.get((relation.total, period, unit), ()))
+        items = [(i, _amount(facts.get((i.concept, period, unit), ()))) for i in relation.items]
+    except _Unusable as problem:
+        return _not_verifiable(report, rule, relation, period, str(problem))
+
+    present = [(item, amount) for item, amount in items if amount is not None]
+    missing = tuple(item.concept for item, amount in items if amount is None)
+    if reported is None:
+        return _not_verifiable(report, rule, relation, period, "합계 항목이 없음", missing)
+    if not present:
+        return _not_verifiable(report, rule, relation, period, "세부 항목이 모두 없음", missing)
+
+    interval = sum_intervals(amount.interval.scaled(item.weight) for item, amount in present)
+    computed = total(amount.value * item.weight for item, amount in present)
+    difference = total((reported.value, -computed))
+    recalculation = Recalculation(
+        reported=reported.value,
+        computed=computed,
+        difference=difference,
+        tolerance=total((reported.interval.half_width, interval.half_width)),
+        expression=_expression([(item.weight, amount.value) for item, amount in present], computed),
+    )
+    verdict, reason = _judge(rule, reported.interval.overlaps(interval), missing)
+    return Finding(
+        rule_id=rule.id,
+        rule_version=rule.version,
+        verdict=verdict,
+        statement=relation.role_name,
+        scope=relation.scope,
+        period=period,
+        total_concept=relation.total,
+        total_label=report.label(relation.total),
+        reason=reason,
+        recalculation=recalculation,
+        evidence=(
+            _evidence(report, reported.fact, Decimal(1), reported.value),
+            *(_evidence(report, a.fact, item.weight, a.value) for item, a in present),
+        ),
+        missing=missing,
+    )
+
+
+def _judge(rule: Rule, consistent: bool, missing: tuple[str, ...]) -> tuple[Verdict, str]:
+    if consistent:
+        return Verdict.CONSISTENT, "합계가 허용 오차 안에서 맞음"
+    verdict = _MISMATCH_VERDICT[rule.tier]
+    if missing and verdict is Verdict.ERROR:
+        # 빠진 항목이 차이의 원인일 수 있으므로 확정하지 않는다.
+        return Verdict.POSSIBLE, f"합계가 맞지 않지만 세부 항목 {len(missing)}개가 없음"
+    return verdict, "합계가 허용 오차를 넘어 맞지 않음"
+
+
+def _amount(facts: Sequence[Fact]) -> _Amount | None:
+    """같은 항목이 여러 번 보고되면 구간의 교집합을 쓰고, 서로 어긋나면 쓰지 않는다."""
+    if all(fact.value is None for fact in facts):
+        return None
+    result: _Amount | None = None
+    for fact in facts:
+        if fact.value is None:
+            raise _Unusable(f"{fact.concept}: 같은 항목에 값과 빈 값이 함께 보고됨")
+        if fact.precision is None:
+            raise _Unusable(f"{fact.concept}: 정밀도(decimals)가 없어 허용 오차를 정할 수 없음")
+        interval = Interval.of(fact.value, fact.precision)
+        if result is None:
+            result = _Amount(fact, fact.value, interval)
+            continue
+        shared = result.interval.intersection(interval)
+        if shared is None:
+            raise _Unusable(f"{fact.concept}: 같은 항목이 서로 다른 값으로 보고됨")
+        more_precise = interval.half_width < result.interval.half_width
+        base = fact if more_precise else result.fact
+        result = _Amount(base, fact.value if more_precise else result.value, shared)
+    return result
+
+
+def _expression(terms: Sequence[tuple[Decimal, Decimal]], computed: Decimal) -> str:
+    parts: list[str] = []
+    for weight, value in terms:
+        sign = "-" if weight < 0 else "+"
+        factor = "" if abs(weight) == 1 else f"{abs(weight)}×"
+        number = f"({value:,f})" if value < 0 else f"{value:,f}"
+        parts.append(f"{sign} {factor}{number}")
+    return f"{' '.join(parts).removeprefix('+ ')} = {computed:,f}"
+
+
+def _evidence(report: XbrlReport, fact: Fact, weight: Decimal, value: Decimal) -> Evidence:
+    return Evidence(fact.concept, report.label(fact.concept), weight, value, fact.location)
+
+
+def _not_verifiable(
+    report: XbrlReport,
+    rule: Rule,
+    relation: CalculationRelation,
+    period: Period | None,
+    reason: str,
+    missing: tuple[str, ...] = (),
+) -> Finding:
+    return Finding(
+        rule_id=rule.id,
+        rule_version=rule.version,
+        verdict=Verdict.NOT_VERIFIABLE,
+        statement=relation.role_name,
+        scope=relation.scope,
+        period=period,
+        total_concept=relation.total,
+        total_label=report.label(relation.total),
+        reason=reason,
+        missing=missing,
+    )

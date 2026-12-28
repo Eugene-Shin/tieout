@@ -1,0 +1,169 @@
+from decimal import Decimal
+from pathlib import Path
+
+import pytest
+
+from tests.xbrl_builder import (
+    ROLE,
+    ROOT,
+    SEPARATE,
+    FactSpec,
+    RelationSpec,
+    ReportSpec,
+    build,
+    load_case,
+)
+from worker.parsing.model import Scope
+from worker.parsing.xbrl import load_report
+from worker.verifier.calculation import verify_calculations
+from worker.verifier.finding import Finding, Verdict
+from worker.verifier.rule import Rule, Tier, load_rules
+
+ASSETS, CURRENT, NONCURRENT = (
+    "ifrs-full_Assets",
+    "ifrs-full_CurrentAssets",
+    "ifrs-full_NoncurrentAssets",
+)
+RELATION = RelationSpec(ASSETS, {CURRENT: "1", NONCURRENT: "1"})
+
+
+@pytest.fixture
+def rule() -> Rule:
+    (found,) = [r for r in load_rules(ROOT) if r.id == "xbrl-calculation-linkbase"]
+    return found
+
+
+def _verify(tmp_path: Path, rule: Rule, spec: ReportSpec) -> tuple[Finding, ...]:
+    return verify_calculations(load_report(build(tmp_path / "r.zip", spec)), rule)
+
+
+def _facts(total: str, current: str | None, noncurrent: str | None) -> list[FactSpec]:
+    values = {ASSETS: total, CURRENT: current, NONCURRENT: noncurrent}
+    return [FactSpec(concept, value) for concept, value in values.items() if value is not None]
+
+
+@pytest.mark.parametrize("case", ["valid", "violation"])
+def test_rule_cases(tmp_path: Path, rule: Rule, case: str) -> None:
+    spec, expected = load_case(getattr(rule.tests, case))
+    findings = _verify(tmp_path, rule, spec)
+    assert {f.total_concept: f.verdict.value for f in findings} == expected
+
+
+def test_error_carries_everything_needed_to_recheck(tmp_path: Path, rule: Rule) -> None:
+    facts = _facts("1532000000", "601000000", "751000000")
+    (finding,) = _verify(tmp_path, rule, ReportSpec(facts, [RELATION], labels={ASSETS: "자산"}))
+
+    assert finding.verdict is Verdict.ERROR
+    assert (finding.rule_id, finding.rule_version) == (rule.id, rule.version)
+    assert (finding.total_label, finding.scope) == ("자산", Scope.CONSOLIDATED)
+    result = finding.recalculation
+    assert result is not None
+    assert result.difference == 180_000_000
+    assert result.tolerance == 1_500_000
+    assert result.expression == "601,000,000 + 751,000,000 = 1,352,000,000"
+    assert [e.concept for e in finding.evidence] == [ASSETS, CURRENT, NONCURRENT]
+    assert all(e.location.line > 0 for e in finding.evidence)
+
+
+@pytest.mark.parametrize(
+    ("total", "verdict"),
+    [("1353000000", Verdict.CONSISTENT), ("1354000000", Verdict.ERROR)],
+)
+def test_rounding_boundary(tmp_path: Path, rule: Rule, total: str, verdict: Verdict) -> None:
+    # 백만원 단위 항목 2개와 합계 1개의 허용 오차는 1.5백만원이다.
+    facts = _facts(total, "601000000", "751000000")
+    (finding,) = _verify(tmp_path, rule, ReportSpec(facts, [RELATION]))
+    assert finding.verdict is verdict
+
+
+def test_mismatch_with_missing_item_is_not_confirmed(tmp_path: Path, rule: Rule) -> None:
+    facts = _facts("1352000000", "601000000", None)
+    (finding,) = _verify(tmp_path, rule, ReportSpec(facts, [RELATION]))
+    assert finding.verdict is Verdict.POSSIBLE
+    assert finding.missing == (NONCURRENT,)
+
+
+@pytest.mark.parametrize(
+    ("facts", "reason"),
+    [
+        ([FactSpec(CURRENT, "1000000")], "합계 항목이 없음"),
+        ([FactSpec(ASSETS, "1000000")], "세부 항목이 모두 없음"),
+        ([FactSpec("ifrs-full_Revenue", "1000000")], "합계와 세부 항목이 모두 없음"),
+        ([FactSpec(ASSETS, "", nil=True), FactSpec(CURRENT, "1000000")], "합계 항목이 없음"),
+        ([FactSpec(ASSETS, "1", None), FactSpec(CURRENT, "1000000")], "정밀도"),
+        ([FactSpec(ASSETS, "1000000"), FactSpec(ASSETS, "9000000")], "서로 다른 값"),
+        ([FactSpec(ASSETS, "1000000"), FactSpec(ASSETS, "", nil=True)], "빈 값"),
+    ],
+)
+def test_unusable_input_is_reported(
+    tmp_path: Path, rule: Rule, facts: list[FactSpec], reason: str
+) -> None:
+    (finding,) = _verify(tmp_path, rule, ReportSpec(facts, [RELATION]))
+    assert finding.verdict is Verdict.NOT_VERIFIABLE
+    assert reason in finding.reason
+
+
+@pytest.mark.parametrize("precise_first", [True, False])
+def test_consistent_duplicates_use_the_more_precise_value(
+    tmp_path: Path, rule: Rule, precise_first: bool
+) -> None:
+    duplicates = [FactSpec(ASSETS, "1352400000", "0"), FactSpec(ASSETS, "1352000000")]
+    if not precise_first:
+        duplicates.reverse()
+    facts = [*duplicates, FactSpec(CURRENT, "601000000"), FactSpec(NONCURRENT, "751000000")]
+    (finding,) = _verify(tmp_path, rule, ReportSpec(facts, [RELATION]))
+    assert finding.recalculation is not None
+    assert finding.recalculation.reported == 1_352_400_000
+    assert finding.verdict is Verdict.CONSISTENT
+
+
+def test_does_not_mix_scopes_or_note_dimensions(tmp_path: Path, rule: Rule) -> None:
+    note = (
+        '<xbrldi:explicitMember dimension="ifrs-full:MeasurementAxis">'
+        "ifrs-full:AtFairValueMember</xbrldi:explicitMember>"
+    )
+    facts = [
+        *_facts("1352000000", "601000000", "751000000"),
+        FactSpec(ASSETS, "7000000", member=SEPARATE),
+        FactSpec(ASSETS, "9000000", extra_dimension=note),
+    ]
+    (finding,) = _verify(tmp_path, rule, ReportSpec(facts, [RELATION]))
+    assert finding.verdict is Verdict.CONSISTENT
+
+
+def test_unknown_scope_is_not_guessed(tmp_path: Path, rule: Rule) -> None:
+    spec = ReportSpec(_facts("1", "1", None), [RELATION], roles={ROLE: "주석"})
+    (finding,) = _verify(tmp_path, rule, spec)
+    assert finding.verdict is Verdict.NOT_VERIFIABLE
+
+
+def test_skips_scopes_the_rule_does_not_cover(tmp_path: Path, rule: Rule) -> None:
+    separate_only = rule.model_copy(
+        update={"applies_to": rule.applies_to.model_copy(update={"scopes": (Scope.SEPARATE,)})}
+    )
+    assert _verify(tmp_path, separate_only, ReportSpec(_facts("1", "1", None), [RELATION])) == ()
+
+
+@pytest.mark.parametrize(
+    ("tier", "verdict"),
+    [
+        (Tier.A, Verdict.ERROR),
+        (Tier.B, Verdict.ERROR),
+        (Tier.C, Verdict.POSSIBLE),
+        (Tier.D, Verdict.REVIEW),
+    ],
+)
+def test_tier_decides_the_verdict(tmp_path: Path, rule: Rule, tier: Tier, verdict: Verdict) -> None:
+    facts = _facts("9000000000", "601000000", "751000000")
+    changed = rule.model_copy(update={"tier": tier})
+    (finding,) = _verify(tmp_path, changed, ReportSpec(facts, [RELATION]))
+    assert finding.verdict is verdict
+
+
+def test_expression_shows_weights_and_signs(tmp_path: Path, rule: Rule) -> None:
+    relation = RelationSpec(ASSETS, {CURRENT: "-1", NONCURRENT: "0.5"})
+    facts = _facts("-4000000", "3000000", "-2000000")
+    (finding,) = _verify(tmp_path, rule, ReportSpec(facts, [relation]))
+    assert finding.recalculation is not None
+    assert finding.recalculation.expression == "- 3,000,000 + 0.5×(-2,000,000) = -4,000,000.0"
+    assert finding.recalculation.computed == Decimal(-4_000_000)
