@@ -22,6 +22,8 @@ uv run tieout relations <압축 파일>          # 계산 관계 목록
 uv run tieout info <압축 파일>               # 보고서 종류, 택사노미 버전, 표준 이름이 없는 항목
 uv run tieout verify <압축 파일>             # 합계와 표 간 연결 검증. 오류가 있으면 종료 코드 1
 uv run tieout verify <압축 파일> --body <본문 압축 파일>  # 공시 원본의 재무제표, 주석, 감사보고서와도 비교
+uv run tieout verify <압축 파일> --model local       # 합계 불일치의 원인을 모델에 묻기
+uv run tieout verify <압축 파일> --trace data/traces # 단계별 기록 남기기. 제출 전 파일이면 --private
 ```
 
 ## 판정
@@ -75,6 +77,7 @@ XBRL 금액이 공시 원본과 다른 공시는 두 단계로 찾는다. XBRL�
 - 기말현금이 다를 때 주석의 조정내용은 아직 읽지 못한다.
 - 2011 사업연도 사업보고서부터 읽는다. 2011년 분기·반기보고서와 그 이전 공시는 읽지 못한다([기록](docs/taxonomy-normalization.md)).
 - 공시 본문을 읽지 못하면 그 사실을 알리고 본문 없이 검증한다. 옛 공시의 연결 재무제표 표와 주석은 아직 본문과 비교하지 못한다.
+- 모델은 합계 불일치의 원인만 추정한다. 원인을 확인하지 못해도 판정은 바뀌지 않는다. 사업보고서 900건에서 모델에 물을 만한 불일치는 3건의 공시에서 나온 8개뿐이었다([기록](docs/harness.md)).
 - 회계 전문가 검수를 받지 않았다. 규칙의 출처를 공식 문서로 한정한다.
 
 ## 구조
@@ -88,6 +91,7 @@ XBRL 금액이 공시 원본과 다른 공시는 두 단계로 찾는다. XBRL�
 | `taxonomies/` | 택사노미 버전별 매핑표와 옛 공시용 기본 계산 관계 | 9개 버전 |
 | `worker/normalize/` | 항목 이름 표준화([기록](docs/taxonomy-normalization.md)) | 동작 |
 | `worker/summary.py` | 지적을 원인과 기간으로 묶기 | 동작 |
-| `worker/harness/`, `worker/mcp_server/` | 하네스, MCP | 예정 |
+| `worker/harness/` | 조회, 검증, 모델의 원인 추정과 재확인, 단계별 기록([설명](docs/harness.md)) | 동작. 실제 모델로는 아직 확인 전 |
+| `worker/mcp_server/` | MCP | 예정 |
 | `training/` | 오류 주입, 보상 함수, GRPO 시험 학습 | 준비됨, GPU 실행 전 |
 | `api/`, `web/`, `eval/` | Spring Boot, Next.js, 평가 | 예정 |

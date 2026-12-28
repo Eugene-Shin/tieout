@@ -1,4 +1,4 @@
-"""명령줄 도구. 인증키는 환경 변수 OPENDART_API_KEY로만 받는다."""
+"""명령줄 도구. 인증키는 환경 변수로만 받는다."""
 
 import argparse
 import os
@@ -10,23 +10,17 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from worker.collectors.opendart import DartError, OpenDartClient, ReportCode
+from worker.harness.explain import Explanation, State
+from worker.harness.model import ChatModel, load_endpoints
+from worker.harness.pipeline import verify_filing
+from worker.harness.trace import Trace
 from worker.normalize.schema import Normalized, normalize, total_assets
 from worker.normalize.taxonomy import TaxonomyError, load_taxonomies
-from worker.parsing.audited import AuditedStatements, load_audited
-from worker.parsing.body import FilingBody, load_body
-from worker.parsing.document import DocumentFormatError
 from worker.parsing.model import XbrlReport
-from worker.parsing.notes import FilingNotes, load_notes
-from worker.parsing.statements import FilingStatements, load_statements
 from worker.parsing.xbrl import XbrlFormatError, load_report
 from worker.summary import Issue, issues, unverified
-from worker.verifier.audited_amount import verify_audited_amounts
-from worker.verifier.calculation import verify_calculations
-from worker.verifier.cross_statement import verify_links
 from worker.verifier.finding import Finding, Verdict
-from worker.verifier.note_amount import verify_note_amounts
-from worker.verifier.rule import Check, Rule, RuleError, load_rules
-from worker.verifier.source_amount import verify_source_amounts
+from worker.verifier.rule import RuleError
 
 ROOT = Path(__file__).resolve().parent.parent
 CACHE_DIR = ROOT / "data" / "raw" / "opendart"
@@ -35,13 +29,9 @@ _SHOWN_REASONS = 3
 
 
 @dataclass(frozen=True, slots=True)
-class _Source:
-    """공시 본문 압축 파일에서 읽은 것. 파일을 주지 않았거나 읽지 못하면 비어 있다."""
-
-    body: FilingBody | None = None
-    notes: FilingNotes | None = None
-    statements: FilingStatements | None = None
-    audited: AuditedStatements | None = None
+class _Explained:
+    model: str
+    by_finding: Mapping[Finding, Explanation]
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -51,13 +41,12 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _corps(args.name)
         if args.command == "fetch":
             return _fetch(args.rcept_no, ReportCode[args.report])
+        if args.command == "verify":
+            return _verify(args)
         report = load_report(args.file)
         if args.command == "relations":
             return _relations(report)
-        normalized = normalize(report, load_taxonomies(ROOT))
-        if args.command == "info":
-            return _info(normalized)
-        return _verify(normalized, _read_source(args.body), args.all)
+        return _info(normalize(report, load_taxonomies(ROOT)))
     except BrokenPipeError:
         # `| head`처럼 받는 쪽이 먼저 닫힌 경우. 종료할 때 다시 쓰려다 나는 오류도 막는다.
         os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
@@ -94,6 +83,17 @@ def _parser() -> argparse.ArgumentParser:
         help="공시 본문 압축 파일. 있으면 재무제표, 주석, 감사보고서도 비교한다",
     )
     verify.add_argument("--all", action="store_true", help="일치와 검증 불가도 하나씩 출력한다")
+    verify.add_argument(
+        "--model",
+        choices=load_endpoints(),
+        help="합계 불일치의 원인을 물을 모델(worker/harness/models.yaml). 외부 모델은 유료다",
+    )
+    verify.add_argument("--trace", type=Path, help="단계별 기록을 남길 폴더")
+    verify.add_argument(
+        "--private",
+        action="store_true",
+        help="제출 전 파일. 기록에 내용을 남기지 않고 외부 모델에 보내지 않는다",
+    )
     return parser
 
 
@@ -134,18 +134,6 @@ def _relations(report: XbrlReport) -> int:
     return 0
 
 
-def _read_source(path: Path | None) -> _Source:
-    """본문을 읽지 못하면 본문 없이 나머지를 검증한다. 파일이 없는 것은 입력 실수라 멈춘다."""
-    if path is None:
-        return _Source()
-    try:
-        return _Source(load_body(path), load_notes(path), load_statements(path), load_audited(path))
-    except (DocumentFormatError, zipfile.BadZipFile) as error:
-        reason = "압축 파일이 아니다" if isinstance(error, zipfile.BadZipFile) else error
-        print(f"공시 본문을 읽지 못함: {reason}. 본문 없이 검증한다\n")
-        return _Source()
-
-
 def _taxonomy(normalized: Normalized) -> str:
     if normalized.version is None:
         return "등록되지 않은 택사노미. 표준 이름을 붙이지 못해 검증하지 못한 항목이 있다"
@@ -168,37 +156,28 @@ def _info(normalized: Normalized) -> int:
     return 0
 
 
-def _check(report: XbrlReport, source: _Source, rule: Rule) -> tuple[Finding, ...]:
-    # 새 검증 방식을 더하고 여기에 연결하지 않으면 타입 검사가 실패한다.
-    match rule.check:
-        case Check.CALCULATION_LINKBASE:
-            return verify_calculations(report, rule)
-        case Check.CROSS_STATEMENT:
-            return verify_links(report, rule, source.body)
-        case Check.NOTE_AMOUNT:
-            return verify_note_amounts(report, rule, source.notes)
-        case Check.SOURCE_AMOUNT:
-            return verify_source_amounts(report, rule, source.statements, source.audited)
-        case Check.AUDITED_AMOUNT:
-            return verify_audited_amounts(rule, source.statements, source.audited)
-        case Check.KISA_INVESTMENT_RATIO | Check.KISA_STAFF_RATIO:
-            # XBRL이 아니라 정보보호 공시를 보는 규칙이다.
-            return ()
-
-
-def _verify(normalized: Normalized, source: _Source, show_all: bool) -> int:
-    report = normalized.report
-    if normalized.version is None:
-        print(f"택사노미: {_taxonomy(normalized)}\n")
-    _print_format_note(report)
-    findings = [f for rule in load_rules(ROOT) for f in _check(report, source, rule)]
-    _print_issues(issues(findings))
-    if show_all:
+def _verify(args: argparse.Namespace) -> int:
+    model = ChatModel(load_endpoints()[args.model]) if args.model else None
+    trace = Trace(private=args.private)
+    result = verify_filing(args.file, args.body, trace, model)
+    # 출력이 중간에 끊겨도(`| head`) 기록은 남게 먼저 저장한다.
+    saved = trace.save(args.trace) if args.trace else None
+    findings = result.findings
+    if result.body_problem:
+        print(f"공시 본문을 읽지 못함: {result.body_problem}. 본문 없이 검증한다\n")
+    if result.normalized.version is None:
+        print(f"택사노미: {_taxonomy(result.normalized)}\n")
+    _print_format_note(result.normalized.report)
+    explained = _Explained(model.endpoint.name, result.explanations) if model else None
+    _print_issues(issues(findings), explained)
+    if args.all:
         for finding in findings:
             if finding.group is None:
                 _print_issue((finding,))
     else:
         _print_unverified(unverified(findings))
+    if saved:
+        print(f"기록: {saved}")
     counts = Counter(finding.verdict for finding in findings)
     print(", ".join(f"{verdict.value} {counts[verdict]}건" for verdict in Verdict))
     return 1 if counts[Verdict.ERROR] else 0
@@ -214,17 +193,17 @@ def _print_format_note(report: XbrlReport) -> None:
         )
 
 
-def _print_issues(found: Sequence[Issue]) -> None:
+def _print_issues(found: Sequence[Issue], explained: _Explained | None) -> None:
     counts = Counter(issue[0].group for issue in found)
     shown = None
     for issue in found:
         if issue[0].group is not shown:
             shown = issue[0].group
             print(f"## {shown} {counts[shown]}건\n")
-        _print_issue(issue)
+        _print_issue(issue, explained)
 
 
-def _print_issue(issue: Issue) -> None:
+def _print_issue(issue: Issue, explained: _Explained | None = None) -> None:
     first = issue[0]
     where = first.statement.split("|")[0].strip()
     print(f"[{first.verdict.value}] {first.total_label} · {where}")
@@ -237,7 +216,17 @@ def _print_issue(issue: Issue) -> None:
             print(f"  {text}")
             reason = text
         _print_period(finding)
+        if explained and (explanation := explained.by_finding.get(finding)):
+            _print_explanation(explained.model, explanation)
     print()
+
+
+def _print_explanation(model: str, explanation: Explanation) -> None:
+    if explanation.state is State.POSSIBLE:
+        print(f"    원인 추정({model}): {explanation.cause}, {explanation.label}")
+        print(f"      {explanation.text}")
+    else:
+        print(f"    원인 확인 못 함: {explanation.reason}")
 
 
 def _print_period(finding: Finding) -> None:
