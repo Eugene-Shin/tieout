@@ -18,7 +18,8 @@ _NS = (
     'xmlns:xlink="http://www.w3.org/1999/xlink" '
     'xmlns:xbrldi="http://xbrl.org/2006/xbrldi" '
     'xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" '
-    'xmlns:ifrs-full="http://xbrl.ifrs.org/taxonomy/2021-03-24/ifrs-full"'
+    'xmlns:ifrs-full="http://xbrl.ifrs.org/taxonomy/2021-03-24/ifrs-full" '
+    'xmlns:dart="http://dart.fss.or.kr/taxonomy/2024-06-30/dart"'
 )
 _SUMMATION = "http://www.xbrl.org/2003/arcrole/summation-item"
 
@@ -30,6 +31,7 @@ class FactSpec:
     decimals: str | None = "-6"
     member: str = CONSOLIDATED
     period: str = "2025-12-31"
+    component: str = ""
     extra_dimension: str = ""
     nil: bool = False
     unit: str | None = "KRW"
@@ -67,11 +69,17 @@ def _context(index: int, fact: FactSpec) -> str:
         if start
         else f"<xbrli:instant>{end}</xbrli:instant>"
     )
+    component = (
+        '<xbrldi:explicitMember dimension="ifrs-full:ComponentsOfEquityAxis">'
+        f"{fact.component.replace('_', ':', 1)}</xbrldi:explicitMember>"
+        if fact.component
+        else ""
+    )
     return (
         f'<xbrli:context id="c{index}"><xbrli:entity>'
         '<xbrli:identifier scheme="http://dart.fss.or.kr/ifrs/CIK">00000001</xbrli:identifier>'
         f'<xbrli:segment><xbrldi:explicitMember dimension="{axis}">{fact.member}'
-        f"</xbrldi:explicitMember>{fact.extra_dimension}</xbrli:segment></xbrli:entity>"
+        f"</xbrldi:explicitMember>{component}{fact.extra_dimension}</xbrli:segment></xbrli:entity>"
         f"<xbrli:period>{period}</xbrli:period></xbrli:context>"
     )
 
