@@ -1,0 +1,7 @@
+# 오전 시험: 풀이 예시 학습을 몇 단계만 돌려 48GB에서 메모리와 속도를 잰다. sft.yaml 위에 덮어쓴다.
+answers:
+  - data/training/runs/sample-pilot/answers.jsonl
+output_dir: data/training/runs/pilot-sft
+sft:
+  max_steps: 4
+  save_steps: 2

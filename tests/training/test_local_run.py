@@ -15,8 +15,14 @@ from tests.training.samples import broken, clean
 from training.problem import save_problems
 
 SCRIPT = Path(__file__).resolve().parents[2] / "training/local/run.sh"
-STAGES = ["install", "download-small", "small", "download-26b", "quick", "measure"]
-STAGES += ["download-fast", "answers", "sleep"]
+STAGES = ["install", "download-26b", "download-fast", "sample-pilot", "pilot-sft", "pilot-grpo"]
+MAIN = ["plan", "sample-train", "sft", "eval-base", "eval-sft", "grpo", "eval-final"]
+PLAN = (
+    'if [[ "$*" == *training.plan* && "$*" != *--out* ]]; then mkdir -p data/training/runs/plan; '
+    'echo \'{"sft": SFT, "max_completion_length": 8192}\' > data/training/runs/plan/plan.json; '
+    "echo '--start 128 --limit 10' > data/training/runs/plan/sample-train.args; "
+    "echo 설정 > data/training/runs/plan/plan.md; fi"
+)
 
 
 class Machine:
@@ -47,9 +53,9 @@ class Machine:
             "nvidia-smi", f"echo 'NVIDIA RTX PRO 5000 Blackwell, 48935, {used}, {load}, {driver}'"
         )
 
-    def start(self, **environment: str) -> subprocess.Popen[str]:
+    def start(self, *args: str, **environment: str) -> subprocess.Popen[str]:
         return subprocess.Popen(  # noqa: S603
-            ["/bin/bash", str(self.root / "run.sh")],
+            ["/bin/bash", str(self.root / "run.sh"), *args],
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,
@@ -68,8 +74,8 @@ class Machine:
             },
         )
 
-    def run(self, **environment: str) -> subprocess.CompletedProcess[str]:
-        process = self.start(**environment)
+    def run(self, *args: str, **environment: str) -> subprocess.CompletedProcess[str]:
+        process = self.start(*args, **environment)
         output, _ = process.communicate(timeout=60)
         return subprocess.CompletedProcess(process.args, process.returncode, output)
 
@@ -77,7 +83,7 @@ class Machine:
         return self.calls.read_text(encoding="utf-8") if self.calls.exists() else ""
 
     def done(self) -> list[str]:
-        return [s for s in STAGES if (self.root / "state" / f"{s}.done").exists()]
+        return [s for s in STAGES + MAIN if (self.root / "state" / f"{s}.done").exists()]
 
 
 @pytest.fixture
@@ -89,13 +95,100 @@ def test_every_stage_runs_once_and_the_result_is_one_file(machine: Machine) -> N
     first = machine.run()
     assert first.returncode == 0, first.stdout
     assert machine.done() == STAGES
+    assert "training.plan" in machine.called()
     with zipfile.ZipFile(machine.windows / "result.zip") as result:
         assert "result/summary.txt" in result.namelist()
-        assert "result/measure.log" in result.namelist()
+        assert "result/sample-pilot.log" in result.namelist()
 
     machine.calls.unlink()
     assert machine.run().returncode == 0
-    assert "training." not in machine.called()
+    assert "training.sample" not in machine.called()
+
+
+def test_grpo_starts_from_the_sft_adapter_when_there_is_one(machine: Machine) -> None:
+    adapter = "data/training/runs/pilot-sft/adapter"
+    machine.python(f'[[ "$*" == *training.sft* ]] && mkdir -p {adapter}; exit 0')
+    assert machine.run().returncode == 0
+    grpo = next(line for line in machine.called().splitlines() if "training.grpo" in line)
+    assert "pilot-start.yaml" in grpo
+    assert adapter in (machine.root / "state/pilot-start.yaml").read_text(encoding="utf-8")
+
+
+def test_grpo_is_still_measured_when_sft_fails(machine: Machine) -> None:
+    machine.python('[[ "$*" == *training.sft* ]] && { echo 이유; exit 3; }; exit 0')
+    result = machine.run()
+    assert result.returncode != 0
+    assert machine.done() == [s for s in STAGES if s != "pilot-sft"]
+    grpo = next(line for line in machine.called().splitlines() if "training.grpo" in line)
+    assert "pilot-start.yaml" not in grpo
+    with zipfile.ZipFile(machine.windows / "result.zip") as packed:
+        assert "이유" in packed.read("result/pilot-sft.log").decode()
+        assert "pilot-sft 실패" in packed.read("result/summary.txt").decode()
+
+    # 다시 실행하면 실패한 단계만 한다.
+    machine.calls.unlink()
+    machine.python("")
+    assert machine.run().returncode == 0
+    assert machine.called().count("training.sft") == 1
+    assert "training.grpo" not in machine.called()
+
+
+def test_sft_waits_for_the_answers(machine: Machine) -> None:
+    machine.python('[[ "$*" == *training.sample* ]] && exit 1; exit 0')
+    assert machine.run().returncode != 0
+    assert "training.sft" not in machine.called()
+
+
+def test_token_ids_are_left_out_of_the_result(machine: Machine) -> None:
+    row = '{"id": "P1", "content": "{}", "completion_ids": [1, 2, 3]}'
+    folder = "data/training/runs/sample-pilot"
+    machine.python(f"mkdir -p {folder}; echo '{row}' > {folder}/answers.jsonl")
+    machine.run()
+    with zipfile.ZipFile(machine.windows / "result.zip") as packed:
+        saved = packed.read("result/sample-pilot/answers.jsonl").decode()
+    assert '"content": "{}"' in saved
+    assert "completion_ids" not in saved
+
+
+@pytest.mark.parametrize(("sft", "stages"), [("true", MAIN), ("false", None)])
+def test_the_main_run_follows_the_plan(
+    machine: Machine, sft: str, stages: list[str] | None
+) -> None:
+    machine.python(PLAN.replace("SFT", sft))
+    result = machine.run("main")
+    assert result.returncode == 0, result.stdout
+    skipped = {"sample-train", "sft", "eval-sft"}
+    assert machine.done() == ["install", *(stages or [s for s in MAIN if s not in skipped])]
+    assert "설정" in result.stdout
+    calls = machine.called()
+    assert "--start 128 --limit 10" in calls if sft == "true" else "--start" not in calls
+    assert "--adapter data/training/runs/main/adapter" in calls
+
+
+def test_the_main_run_continues_where_it_stopped(machine: Machine) -> None:
+    machine.python(
+        PLAN.replace("SFT", "true") + '\n[[ "$*" == *training.grpo* ]] && exec sleep 987; exit 0'
+    )
+    process = machine.start("main")
+    while "training.grpo" not in machine.called():
+        time.sleep(0.05)
+    os.killpg(process.pid, signal.SIGINT)
+    process.communicate(timeout=20)
+    assert machine.done() == ["install", "plan", "sample-train", "sft", "eval-base", "eval-sft"]
+
+    machine.calls.unlink()
+    machine.python("")
+    assert machine.run("main").returncode == 0
+    assert [line.split()[2] for line in machine.called().splitlines()] == [
+        "training.grpo",
+        "training.sample",
+    ]
+
+
+def test_an_unknown_command_stops(machine: Machine) -> None:
+    result = machine.run("mian")
+    assert result.returncode != 0
+    assert "모르는 명령" in result.stdout
 
 
 @pytest.mark.parametrize(
@@ -122,28 +215,6 @@ def test_nothing_starts_without_enough_room(machine: Machine, limit: str) -> Non
     assert result.returncode != 0
     assert "부족합니다" in result.stdout
     assert machine.called() == ""
-
-
-def test_the_big_model_is_still_measured_when_the_small_one_fails(machine: Machine) -> None:
-    machine.python('[[ "$*" == *local-small* ]] && { echo 이유; exit 3; }; exit 0')
-    result = machine.run()
-    assert result.returncode != 0
-    assert machine.done() == [s for s in STAGES if s != "small"]
-    with zipfile.ZipFile(machine.windows / "result.zip") as packed:
-        assert "이유" in packed.read("result/small.log").decode()
-        assert "small 실패" in packed.read("result/summary.txt").decode()
-
-    # 다시 실행하면 실패한 단계만 한다.
-    machine.calls.unlink()
-    machine.python("")
-    assert machine.run().returncode == 0
-    assert machine.called().count("training.grpo") == 1
-
-
-def test_measuring_waits_for_the_quick_check(machine: Machine) -> None:
-    machine.python('[[ "$*" == *local-quick* ]] && exit 1; exit 0')
-    assert machine.run().returncode != 0
-    assert "local-measure" not in machine.called()
 
 
 def test_the_home_folder_name_is_not_in_the_result(machine: Machine) -> None:
@@ -173,15 +244,15 @@ def test_a_second_run_at_the_same_time_stops(machine: Machine) -> None:
 
 def test_ctrl_c_stops_everything_and_keeps_finished_stages(machine: Machine) -> None:
     # 실제 학습처럼 멈춤 신호를 받으면 끝난다.
-    machine.python('[[ "$*" == *local-quick* ]] && exec sleep 987; exit 0')
+    machine.python('[[ "$*" == *training.sample* ]] && exec sleep 987; exit 0')
     process = machine.start()
-    while "local-quick" not in machine.called():
+    while "training.sample" not in machine.called():
         time.sleep(0.05)
     os.killpg(process.pid, signal.SIGINT)  # 터미널의 Ctrl+C는 모든 자식에게 간다.
     output, _ = process.communicate(timeout=20)
     assert process.returncode != 0
     assert "이어서" in output
-    assert machine.done() == ["install", "download-small", "small", "download-26b"]
+    assert machine.done() == ["install", "download-26b", "download-fast"]
     assert (machine.windows / "result.zip").is_file()
     running = subprocess.run(["ps", "-eo", "args"], capture_output=True, text=True)  # noqa: S607
     assert "sleep 987" not in running.stdout.splitlines()
