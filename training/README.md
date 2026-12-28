@@ -8,5 +8,7 @@
 - `rewards/` 보상 함수. `worker.verifier`를 그대로 쓴다
 - `configs/` GRPO 설정
 - `grpo.py` 난이도 측정과 학습 실행
+- `quantized.py` 48GB 한 장에 싣기 위해 전문가 층만 4비트로 줄인다
+- `local/` GPU 한 장짜리 컴퓨터(WSL)에서 첫 측정을 하는 스크립트와 압축 파일 만들기
 
 남은 것: 실제 정정공시의 오류 분포 반영(3주차), SFT, 생성 RL(4주차).
