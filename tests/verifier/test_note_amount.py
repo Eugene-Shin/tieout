@@ -1,5 +1,6 @@
 import json
 from collections.abc import Sequence
+from dataclasses import replace
 from decimal import Decimal
 from pathlib import Path
 
@@ -9,6 +10,7 @@ from tests.notes_builder import build_notes, paragraph, statement, table, unit
 from tests.xbrl_builder import ROOT, SEPARATE, FactSpec, RelationSpec, ReportSpec, build, load_case
 from worker.normalize.schema import normalize
 from worker.normalize.taxonomy import load_taxonomies
+from worker.parsing.model import Scope
 from worker.parsing.notes import load_notes
 from worker.parsing.xbrl import load_report
 from worker.verifier.finding import Cause, Finding, Verdict
@@ -66,12 +68,16 @@ def _yearly(concept: str, current: str, prior: str) -> list[FactSpec]:
 
 
 def _verify(
-    tmp_path: Path, rule: Rule, facts: Sequence[FactSpec], *blocks: str
+    tmp_path: Path,
+    rule: Rule,
+    facts: Sequence[FactSpec],
+    *blocks: str,
+    role: str = "[D210005] 재무상태표 - 별도 | Statement",
 ) -> tuple[Finding, ...]:
     spec = ReportSpec(
         facts,
         [RelationSpec("ifrs-full_Total", {f.concept: "1" for f in facts}, ROLE)],
-        roles={ROLE: "[D210005] 재무상태표 - 별도 | Statement"},
+        roles={ROLE: role},
         labels=LABELS,
     )
     report = load_report(build(tmp_path / "r.zip", spec))
@@ -323,12 +329,44 @@ def test_filing_without_readable_notes(
     assert reason in finding.reason
 
 
+@pytest.mark.parametrize(
+    "role",
+    [
+        # 2022 사업연도까지의 공식 이름은 영어뿐이다.
+        "[D210005] Statement of financial position - Separate financial statements",
+        "[D431415] Statement of comprehensive income - Separate financial statements",
+        "[DX220005] 재무상태표, 기타 - 별도 | Statement of Financial Position, Others",
+    ],
+)
+def test_finds_the_statements_by_role_number(tmp_path: Path, rule: Rule, role: str) -> None:
+    grid = table(HEADER, ("합계", "900,000", "700,000"))
+    found = _verify(tmp_path, rule, INVENTORY_FACTS, HEADING, unit(), grid, role=role)
+    assert _verdicts(found) == MATCHING
+
+
+@pytest.mark.parametrize(
+    ("role", "currency", "reason"),
+    [
+        ("[D520005] 현금흐름표 - 별도", "KRW", "XBRL에서 재무상태표와 손익계산서를 찾지 못함"),
+        ("[D210005] 재무상태표 - 별도", "USD", "XBRL에 비교할 수 있는 원화 금액이 없음"),
+    ],
+)
+def test_statement_without_items_is_reported(
+    tmp_path: Path, rule: Rule, role: str, currency: str, reason: str
+) -> None:
+    facts = [replace(fact, unit=currency) for fact in INVENTORY_FACTS]
+    grid = table(HEADER, ("합계", "900,000", "700,000"))
+    (finding,) = _verify(tmp_path, rule, facts, HEADING, unit(), grid, role=role)
+    assert (finding.verdict, finding.reason) == (Verdict.NOT_VERIFIABLE, reason)
+    assert finding.scope is Scope.SEPARATE
+
+
 def test_needs_the_filing_body(tmp_path: Path, rule: Rule) -> None:
     facts = _facts(INVENTORIES, "1")
     spec = ReportSpec(
         facts,
         [RelationSpec("a_Total", {INVENTORIES: "1"}, ROLE)],
-        roles={ROLE: "재무상태표 - 별도"},
+        roles={ROLE: "[D210005] 재무상태표 - 별도"},
     )
     report = load_report(build(tmp_path / "r.zip", spec))
     (finding,) = verify_note_amounts(report, rule, None)
@@ -503,6 +541,16 @@ def test_statement_that_differs_from_xbrl_is_left_for_review(tmp_path: Path, rul
     (reason,) = _doubts(found)
     assert "XBRL" in reason
     assert [f.cause for f in found if f.cause] == [Cause.XBRL_VALUE]
+
+
+def test_statement_without_item_names_does_not_blame_xbrl(tmp_path: Path, rule: Rule) -> None:
+    # 2023 사업연도까지의 본문은 칸에 항목 이름이 없어 XBRL 금액이 맞는지 확인할 수 없다.
+    body = statement(INVENTORY_FACTS).replace("ACODE", "X")
+    grid = table(HEADER, ("합계", "900,000", "500,000"))
+    found = _verify(tmp_path, rule, INVENTORY_FACTS, body, HEADING, unit(), grid)
+    assert _verdicts(found) == [(CURRENT, Verdict.CONSISTENT), (PRIOR, Verdict.REVIEW)]
+    assert found[1].cause is Cause.COVERAGE
+    assert "본문의 재무제표에 이 항목의 XBRL 이름이 없어" in found[1].reason
 
 
 def test_difference_found_in_another_note_is_left_for_review(tmp_path: Path, rule: Rule) -> None:

@@ -36,7 +36,9 @@ from worker.verifier.rule import Rule
 
 DISCONTINUED = "ifrs-full_ProfitLossFromDiscontinuedOperations"
 
-_STATEMENT = re.compile(r"재무상태표|손익계산서")
+# 재무상태표(2), 손익계산서(3), 포괄손익계산서(4)의 역할 번호. 이름은 옛 공시에서 영어뿐이라 쓰지
+# 않는다. 금융업 양식은 `DX220005`, `DS220000`처럼 글자가 하나 더 붙는다.
+_STATEMENT = re.compile(r"\[D[A-Z]?[234]\d{5}\]")
 _SHORTEST_YEAR = 360
 
 _DECORATION = re.compile(r"\([^)]*\)|\[[^\]]*\]|[\s:ㆍ·,*]|및|(?<=\S)[와과](?=\s)|^[\d.]+")
@@ -89,6 +91,7 @@ _SUBJECT_START = (
 _SUBJECT_END = r"(?:의?(?:상세|세부|구성|주요|변동)*(?:내역|내용|현황)|[^가-힣]*$)"
 
 _NOT_PRINTED = "XBRL 금액이 공시 원본의 재무제표에서 확인되지 않음"
+_NO_NAME = "본문의 재무제표에 이 항목의 XBRL 이름이 없어 XBRL 금액이 맞는지 확인하지 못함"
 
 type _Names = tuple[str, ...]
 
@@ -153,6 +156,8 @@ def verify_note_amounts(
     for scope in rule.applies_to.scopes:
         items = _statement_items(report, scope, notes.printed if notes else {})
         if not items:
+            if reason := _no_items_reason(report, scope):
+                findings.append(_not_verifiable(rule, scope, None, reason))
             continue
         fiscal_end = max(period.end for item in items for period, _ in item.amounts.values())
         if not rule.is_valid_on(fiscal_end):
@@ -186,15 +191,28 @@ def _unreadable_reason(notes: FilingNotes, scope: Scope) -> str:
 # ── 본문 항목 ─────────────────────────────────────────────
 
 
-def _statement_items(
-    report: XbrlReport, scope: Scope, printed: Mapping[tuple[Scope, str], PrintedItem]
-) -> list[_Item]:
-    concepts = dict.fromkeys(
+def _statement_concepts(report: XbrlReport, scope: Scope) -> dict[str, None]:
+    return dict.fromkeys(
         concept
         for relation in report.relations
         if relation.scope is scope and _STATEMENT.search(relation.role_name)
         for concept in (relation.total, *(item.concept for item in relation.items))
     )
+
+
+def _no_items_reason(report: XbrlReport, scope: Scope) -> str:
+    """비교할 항목이 없는 이유. 보고서에 그 범위의 재무제표가 아예 없으면 빈 글자."""
+    if not statement_facts(report, scope):
+        return ""
+    if not _statement_concepts(report, scope):
+        return "XBRL에서 재무상태표와 손익계산서를 찾지 못함"
+    return "XBRL에 비교할 수 있는 원화 금액이 없음"
+
+
+def _statement_items(
+    report: XbrlReport, scope: Scope, printed: Mapping[tuple[Scope, str], PrintedItem]
+) -> list[_Item]:
+    concepts = _statement_concepts(report, scope)
     by_concept: dict[str, dict[Period, list[Fact]]] = defaultdict(dict)
     for (concept, period, unit), facts in statement_facts(report, scope).items():
         if concept in concepts and unit == "KRW":
@@ -517,6 +535,8 @@ def _doubt(
 ) -> str:
     """불일치라고 보기 어려운 이유. 없으면 빈 글자."""
     _, reported = item.amounts[amount.years_ago]
+    if not item.printed:
+        return _NO_NAME
     if abs(reported.value) not in item.printed:
         return _NOT_PRINTED
     if not _is_own(item, amount):
