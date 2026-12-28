@@ -1,0 +1,24 @@
+{
+  "decimals": -6,
+  "facts": [
+    {
+      "concept": "ifrs-full_CashFlowsFromUsedInOperatingActivities",
+      "value": "1000000",
+      "period": "2025-01-01~2025-12-31"
+    },
+    {
+      "concept": "dart_CashAndCashEquivalentsAtBeginningOfPeriodCf",
+      "value": "35705000000",
+      "period": "2025-12-31"
+    },
+    {
+      "concept": "dart_CashAndCashEquivalentsAtEndOfPeriodCf",
+      "value": "53705000000",
+      "period": "2024-12-31"
+    }
+  ],
+  "relations": [],
+  "expected": {
+    "기초 현금및현금성자산": "검토 필요"
+  }
+}

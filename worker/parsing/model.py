@@ -13,6 +13,13 @@ class Scope(StrEnum):
     SEPARATE = "별도"
 
 
+class NoteTagging(StrEnum):
+    """주석을 XBRL에서 읽을 수 있는지. 없으면 공시 원문(HTML)의 표를 읽어야 한다."""
+
+    DETAILED = "상세"
+    ABSENT = "XBRL에 없음"
+
+
 @dataclass(frozen=True, slots=True)
 class Period:
     """기간(start~end) 또는 시점(start가 None)."""
@@ -46,6 +53,8 @@ class SourceLocation:
     file: str
     line: int
     context_id: str
+    # 공시에 적힌 항목 이름. 표준 이름으로 바꾼 뒤에도 원문을 찾을 수 있게 남긴다.
+    concept: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -78,12 +87,25 @@ class CalculationRelation:
 
 
 @dataclass(frozen=True, slots=True)
+class ReportMetadata:
+    """보고서가 스스로 적은 문서 정보. 적혀 있지 않으면 None이다."""
+
+    report_type: str | None
+    market: str | None
+    period: Period | None
+    note_tagging: NoteTagging
+
+
+@dataclass(frozen=True, slots=True)
 class XbrlReport:
     entity: str
     instance_file: str
     facts: tuple[Fact, ...]
     relations: tuple[CalculationRelation, ...]
     labels: dict[str, str]
+    # 인스턴스의 접두어 → 이름공간. 택사노미 버전은 이름공간에 들어 있다.
+    namespaces: dict[str, str]
+    metadata: ReportMetadata
 
     def label(self, concept: str) -> str:
         return self.labels.get(concept, concept)
