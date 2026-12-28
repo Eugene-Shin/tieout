@@ -205,7 +205,7 @@ def _judge(table: _Table, pair: _Pair, number: int, other: _Relation) -> _Judgem
     if other is _Relation.DIFFERENT and (name := _swapped_with(table, pair)):
         reason = (
             f"감사보고서의 다른 항목({name}) 금액과 두 기간 모두 같음. "
-            "항목 이름이 바뀌어 적힌 것일 수 있음"
+            "두 문서 모두 두 항목을 담은 소계가 맞아 항목 이름이 바뀌어 적힌 것일 수 있음"
         )
         # 이름만으로 이은 줄은 다른 항목일 수 있어 등급과 관계없이 오류로 확정하지 않는다.
         return Verdict.POSSIBLE, reason, Cause.LABEL

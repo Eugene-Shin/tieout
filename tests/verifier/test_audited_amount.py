@@ -6,7 +6,7 @@ import pytest
 
 from tests.statements_builder import DURATION, INSTANT, Tagged, audited, build_filing, tagged
 from tests.xbrl_builder import ROOT
-from worker.parsing.audited import load_audited
+from worker.parsing.audited import YEARS, load_audited
 from worker.parsing.statements import load_statements
 from worker.verifier.audited_amount import verify_audited_amounts
 from worker.verifier.finding import Cause, Finding, Verdict
@@ -240,22 +240,97 @@ def test_net_cash_change_before_and_after_exchange_differences(tmp_path: Path, r
 
 
 def test_names_swapped_between_two_lines(tmp_path: Path, rule: Rule) -> None:
-    printed = [("자본조정", "10,000", "9,000"), ("기타포괄손익", "500", "400")]
-    report = [("자본조정", "500", "400"), ("기타포괄손익", "10,000", "9,000")]
-    found = _verify(tmp_path, rule, printed, report)
+    equity = ("자본", "10,500", "9,400")
+    printed = [equity, ("자본조정", "10,000", "9,000"), ("기타포괄손익", "500", "400")]
+    report = [equity, ("자본조정", "500", "400"), ("기타포괄손익", "10,000", "9,000")]
+    found = _verify(tmp_path, rule, printed, report)[2:]
     assert {f.verdict for f in found} == {DIFFERENT}
     assert "감사보고서의 다른 항목(기타포괄손익) 금액과 두 기간 모두 같음" in found[0].reason
+    assert "소계" in found[0].reason
     assert found[0].cause is Cause.LABEL
+
+
+INVESTING: Row = ("투자활동현금흐름", "7,000", "3,000")
+RISE, FALL = ("(2,000)", "(1,000)"), ("9,000", "4,000")
+
+
+def _labels(found: Sequence[Finding]) -> list[str]:
+    return [f.total_label for f in found if f.cause is Cause.LABEL]
+
+
+def test_swapped_name_under_nested_subtotals(tmp_path: Path, rule: Rule) -> None:
+    """감사보고서가 유입액과 유출액으로 나누고 유출을 양수로 적어도 투자활동 소계로 확인한다."""
+    printed = [INVESTING, ("예금의 증가", *FALL), ("예금의 감소", *RISE)]
+    report = [
+        INVESTING,
+        ("1. 투자활동으로 인한 현금유입액", *FALL),
+        ("예금의 감소", *FALL),
+        ("2. 투자활동으로 인한 현금유출액", *RISE),
+        ("예금의 증가", "2,000", "1,000"),
+    ]
+    found = _verify(tmp_path, rule, printed, report, code="CF_S")
+    assert _labels(found) == ["예금의 증가"] * YEARS
+
+
+def test_swapped_name_above_the_total(tmp_path: Path, rule: Rule) -> None:
+    """자본총계는 항목들의 아래에 온다."""
+    total = ("자본총계", "10,500", "9,400")
+    printed = [
+        ("자본금", "-", "-"),
+        ("자본조정", "10,000", "9,000"),
+        ("기타포괄손익", "500", "400"),
+    ]
+    report = [("자본금", "-", "-"), ("자본조정", "500", "400"), ("기타포괄손익", "10,000", "9,000")]
+    debt = [("비유동부채", "700", "600"), ("부채총계", "700", "600")]
+    # 금액 없는 제목 줄은 감사보고서에서 읽지 않는다.
+    mine, theirs = [*debt, ("자본", "", ""), *printed, total], [*debt, *report, total]
+    found = _verify(tmp_path, rule, mine, theirs)
+    assert set(_labels(found)) == {"자본조정", "기타포괄손익"}
+
+
+@pytest.mark.parametrize(
+    "report",
+    [
+        # 한 줄이 감사보고서에서는 재무활동에 있다.
+        [
+            ("투자활동현금흐름", *RISE),
+            ("예금의 증가", *RISE),
+            ("재무활동현금흐름", *FALL),
+            ("예금의 감소", *FALL),
+        ],
+        # 구역은 같지만 소계가 맞지 않는다.
+        [("투자활동현금흐름", "1", "1"), ("예금의 증가", *RISE), ("예금의 감소", *FALL)],
+        # 소계가 없다.
+        [("예금의 증가", *RISE), ("예금의 감소", *FALL)],
+    ],
+)
+def test_swapped_name_needs_the_same_section_and_its_subtotal(
+    tmp_path: Path, rule: Rule, report: list[Row]
+) -> None:
+    printed = [INVESTING, ("예금의 증가", *FALL), ("예금의 감소", *RISE)]
+    assert _labels(_verify(tmp_path, rule, printed, report, code="CF_S")) == []
+
+
+def test_same_subtotals_in_another_section_are_not_swapped(tmp_path: Path, rule: Rule) -> None:
+    """본문의 투자활동과 감사보고서의 재무활동은 소계가 저마다 맞아도 다른 구역이다."""
+    printed = [INVESTING, ("예금의 증가", *FALL), ("예금의 감소", *RISE)]
+    report = [
+        ("재무활동현금흐름", "7,000", "3,000"),
+        ("예금의 증가", *RISE),
+        ("예금의 감소", *FALL),
+    ]
+    assert _labels(_verify(tmp_path, rule, printed, report, code="CF_S")) == []
 
 
 def test_swapped_name_is_never_an_error(tmp_path: Path, rule: Rule) -> None:
     """이름만으로는 다른 항목일 수 있다. B등급에서도 금액과 부호의 차이만 오류로 확정한다."""
     strict = rule.model_copy(update={"tier": Tier.B})
-    printed = [("자본조정", "10,000", "9,000"), ("기타포괄손익", "500", "400")]
+    equity = ("자본", "10,500", "9,400")
+    printed = [equity, ("자본조정", "10,000", "9,000"), ("기타포괄손익", "500", "400")]
     printed += [("자본금", "8,000", "7,000"), ("이익잉여금", "6,000", "3,000")]
-    report = [("자본조정", "500", "400"), ("기타포괄손익", "10,000", "9,000")]
+    report = [equity, ("자본조정", "500", "400"), ("기타포괄손익", "10,000", "9,000")]
     report += [("자본금", "8,000", "1,000"), ("이익잉여금", "6,000", "(3,000)")]
-    found = _verify(tmp_path, strict, printed, report)
+    found = _verify(tmp_path, strict, printed, report)[2:]
     assert [f.verdict for f in found[:4]] == [Verdict.POSSIBLE] * 4
     assert [f.verdict for f in found[4:]] == [OK, Verdict.ERROR, OK, Verdict.ERROR]
 
