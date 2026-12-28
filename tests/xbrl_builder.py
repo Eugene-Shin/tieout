@@ -17,9 +17,15 @@ _NS = (
     'xmlns:link="http://www.xbrl.org/2003/linkbase" '
     'xmlns:xlink="http://www.w3.org/1999/xlink" '
     'xmlns:xbrldi="http://xbrl.org/2006/xbrldi" '
-    'xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" '
-    'xmlns:ifrs-full="http://xbrl.ifrs.org/taxonomy/2021-03-24/ifrs-full"'
+    'xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"'
 )
+# DART 2024-06-30 택사노미로 작성한 보고서의 접두어와 이름공간.
+NAMESPACES = {
+    "ifrs-full": "http://xbrl.ifrs.org/taxonomy/2021-03-24/ifrs-full",
+    "dart": "http://dart.fss.or.kr/taxonomy/2024-06-30/ifrs/dart",
+    "dart-gcd": "http://dart.fss.or.kr/taxonomy/2024-06-30/ifrs/dart-gcd",
+    "entity00000001": "http://dart.fss.or.kr/taxonomy/2025-12-31/entity00000001",
+}
 _SUMMATION = "http://www.xbrl.org/2003/arcrole/summation-item"
 
 
@@ -51,6 +57,10 @@ class ReportSpec:
         default_factory=lambda: {ROLE: "[D210000] 재무상태표 - 연결 | Statement - Consolidated"}
     )
     labels: Mapping[str, str] = field(default_factory=dict)
+    namespaces: Mapping[str, str] = field(default_factory=lambda: NAMESPACES)
+    # 문서 정보(dart-gcd): 항목 이름 → (언어, 값) 목록. document_period는 보고서의 대상 기간.
+    document: Mapping[str, Sequence[tuple[str, str]]] = field(default_factory=dict)
+    document_period: str = "2025-01-01~2025-12-31"
 
 
 def _loc(concept: str) -> str:
@@ -88,12 +98,31 @@ def _fact(index: int, fact: FactSpec) -> str:
     return f"<{name} {attributes}>{fact.value}</{name}>"
 
 
+def _document(spec: ReportSpec) -> str:
+    if not spec.document:
+        return ""
+    start, _, end = spec.document_period.rpartition("~")
+    context = (
+        '<xbrli:context id="doc"><xbrli:entity>'
+        '<xbrli:identifier scheme="http://dart.fss.or.kr/ifrs/CIK">00000001</xbrli:identifier>'
+        f"</xbrli:entity><xbrli:period><xbrli:startDate>{start}</xbrli:startDate>"
+        f"<xbrli:endDate>{end}</xbrli:endDate></xbrli:period></xbrli:context>"
+    )
+    return context + "".join(
+        f'<dart-gcd:{name} contextRef="doc" xml:lang="{language}">{text}</dart-gcd:{name}>'
+        for name, texts in spec.document.items()
+        for language, text in texts
+    )
+
+
 def members(spec: ReportSpec) -> dict[str, str]:
     """압축 파일에 들어갈 파일 이름과 내용."""
     body = "\n".join(
         [_context(i, f) for i, f in enumerate(spec.facts)]
         + [_fact(i, f) for i, f in enumerate(spec.facts)]
+        + [_document(spec)]
     )
+    ns = " ".join([_NS, *(f'xmlns:{prefix}="{uri}"' for prefix, uri in spec.namespaces.items())])
     roles = "".join(
         f'<link:roleType id="r{i}" roleURI="{uri}"><link:definition>{name}</link:definition>'
         "</link:roleType>"
@@ -119,11 +148,11 @@ def members(spec: ReportSpec) -> dict[str, str]:
     )
     stem = "entity00000001_2025-12-31"
     return {
-        f"{stem}.xbrl": f"<xbrli:xbrl {_NS}>\n{body}\n</xbrli:xbrl>",
-        f"{stem}.xsd": f"<schema {_NS}>{roles}</schema>",
-        f"{stem}_cal.xml": f"<link:linkbase {_NS}>{links}</link:linkbase>",
+        f"{stem}.xbrl": f"<xbrli:xbrl {ns}>\n{body}\n</xbrli:xbrl>",
+        f"{stem}.xsd": f"<schema {ns}>{roles}</schema>",
+        f"{stem}_cal.xml": f"<link:linkbase {ns}>{links}</link:linkbase>",
         f"{stem}_lab-ko.xml": (
-            f"<link:linkbase {_NS}><link:labelLink>{labels}</link:labelLink></link:linkbase>"
+            f"<link:linkbase {ns}><link:labelLink>{labels}</link:labelLink></link:linkbase>"
         ),
     }
 
