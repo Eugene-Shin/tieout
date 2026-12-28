@@ -2,10 +2,18 @@
 
 from collections import defaultdict
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal
+from itertools import chain, combinations
 
-from worker.parsing.model import CalculationRelation, Fact, Period, Scope, XbrlReport
+from worker.parsing.model import (
+    CalculationItem,
+    CalculationRelation,
+    Fact,
+    Period,
+    Scope,
+    XbrlReport,
+)
 from worker.verifier.finding import Evidence, Finding, Recalculation, Verdict
 from worker.verifier.interval import Interval, sum_intervals, total
 from worker.verifier.rule import Rule, Tier
@@ -23,6 +31,10 @@ MISMATCH_VERDICT = {
     Tier.C: Verdict.POSSIBLE,
     Tier.D: Verdict.REVIEW,
 }
+
+# 많이 바꿀수록 금액 오류를 우연히 부호 문제로 볼 위험이 커진다. 실제 공시의 합계
+# 15,417개에 자리 바꿈 오류를 넣었을 때 3개까지는 그런 경우가 2건이었다.
+_MAX_FLIPPED_SIGNS = 3
 
 type FactKey = tuple[str, Period, str]
 
@@ -85,8 +97,23 @@ def _verify_relation(
     )
     if not bindings:
         return [_not_verifiable(report, rule, relation, None, "합계와 세부 항목이 모두 없음")]
+    return _doubt_relation(
+        [_verify_binding(report, rule, relation, facts, period, unit) for period, unit in bindings]
+    )
+
+
+def _doubt_relation(findings: list[Finding]) -> list[Finding]:
+    """비교한 모든 기간에서 어긋나면 숫자보다 선언된 관계가 틀렸을 가능성이 크다.
+
+    세전이익의 세부 항목에 당기순이익을 넣는 식으로 관계를 거꾸로 선언한 공시가 있다.
+    """
+    compared = [finding for finding in findings if finding.recalculation is not None]
+    if len(compared) < 2 or any(f.verdict is Verdict.CONSISTENT for f in compared):
+        return findings
+    reason = "비교한 모든 기간에서 합계가 맞지 않음. 계산 관계가 잘못 선언된 것일 수 있음"
     return [
-        _verify_binding(report, rule, relation, facts, period, unit) for period, unit in bindings
+        replace(f, verdict=Verdict.POSSIBLE, reason=reason) if f.verdict is Verdict.ERROR else f
+        for f in findings
     ]
 
 
@@ -121,7 +148,9 @@ def _verify_binding(
         tolerance=total((reported.interval.half_width, interval.half_width)),
         expression=_expression([(item.weight, amount.value) for item, amount in present], computed),
     )
-    verdict, reason = _judge(rule, reported.interval.overlaps(interval), missing)
+    consistent = reported.interval.overlaps(interval)
+    flipped = () if consistent else _flipped_signs(relation.total, present, recalculation)
+    verdict, reason = _judge(rule, consistent, missing, [report.label(c) for c in flipped])
     return Finding(
         rule_id=rule.id,
         rule_version=rule.version,
@@ -141,10 +170,46 @@ def _verify_binding(
     )
 
 
-def _judge(rule: Rule, consistent: bool, missing: tuple[str, ...]) -> tuple[Verdict, str]:
+def _flipped_signs(
+    total_concept: str,
+    present: Sequence[tuple[CalculationItem, Amount]],
+    result: Recalculation,
+) -> tuple[str, ...]:
+    """부호를 바꾸면 차이가 없어지는 항목. 없으면 빈 튜플.
+
+    본문의 금액은 맞고 XBRL 값의 부호만 계산 관계와 반대로 적힌 공시가 있다.
+    """
+    reported_term = (total_concept, -result.reported)
+    terms = [
+        *((item.concept, amount.value * item.weight) for item, amount in present),
+        reported_term,
+    ]
+    # 허용 오차 안의 값은 부호를 바꿔도 차이를 설명하지 못한다.
+    candidates = [term for term in terms if abs(term[1]) > result.tolerance]
+    few = (c for n in range(1, _MAX_FLIPPED_SIGNS + 1) for c in combinations(candidates, n))
+    # 차감 항목을 모두 음수로 적었거나 가중치를 모두 무시한 공시. 항목이 많아도 원인은 하나다.
+    deducted = [
+        (item.concept, amount.value * item.weight) for item, amount in present if item.weight < 0
+    ]
+    negative = [term for term in deducted if term[1] > 0]
+    whole = ((*group, *extra) for group in (negative, deducted) for extra in ((), (reported_term,)))
+    for chosen in chain(few, whole):
+        change = total(2 * value for _, value in chosen)
+        if abs(total((result.difference, change))) <= result.tolerance:
+            return tuple(concept for concept, _ in chosen)
+    return ()
+
+
+def _judge(
+    rule: Rule, consistent: bool, missing: tuple[str, ...], flipped: Sequence[str]
+) -> tuple[Verdict, str]:
     if consistent:
         return Verdict.CONSISTENT, "합계가 허용 오차 안에서 맞음"
     verdict = MISMATCH_VERDICT[rule.tier]
+    if flipped:
+        # 금액이 아니라 태깅의 부호 문제일 수 있으므로 확정하지 않는다.
+        reason = f"부호를 바꾸면 합계가 맞음: {', '.join(flipped)}"
+        return Verdict.POSSIBLE if verdict is Verdict.ERROR else verdict, reason
     if missing and verdict is Verdict.ERROR:
         # 빠진 항목이 차이의 원인일 수 있으므로 확정하지 않는다.
         return Verdict.POSSIBLE, f"합계가 맞지 않지만 세부 항목 {len(missing)}개가 없음"

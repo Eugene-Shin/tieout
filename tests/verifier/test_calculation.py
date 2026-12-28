@@ -84,6 +84,61 @@ def test_mismatch_with_missing_item_is_not_confirmed(tmp_path: Path, rule: Rule)
 
 
 @pytest.mark.parametrize(
+    ("total", "current", "noncurrent", "flipped"),
+    [
+        ("150000000", "601000000", "751000000", "유동자산"),
+        ("-1352000000", "601000000", "751000000", "자산"),
+    ],
+)
+def test_sign_only_mismatch_is_not_confirmed(
+    tmp_path: Path, rule: Rule, total: str, current: str, noncurrent: str, flipped: str
+) -> None:
+    # 실제 공시에서 본문 금액은 맞고 XBRL 값의 부호만 반대인 경우가 많다.
+    labels = {ASSETS: "자산", CURRENT: "유동자산", NONCURRENT: "비유동자산"}
+    facts = _facts(total, current, noncurrent)
+    (finding,) = _verify(tmp_path, rule, ReportSpec(facts, [RELATION], labels=labels))
+    assert finding.verdict is Verdict.POSSIBLE
+    assert finding.reason == f"부호를 바꾸면 합계가 맞음: {flipped}"
+
+
+def test_two_wrong_signs_are_not_confirmed(tmp_path: Path, rule: Rule) -> None:
+    other = "ifrs-full_OtherAssets"
+    relation = RelationSpec(ASSETS, {CURRENT: "1", NONCURRENT: "1", other: "1"})
+    facts = [*_facts("1452000000", "-601000000", "-751000000"), FactSpec(other, "100000000")]
+    (finding,) = _verify(tmp_path, rule, ReportSpec(facts, [relation]))
+    assert finding.verdict is Verdict.POSSIBLE
+    assert finding.reason == f"부호를 바꾸면 합계가 맞음: {CURRENT}, {NONCURRENT}"
+
+
+@pytest.mark.parametrize(
+    ("total", "sign", "names_total"), [("1718000000", "-", False), ("-2766000000", "", True)]
+)
+def test_all_deducted_items_with_the_same_wrong_sign_are_not_confirmed(
+    tmp_path: Path, rule: Rule, total: str, sign: str, names_total: bool
+) -> None:
+    # 차감 항목의 부호를 모두 반대로 적었다. 개수는 많아도 원인은 하나다.
+    added = {f"ifrs-full_Added{n}": value for n, value in enumerate((1013, 307, 419, 503))}
+    deducted = {f"ifrs-full_Deducted{n}": value for n, value in enumerate((101, 113, 137, 173))}
+    relation = RelationSpec(ASSETS, dict.fromkeys(added, "1") | dict.fromkeys(deducted, "-1"))
+    facts = [
+        FactSpec(ASSETS, total),
+        *(FactSpec(concept, f"{value}000000") for concept, value in added.items()),
+        *(FactSpec(concept, f"{sign}{value}000000") for concept, value in deducted.items()),
+    ]
+    (finding,) = _verify(tmp_path, rule, ReportSpec(facts, [relation]))
+    assert finding.verdict is Verdict.POSSIBLE
+    expected = [*deducted, ASSETS] if names_total else [*deducted]
+    assert finding.reason == f"부호를 바꾸면 합계가 맞음: {', '.join(expected)}"
+
+
+def test_sign_of_a_value_within_tolerance_explains_nothing(tmp_path: Path, rule: Rule) -> None:
+    # 1백만원 항목의 부호는 허용 오차(1.5백만원) 안이라 차이의 원인으로 볼 수 없다.
+    facts = _facts("603000000", "600000000", "1000000")
+    (finding,) = _verify(tmp_path, rule, ReportSpec(facts, [RELATION]))
+    assert finding.verdict is Verdict.ERROR
+
+
+@pytest.mark.parametrize(
     ("facts", "reason"),
     [
         ([FactSpec(CURRENT, "1000000")], "합계 항목이 없음"),
@@ -115,6 +170,29 @@ def test_consistent_duplicates_use_the_more_precise_value(
     assert finding.recalculation is not None
     assert finding.recalculation.reported == 1_352_400_000
     assert finding.verdict is Verdict.CONSISTENT
+
+
+def _by_period(tmp_path: Path, rule: Rule, reported: dict[str, str]) -> dict[str, Finding]:
+    facts = [
+        FactSpec(concept, value, period=instant)
+        for instant, total in reported.items()
+        for concept, value in {ASSETS: total, CURRENT: "601000000", NONCURRENT: "751000000"}.items()
+    ]
+    findings = _verify(tmp_path, rule, ReportSpec(facts, [RELATION]))
+    return {str(finding.period): finding for finding in findings}
+
+
+def test_mismatch_in_every_period_points_at_the_relation(tmp_path: Path, rule: Rule) -> None:
+    found = _by_period(tmp_path, rule, {"2024-12-31": "1532000000", "2025-12-31": "1777000000"})
+    assert {f.verdict for f in found.values()} == {Verdict.POSSIBLE}
+    assert "모든 기간" in found["2025-12-31"].reason
+    assert found["2025-12-31"].recalculation is not None
+
+
+def test_mismatch_in_one_of_the_periods_stays_an_error(tmp_path: Path, rule: Rule) -> None:
+    found = _by_period(tmp_path, rule, {"2024-12-31": "1352000000", "2025-12-31": "1777000000"})
+    assert found["2024-12-31"].verdict is Verdict.CONSISTENT
+    assert found["2025-12-31"].verdict is Verdict.ERROR
 
 
 def test_does_not_mix_scopes_or_note_dimensions(tmp_path: Path, rule: Rule) -> None:
