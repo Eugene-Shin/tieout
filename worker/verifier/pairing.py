@@ -1,0 +1,121 @@
+"""보고서 본문의 재무제표 행과 감사보고서의 행을 짝짓는다. 확실하지 않으면 짝짓지 않는다."""
+
+import re
+from collections.abc import Sequence
+from decimal import Decimal
+from difflib import SequenceMatcher
+
+from worker.parsing.audited import YEARS, AuditedRow
+from worker.parsing.document import Cell
+from worker.parsing.statements import PrintedCell, PrintedRow
+from worker.verifier.interval import Interval
+
+# `Ⅰ.`, `(1)`, `가.`, `①`처럼 회사마다 다르게 붙이는 번호.
+_NUMBERING = re.compile(
+    r"\s*(?:(?:\d+|[Ⅰ-Ⅻ]+|[IVXⅩ]+|[가-하])\s*[.．)]|\(\s*(?:\d+|[가-하])\s*\)|[①-⑳])\s*"
+)
+# 주석 번호와 (손실) 같은 괄호, 띄어쓰기, 문장 부호.
+_DECORATION = re.compile(r"\([^)]*\)|\[[^\]]*\]|[^0-9A-Za-z가-힣]|^연결")
+
+# 기타포괄손익누적액과 기타포괄손익누계액처럼 같은 항목을 조금 다르게 적은 이름의 비율.
+_SIMILAR = 0.6
+
+
+def plain_name(label: str) -> str:
+    while match := _NUMBERING.match(label):
+        label = label[match.end() :]
+    return _DECORATION.sub("", _DECORATION.sub("", label))
+
+
+def pair_rows(printed: Sequence[PrintedRow], audited: Sequence[AuditedRow]) -> dict[int, int]:
+    """본문 행의 번호마다 감사보고서 행의 번호.
+
+    이름이 같은 행을 순서대로 짝짓는다. 남은 행은 두 기간의 금액이 모두 같은 행이 하나뿐일 때만
+    짝짓는다.
+    """
+    pairs: dict[int, int] = {}
+    names = ([plain_name(r.label) for r in printed], [plain_name(r.label) for r in audited])
+    for block in SequenceMatcher(None, *names, autojunk=False).get_matching_blocks():
+        pairs.update((block.a + i, block.b + i) for i in range(block.size))
+    for i, j in list(pairs.items()):
+        if differs_always(printed[i], audited[j]):
+            pairs[i] = _repaired(printed, audited, names, i, j)
+    for i, row in enumerate(printed):
+        if i not in pairs:
+            taken = set(pairs.values())
+            same = [
+                j for j, other in enumerate(audited) if j not in taken and same_amounts(row, other)
+            ]
+            if len(same) == 1:
+                pairs[i] = same[0]
+    return pairs
+
+
+def _repaired(
+    printed: Sequence[PrintedRow],
+    audited: Sequence[AuditedRow],
+    names: tuple[list[str], list[str]],
+    i: int,
+    j: int,
+) -> int:
+    """이름으로 짝지은 행이 두 기간 모두 다르면 금액이 모두 같은 행으로 바꾼다.
+
+    그런 행이 여럿이면 이름까지 같은 행이 하나일 때만 바꾼다. 이름이 서로 바뀐 행은 그대로 둔다.
+    """
+    same = [k for k, other in enumerate(audited) if same_amounts(printed[i], other)]
+    named = [k for k in same if names[1][k] == names[0][i]]
+    if len(named) == 1:
+        return named[0]
+    if len(same) != 1 or swapped_label(printed, audited, printed[i], audited[j]):
+        return j
+    return same[0]
+
+
+def swapped_label(
+    printed: Sequence[PrintedRow],
+    audited: Sequence[AuditedRow],
+    mine: PrintedRow,
+    theirs: AuditedRow,
+) -> str | None:
+    """mine의 금액이 감사보고서의 다른 이름에, 그 이름의 본문 행에 theirs의 금액이 있으면 그 이름.
+
+    두 문서가 같은 항목을 다르게 부르는 것과 구분하려고 본문에 비슷한 이름의 행이 있는지 본다.
+    """
+    holders = [plain_name(row.label) for row in printed if same_amounts(row, theirs)]
+    for other in audited:
+        if same_amounts(mine, other) and any(
+            SequenceMatcher(None, holder, plain_name(other.label)).ratio() >= _SIMILAR
+            for holder in holders
+        ):
+            return other.label
+    return None
+
+
+def differs_always(printed: PrintedRow, audited: AuditedRow) -> bool:
+    """두 기간의 금액이 크기까지 모두 다른지."""
+    relations = [_is_close(printed, audited, year) for year in range(YEARS)]
+    return relations == [False] * YEARS
+
+
+def _is_close(printed: PrintedRow, audited: AuditedRow, year: int) -> bool | None:
+    """한 기간의 금액 크기가 같은지. 둘 중 하나에 그 기간이 없으면 None."""
+    mine, theirs = cell_at(printed, year), audited.cells[year]
+    if mine is None or theirs is None:
+        return None
+    value, other = abs(mine.value or Decimal(0)), abs(theirs.value or Decimal(0))
+    return Interval.of(value, mine.precision).overlaps(Interval.of(other, audited.precision))
+
+
+def same_amounts(printed: PrintedRow, audited: AuditedRow) -> bool:
+    """두 기간의 금액이 크기까지 모두 같은지. 모두 0이면 같다고 보지 않는다."""
+    close = [_is_close(printed, audited, year) for year in range(YEARS)]
+    shown = any(cell.value for cell in printed.cells if cell.years_ago < YEARS)
+    return shown and True in close and False not in close
+
+
+def cell_at(row: PrintedRow, year: int) -> PrintedCell | None:
+    return next((cell for cell in row.cells if cell.years_ago == year), None)
+
+
+def is_unreadable(cell: PrintedCell | Cell) -> bool:
+    return bool(cell.text) and cell.value is None

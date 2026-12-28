@@ -4,6 +4,7 @@ import pytest
 
 from tests.body_builder import balance_sheet, build_body, equity_statement
 from tests.notes_builder import build_notes, paragraph, statement, table, unit
+from tests.statements_builder import Tagged, audited, build_filing, tagged
 from tests.xbrl_builder import (
     NAMESPACES,
     SEPARATE,
@@ -17,6 +18,7 @@ from tests.xbrl_builder import (
 from worker.cli import main
 
 CASES = "tests/fixtures/calculation"
+ASSETS = "ifrs-full_Assets"
 
 
 @pytest.mark.parametrize(("case", "code"), [("valid", 0), ("violation", 1)])
@@ -92,6 +94,18 @@ def test_verify_compares_with_the_notes(tmp_path: Path, capsys: pytest.CaptureFi
     out = capsys.readouterr().out
     assert "[불일치 가능성] 재고자산" in out
     assert "주석 1 합계 / 당기말 = 990,000" in out
+
+
+def test_verify_compares_the_statements_and_the_audit_report(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = build(tmp_path / "r.zip", ReportSpec([FactSpec(ASSETS, "900000", "0", SEPARATE)], []))
+    printed = tagged("BS_S", Tagged("자산총계", ASSETS, ("990,000", "700,000")))
+    audit = audited("재무상태표", ("자산총계", "", "990,000", "770,000"))
+    body = build_filing(tmp_path / "b.zip", "<TITLE>재무제표</TITLE>", printed, separate=[audit])
+    main(["verify", str(path), "--body", str(body)])
+    out = capsys.readouterr().out
+    assert "감사보고서 자산총계 = 770,000" in out
 
 
 def test_info_shows_metadata_and_unmapped_items(

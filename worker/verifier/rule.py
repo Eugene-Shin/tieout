@@ -30,6 +30,7 @@ class Check(StrEnum):
     CALCULATION_LINKBASE = "calculation_linkbase"
     CROSS_STATEMENT = "cross_statement"
     NOTE_AMOUNT = "note_amount"
+    AUDITED_AMOUNT = "audited_amount"
     KISA_INVESTMENT_RATIO = "kisa_investment_ratio"
     KISA_STAFF_RATIO = "kisa_staff_ratio"
 
