@@ -1,0 +1,26 @@
+id: kisa-investment-ratio-before-2019
+version: 1
+description: 정보보호부문 투자액 비율은 정보보호부문 투자액(B)을 정보기술부문 투자액(A)으로 나눈 값이어야 한다.
+# 2016.8.29. 시행된 첫 가이드라인의 원문을 찾지 못해 D등급이다. 산식은 바로 다음 개정안을 따른다.
+tier: D
+check: kisa_investment_ratio
+source:
+  document: 과학기술정보통신부·한국인터넷진흥원 정보보호 공시 가이드라인 개정안(2019.1. 공고)
+  clause: "Ⅲ. 공시자료 산출 ② 정보보호 투자 현황 산식. 당시 적용된 2016.8. 가이드라인은 미확인"
+  url: https://www.kisa.or.kr/401/form?postSeq=2325
+valid_from: 2016-01-01
+valid_to: 2018-12-31
+# 자릿수 기준을 확인하지 못해, 정수로 적은 비율은 1%p, 소수로 적은 비율은 0.1%p까지 허용한다.
+tolerance:
+  method: last_reported_digit_unit
+  source:
+    document: 과학기술정보통신부·한국인터넷진흥원 정보보호 공시 가이드라인 개정안(2019.1. 공고)
+    clause: "Ⅱ. 공시 내용의 B/A (%) 항목. 당시 기준은 미확인"
+    url: https://www.kisa.or.kr/401/form?postSeq=2325
+applies_to:
+  scopes: []
+  reports: [정보보호 공시]
+  taxonomies: []
+tests:
+  valid: tests/fixtures/kisa_investment_ratio/valid_before_2019.json
+  violation: tests/fixtures/kisa_investment_ratio/violation_before_2019.json

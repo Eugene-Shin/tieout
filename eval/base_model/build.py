@@ -20,6 +20,8 @@ from functools import cache
 from pathlib import Path
 from typing import Any
 
+from openpyxl import load_workbook
+
 from eval.base_model.questions import (
     QUESTIONS_FILE,
     Answer,
@@ -122,11 +124,8 @@ def _rows(company: str, endpoint: str) -> list[dict[str, str]]:
 
 @cache
 def _kisa_rows() -> list[tuple[Any, ...]]:
-    # openpyxl은 문항을 다시 만들 때만 쓰므로 프로젝트 의존성에 넣지 않는다.
-    import openpyxl  # type: ignore[import-untyped]
-
-    book = openpyxl.load_workbook(KISA_FILE, read_only=True)
-    return list(book.active.iter_rows(values_only=True))
+    book = load_workbook(KISA_FILE, read_only=True)
+    return list(book.worksheets[0].iter_rows(values_only=True))
 
 
 def _kisa(name: str) -> tuple[int, dict[str, Any]]:

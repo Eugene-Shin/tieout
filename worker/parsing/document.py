@@ -1,0 +1,78 @@
+"""공시 원본(document.xml) 압축 파일을 열고, 표의 칸을 글자와 금액으로 읽는다."""
+
+import re
+import zipfile
+from dataclasses import dataclass
+from decimal import Decimal
+from pathlib import Path
+
+from lxml import etree
+
+from worker.parsing.model import Precision
+
+# 압축 폭탄 방지. 대형 지주회사 사업보고서의 본문이 약 10MB다.
+MAX_MEMBER_BYTES = 200 * 1024 * 1024
+
+CELL_TAGS = ("TH", "TD", "TE", "TU")
+UNIT_EXPONENT = {"원": 0, "천원": 3, "백만원": 6}
+
+_ENCODING = re.compile(rb'<\?xml[^>]*encoding="([^"]+)"')
+_NUMBER = r"(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?"
+_AMOUNT = re.compile(rf"(?P<sign>[-△]?)(?P<plain>{_NUMBER})|\((?P<negative>{_NUMBER})\)")
+
+
+class DocumentFormatError(ValueError):
+    """공시 원본의 구조가 예상과 다르다."""
+
+
+@dataclass(frozen=True, slots=True)
+class Cell:
+    text: str
+    # 원 단위 금액. text가 있는데 None이면 금액으로 읽지 못한 칸이다.
+    value: Decimal | None
+
+
+def read_document(path: Path) -> tuple[str, str]:
+    """OpenDART `document`로 받은 압축 파일에서 보고서 본문의 파일 이름과 글자를 돌려준다."""
+    with zipfile.ZipFile(path) as archive:
+        # `접수번호_00760.xml`처럼 밑줄이 붙은 파일은 첨부된 감사보고서다.
+        names = [n for n in archive.namelist() if re.fullmatch(r"\d+\.xml", n)]
+        if len(names) != 1:
+            raise DocumentFormatError(f"공시 본문 파일이 하나가 아니다: {len(names)}개")
+        if archive.getinfo(names[0]).file_size > MAX_MEMBER_BYTES:
+            raise DocumentFormatError(f"공시 본문 파일이 너무 크다: {names[0]}")
+        return names[0], _decode(archive.read(names[0]))
+
+
+def _decode(content: bytes) -> str:
+    declared = _ENCODING.match(content)
+    encoding = declared[1].decode("ascii", "replace").lower() if declared else "utf-8"
+    try:
+        # DART의 euc-kr 문서에는 확장 완성형 글자가 섞여 있다.
+        return content.decode("cp949" if encoding == "euc-kr" else encoding)
+    except (UnicodeDecodeError, LookupError):
+        raise DocumentFormatError(f"공시 본문의 인코딩을 읽을 수 없다: {encoding}") from None
+
+
+def span(cell: etree._Element, name: str) -> int:
+    """병합된 칸의 크기. name은 ROWSPAN이나 COLSPAN."""
+    text = cell.get(name, "1")
+    if not re.fullmatch(r"[1-9]\d?", text):
+        raise DocumentFormatError(f"{name}을 읽을 수 없음")
+    return int(text)
+
+
+def read_cell(text: str, precision: Precision) -> Cell:
+    if text == "-":
+        return Cell(text, Decimal(0))
+    match = _AMOUNT.fullmatch(text)
+    if match is None:
+        return Cell(text, None)
+    value = Decimal((match["plain"] or match["negative"]).replace(",", ""))
+    if match["sign"] or match["negative"]:
+        value = -value
+    return Cell(text, value.scaleb(-(precision.digits or 0)))
+
+
+def cell_text(element: etree._Element) -> str:
+    return " ".join("".join(str(part) for part in element.itertext()).split())

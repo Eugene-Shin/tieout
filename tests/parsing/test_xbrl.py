@@ -4,8 +4,17 @@ from pathlib import Path
 
 import pytest
 
-from tests.xbrl_builder import ROLE, FactSpec, RelationSpec, ReportSpec, build, members, write_zip
-from worker.parsing.model import Period, Precision, Scope
+from tests.xbrl_builder import (
+    NAMESPACES,
+    ROLE,
+    FactSpec,
+    RelationSpec,
+    ReportSpec,
+    build,
+    members,
+    write_zip,
+)
+from worker.parsing.model import NoteTagging, Period, Precision, Scope
 from worker.parsing.xbrl import XbrlFormatError, load_report
 
 ASSETS, CURRENT, NONCURRENT = (
@@ -118,3 +127,56 @@ def test_does_not_expand_external_entities(tmp_path: Path) -> None:
     )
     with pytest.raises(XbrlFormatError):
         load_report(write_zip(tmp_path / "r.zip", files))
+
+
+def test_location_keeps_the_name_written_in_the_filing(tmp_path: Path) -> None:
+    fact = load_report(build(tmp_path / "r.zip", _spec())).facts[0]
+    assert fact.location.concept == ASSETS
+
+
+def test_reads_namespaces(tmp_path: Path) -> None:
+    namespaces = load_report(build(tmp_path / "r.zip", _spec())).namespaces
+    assert NAMESPACES.items() <= namespaces.items()
+
+
+def test_rejects_a_prefix_that_changes_its_namespace(tmp_path: Path) -> None:
+    files = members(_spec())
+    name = next(n for n in files if n.endswith(".xbrl"))
+    files[name] = files[name].replace(
+        '<ifrs-full:Assets contextRef="c0"',
+        '<ifrs-full:Assets xmlns:ifrs-full="http://example.com/other" contextRef="c0"',
+    )
+    with pytest.raises(XbrlFormatError, match="이름공간"):
+        load_report(write_zip(tmp_path / "r.zip", files))
+
+
+def test_reads_document_metadata_in_korean(tmp_path: Path) -> None:
+    document = {
+        "DocumentTitle": [("en", "Half-Year Report"), ("ko", "반기보고서")],
+        "DomesticExchange": [("ko", "코스닥시장상장법인"), ("en", "KOSDAQ")],
+    }
+    spec = _spec(document=document, document_period="2026-01-01~2026-06-30")
+    metadata = load_report(build(tmp_path / "r.zip", spec)).metadata
+    assert metadata.report_type == "반기보고서"
+    assert metadata.market == "코스닥시장상장법인"
+    assert metadata.period == Period(date(2026, 6, 30), date(2026, 1, 1))
+
+
+def test_missing_document_metadata_is_none(tmp_path: Path) -> None:
+    metadata = load_report(build(tmp_path / "r.zip", _spec())).metadata
+    assert (metadata.report_type, metadata.market, metadata.period) == (None, None, None)
+
+
+@pytest.mark.parametrize(
+    ("extra", "expected"),
+    [
+        ({}, NoteTagging.ABSENT),
+        ({"http://x/D826380": "[D826380] 재고자산 - 연결 | Inventories"}, NoteTagging.DETAILED),
+    ],
+)
+def test_note_tagging_comes_from_note_roles(
+    tmp_path: Path, extra: dict[str, str], expected: NoteTagging
+) -> None:
+    roles = {ROLE: "[D210000] 재무상태표 - 연결 | Statement - Consolidated", **extra}
+    report = load_report(build(tmp_path / "r.zip", _spec(roles=roles)))
+    assert report.metadata.note_tagging is expected

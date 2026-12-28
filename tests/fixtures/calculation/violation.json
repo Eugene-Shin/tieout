@@ -1,5 +1,5 @@
 {
-  "description": "자산총계의 자릿수가 바뀐 재무상태표 (1,352 → 1,532백만원).",
+  "description": "자산총계의 자릿수가 바뀐 재무상태표 (1,352 → 1,532백만원). 전기 합계는 맞다.",
   "source": "합성 데이터",
   "decimals": -6,
   "relations": [
@@ -7,17 +7,26 @@
     {"total": "ifrs-full_CurrentAssets", "items": {"ifrs-full_CashAndCashEquivalents": 1, "ifrs-full_Inventories": 1, "ifrs-full_OtherCurrentAssets": 1}},
     {"total": "ifrs-full_GrossProfit", "items": {"ifrs-full_Revenue": 1, "ifrs-full_CostOfSales": -1}}
   ],
-  "facts": {
-    "ifrs-full_Assets": 1532000000,
-    "ifrs-full_CurrentAssets": 601000000,
-    "ifrs-full_NoncurrentAssets": 751000000,
-    "ifrs-full_CashAndCashEquivalents": 200000000,
-    "ifrs-full_Inventories": 200000000,
-    "ifrs-full_OtherCurrentAssets": 200000000,
-    "ifrs-full_Revenue": 900000000,
-    "ifrs-full_CostOfSales": 640000000,
-    "ifrs-full_GrossProfit": 260000000
-  },
+  "facts": [
+    {"concept": "ifrs-full_Assets", "value": "1352000000", "period": "2024-12-31"},
+    {"concept": "ifrs-full_CurrentAssets", "value": "601000000", "period": "2024-12-31"},
+    {"concept": "ifrs-full_NoncurrentAssets", "value": "751000000", "period": "2024-12-31"},
+    {"concept": "ifrs-full_CashAndCashEquivalents", "value": "200000000", "period": "2024-12-31"},
+    {"concept": "ifrs-full_Inventories", "value": "200000000", "period": "2024-12-31"},
+    {"concept": "ifrs-full_OtherCurrentAssets", "value": "200000000", "period": "2024-12-31"},
+    {"concept": "ifrs-full_Revenue", "value": "900000000", "period": "2024-12-31"},
+    {"concept": "ifrs-full_CostOfSales", "value": "640000000", "period": "2024-12-31"},
+    {"concept": "ifrs-full_GrossProfit", "value": "260000000", "period": "2024-12-31"},
+    {"concept": "ifrs-full_Assets", "value": "1532000000", "period": "2025-12-31"},
+    {"concept": "ifrs-full_CurrentAssets", "value": "601000000", "period": "2025-12-31"},
+    {"concept": "ifrs-full_NoncurrentAssets", "value": "751000000", "period": "2025-12-31"},
+    {"concept": "ifrs-full_CashAndCashEquivalents", "value": "200000000", "period": "2025-12-31"},
+    {"concept": "ifrs-full_Inventories", "value": "200000000", "period": "2025-12-31"},
+    {"concept": "ifrs-full_OtherCurrentAssets", "value": "200000000", "period": "2025-12-31"},
+    {"concept": "ifrs-full_Revenue", "value": "900000000", "period": "2025-12-31"},
+    {"concept": "ifrs-full_CostOfSales", "value": "640000000", "period": "2025-12-31"},
+    {"concept": "ifrs-full_GrossProfit", "value": "260000000", "period": "2025-12-31"}
+  ],
   "expected": {
     "ifrs-full_Assets": "오류",
     "ifrs-full_CurrentAssets": "일치",
