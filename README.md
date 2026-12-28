@@ -49,4 +49,5 @@ uv run tieout verify <압축 파일>             # 합계 검증. 오류가 있�
 | `worker/parsing/` | XBRL 파서 | 본문 숫자와 계산 관계 |
 | `worker/verifier/` | 규칙 엔진. 산술은 여기서만 한다 | 계산 관계 |
 | `worker/normalize/`, `worker/harness/`, `worker/mcp_server/` | 정규화, 하네스, MCP | 예정 |
-| `api/`, `web/`, `training/`, `eval/` | Spring Boot, Next.js, 학습, 평가 | 예정 |
+| `training/` | 오류 주입, 보상 함수, GRPO 시험 학습 | 준비됨, GPU 실행 전 |
+| `api/`, `web/`, `eval/` | Spring Boot, Next.js, 평가 | 예정 |
