@@ -35,6 +35,7 @@ class Check(StrEnum):
     STATEMENT_UNIT = "statement_unit"
     STATEMENT_SCOPE = "statement_scope"
     NOTE_UNIT = "note_unit"
+    SUMMARY_UNIT = "summary_unit"
     KISA_INVESTMENT_RATIO = "kisa_investment_ratio"
     KISA_STAFF_RATIO = "kisa_staff_ratio"
 
