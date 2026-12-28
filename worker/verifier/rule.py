@@ -92,6 +92,8 @@ class Link(_Strict):
     scopes: tuple[Scope, ...] = ()
     # 회사에 따라 left가 함께 담을 수 있는 right 쪽 재무제표의 다른 줄.
     may_include: tuple[NonEmpty, ...] = ()
+    # 공시 본문의 두 재무제표에서 이 항목을 부르는 이름. 있으면 본문과 대조해야 "오류"로 확정한다.
+    body_labels: tuple[NonEmpty, ...] = ()
 
 
 class AllowedDifference(_Strict):

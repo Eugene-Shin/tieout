@@ -4,7 +4,9 @@ from datetime import date, timedelta
 from decimal import Decimal
 from itertools import combinations
 
+from worker.parsing.body import FilingBody
 from worker.parsing.model import Fact, Period, Scope, XbrlReport
+from worker.verifier.body import confirm_with_body
 from worker.verifier.calculation import (
     MISMATCH_VERDICT,
     Amount,
@@ -20,16 +22,24 @@ from worker.verifier.rule import CompareAt, Link, Rule, StatementItem
 type _Facts = dict[FactKey, list[Fact]]
 
 
-def verify_links(report: XbrlReport, rule: Rule) -> tuple[Finding, ...]:
-    """모든 연결을 보고된 모든 기간에 대해 검증한다. 보고서에 없는 재무제표 범위는 건너뛴다."""
+def verify_links(
+    report: XbrlReport, rule: Rule, body: FilingBody | None = None
+) -> tuple[Finding, ...]:
+    """모든 연결을 보고된 모든 기간에 대해 검증한다. 보고서에 없는 재무제표 범위는 건너뛴다.
+
+    body_labels가 있는 연결은 공시 본문에서도 확인된 불일치만 "오류"로 둔다.
+    """
     findings: list[Finding] = []
     for scope in rule.applies_to.scopes:
-        body = statement_facts(report, scope)
-        if not body:
+        statements = statement_facts(report, scope)
+        if not statements:
             continue
         for link in rule.links:
             if not link.scopes or scope in link.scopes:
-                findings.extend(_verify_link(report, rule, link, scope, body))
+                findings.extend(
+                    confirm_with_body(finding, rule, link, body)
+                    for finding in _verify_link(report, rule, link, scope, statements)
+                )
     return tuple(findings)
 
 

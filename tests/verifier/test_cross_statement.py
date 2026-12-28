@@ -14,7 +14,13 @@ RULES = {rule.id: rule for rule in load_rules(ROOT)}
 CLOSING = RULES["closing-cash-balance"]
 COMPONENTS = RULES["equity-component-balance"]
 # 차이를 설명할 수 있으면 "오류"로 확정하지 않는지 보려고 B등급으로 올린 같은 규칙.
-STRICT_COMPONENTS = COMPONENTS.model_copy(update={"tier": Tier.B})
+# 공시 본문 대조는 test_body.py에서 따로 본다.
+STRICT_COMPONENTS = COMPONENTS.model_copy(
+    update={
+        "tier": Tier.B,
+        "links": tuple(link.model_copy(update={"body_labels": ()}) for link in COMPONENTS.links),
+    }
+)
 OPENING_CASH_RULE = RULES["opening-cash-balance"]
 OPENING_EQUITY_RULE = RULES["opening-equity-balance"]
 
