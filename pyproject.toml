@@ -6,6 +6,7 @@ requires-python = ">=3.13"
 dependencies = [
   "httpx>=0.28",
   "lxml>=6",
+  "openpyxl>=3.1",
   "pydantic>=2.12",
   "pyyaml>=6",
 ]
@@ -21,6 +22,7 @@ dev = [
   "pytest>=8",
   "pytest-cov>=6",
   "ruff>=0.14",
+  "types-openpyxl>=3.1.5.20261227",
   "types-pyyaml",
 ]
 # GPU 서버에서만 설치한다: uv sync --group train
@@ -55,7 +57,7 @@ ignore = ["RUF001", "RUF002", "RUF003"]
 
 [tool.mypy]
 strict = true
-packages = ["worker", "tests", "training"]
+packages = ["worker", "eval", "tests", "training"]
 
 # 학습 도구는 GPU 서버에만 설치하므로 있든 없든 같은 결과가 나오게 한다.
 [[tool.mypy.overrides]]

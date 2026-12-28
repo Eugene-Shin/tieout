@@ -17,9 +17,15 @@ _NS = (
     'xmlns:link="http://www.xbrl.org/2003/linkbase" '
     'xmlns:xlink="http://www.w3.org/1999/xlink" '
     'xmlns:xbrldi="http://xbrl.org/2006/xbrldi" '
-    'xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" '
-    'xmlns:ifrs-full="http://xbrl.ifrs.org/taxonomy/2021-03-24/ifrs-full"'
+    'xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"'
 )
+# DART 2024-06-30 택사노미로 작성한 보고서의 접두어와 이름공간.
+NAMESPACES = {
+    "ifrs-full": "http://xbrl.ifrs.org/taxonomy/2021-03-24/ifrs-full",
+    "dart": "http://dart.fss.or.kr/taxonomy/2024-06-30/ifrs/dart",
+    "dart-gcd": "http://dart.fss.or.kr/taxonomy/2024-06-30/ifrs/dart-gcd",
+    "entity00000001": "http://dart.fss.or.kr/taxonomy/2025-12-31/entity00000001",
+}
 _SUMMATION = "http://www.xbrl.org/2003/arcrole/summation-item"
 
 
@@ -30,6 +36,7 @@ class FactSpec:
     decimals: str | None = "-6"
     member: str = CONSOLIDATED
     period: str = "2025-12-31"
+    component: str = ""
     extra_dimension: str = ""
     nil: bool = False
     unit: str | None = "KRW"
@@ -41,6 +48,8 @@ class RelationSpec:
     items: Mapping[str, str]
     role: str = ROLE
     arc_attributes: str = ""
+    # 비어 있으면 적은 순서대로 1부터 붙인다.
+    order: str = ""
 
 
 @dataclass
@@ -51,6 +60,10 @@ class ReportSpec:
         default_factory=lambda: {ROLE: "[D210000] 재무상태표 - 연결 | Statement - Consolidated"}
     )
     labels: Mapping[str, str] = field(default_factory=dict)
+    namespaces: Mapping[str, str] = field(default_factory=lambda: NAMESPACES)
+    # 문서 정보(dart-gcd): 항목 이름 → (언어, 값) 목록. document_period는 보고서의 대상 기간.
+    document: Mapping[str, Sequence[tuple[str, str]]] = field(default_factory=dict)
+    document_period: str = "2025-01-01~2025-12-31"
 
 
 def _loc(concept: str) -> str:
@@ -67,11 +80,17 @@ def _context(index: int, fact: FactSpec) -> str:
         if start
         else f"<xbrli:instant>{end}</xbrli:instant>"
     )
+    component = (
+        '<xbrldi:explicitMember dimension="ifrs-full:ComponentsOfEquityAxis">'
+        f"{fact.component.replace('_', ':', 1)}</xbrldi:explicitMember>"
+        if fact.component
+        else ""
+    )
     return (
         f'<xbrli:context id="c{index}"><xbrli:entity>'
         '<xbrli:identifier scheme="http://dart.fss.or.kr/ifrs/CIK">00000001</xbrli:identifier>'
         f'<xbrli:segment><xbrldi:explicitMember dimension="{axis}">{fact.member}'
-        f"</xbrldi:explicitMember>{fact.extra_dimension}</xbrli:segment></xbrli:entity>"
+        f"</xbrldi:explicitMember>{component}{fact.extra_dimension}</xbrli:segment></xbrli:entity>"
         f"<xbrli:period>{period}</xbrli:period></xbrli:context>"
     )
 
@@ -88,12 +107,31 @@ def _fact(index: int, fact: FactSpec) -> str:
     return f"<{name} {attributes}>{fact.value}</{name}>"
 
 
+def _document(spec: ReportSpec) -> str:
+    if not spec.document:
+        return ""
+    start, _, end = spec.document_period.rpartition("~")
+    context = (
+        '<xbrli:context id="doc"><xbrli:entity>'
+        '<xbrli:identifier scheme="http://dart.fss.or.kr/ifrs/CIK">00000001</xbrli:identifier>'
+        f"</xbrli:entity><xbrli:period><xbrli:startDate>{start}</xbrli:startDate>"
+        f"<xbrli:endDate>{end}</xbrli:endDate></xbrli:period></xbrli:context>"
+    )
+    return context + "".join(
+        f'<dart-gcd:{name} contextRef="doc" xml:lang="{language}">{text}</dart-gcd:{name}>'
+        for name, texts in spec.document.items()
+        for language, text in texts
+    )
+
+
 def members(spec: ReportSpec) -> dict[str, str]:
     """압축 파일에 들어갈 파일 이름과 내용."""
     body = "\n".join(
         [_context(i, f) for i, f in enumerate(spec.facts)]
         + [_fact(i, f) for i, f in enumerate(spec.facts)]
+        + [_document(spec)]
     )
+    ns = " ".join([_NS, *(f'xmlns:{prefix}="{uri}"' for prefix, uri in spec.namespaces.items())])
     roles = "".join(
         f'<link:roleType id="r{i}" roleURI="{uri}"><link:definition>{name}</link:definition>'
         "</link:roleType>"
@@ -104,7 +142,8 @@ def members(spec: ReportSpec) -> dict[str, str]:
         + "".join(_loc(c) for c in (relation.total, *relation.items))
         + "".join(
             f'<link:calculationArc xlink:type="arc" xlink:arcrole="{_SUMMATION}" '
-            f'xlink:from="{relation.total}" xlink:to="{concept}" weight="{weight}" order="{order}" '
+            f'xlink:from="{relation.total}" xlink:to="{concept}" weight="{weight}" '
+            f'order="{relation.order or order}" '
             f"{relation.arc_attributes}/>"
             for order, (concept, weight) in enumerate(relation.items.items(), 1)
         )
@@ -119,12 +158,31 @@ def members(spec: ReportSpec) -> dict[str, str]:
     )
     stem = "entity00000001_2025-12-31"
     return {
-        f"{stem}.xbrl": f"<xbrli:xbrl {_NS}>\n{body}\n</xbrli:xbrl>",
-        f"{stem}.xsd": f"<schema {_NS}>{roles}</schema>",
-        f"{stem}_cal.xml": f"<link:linkbase {_NS}>{links}</link:linkbase>",
+        f"{stem}.xbrl": f"<xbrli:xbrl {ns}>\n{body}\n</xbrli:xbrl>",
+        f"{stem}.xsd": f"<schema {ns}>{roles}</schema>",
+        f"{stem}_cal.xml": f"<link:linkbase {ns}>{links}</link:linkbase>",
         f"{stem}_lab-ko.xml": (
-            f"<link:linkbase {_NS}><link:labelLink>{labels}</link:labelLink></link:linkbase>"
+            f"<link:linkbase {ns}><link:labelLink>{labels}</link:labelLink></link:linkbase>"
         ),
+    }
+
+
+def legacy_members(spec: ReportSpec, presented: Sequence[str] = ()) -> dict[str, str]:
+    """2022 사업연도까지의 구조. 하위 폴더로 나뉘고 폴더 구분자가 역슬래시다."""
+    files = members(spec)
+    by_suffix = {name.rpartition("2025-12-31")[2]: text for name, text in files.items()}
+    folder = "ifrs_for_00000001\\dimensions_ifrs_for_00000001\\"
+    roles = "".join(f'<link:presentationLink xlink:role="{role}"/>' for role in presented)
+    return {
+        "00000001_2013-04-30.xbrl": by_suffix[".xbrl"],
+        "00000001_entry_point_2013-04-30.xsd": "<schema/>",
+        f"{folder}cal_ifrs_for_00000001_2013-04-30.xml": by_suffix["_cal.xml"],
+        f"{folder}pre_ifrs_for_00000001_2013-04-30.xml": (
+            f"<link:linkbase {_NS}>{roles}</link:linkbase>"
+        ),
+        f"{folder}role_ifrs_for_00000001-dim_2013-04-30.xsd": "<schema/>",
+        "labels\\lab_00000001-ko_2013-04-30.xml": by_suffix["_lab-ko.xml"],
+        "labels\\lab_00000001-en_2013-04-30.xml": f"<link:linkbase {_NS}/>",
     }
 
 

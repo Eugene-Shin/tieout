@@ -67,3 +67,21 @@ def test_validity_period(tmp_path: Path, document: dict[str, Any]) -> None:
     document["valid_to"] = date(2024, 1, 1)
     with pytest.raises(RuleError, match="valid_to"):
         load_rules(_write(tmp_path, document))
+
+
+@pytest.mark.parametrize(
+    ("check", "links"),
+    [("cross_statement", []), ("calculation_linkbase", None)],
+)
+def test_links_belong_only_to_cross_statement_rules(
+    tmp_path: Path, document: dict[str, Any], check: str, links: list[Any] | None
+) -> None:
+    link = {
+        "name": "기말",
+        "left": {"statement": "현금흐름표", "concept": "a"},
+        "right": {"statement": "재무상태표", "concept": "b"},
+    }
+    document["check"] = check
+    document["links"] = [link] if links is None else links
+    with pytest.raises(RuleError, match="links"):
+        load_rules(_write(tmp_path, document))

@@ -1,0 +1,13 @@
+# worker/normalize/compare.py가 만든 파일. 직접 고치지 않는다.
+version: '2024-06-30'
+source:
+  document: 금융감독원 DART 택사노미 2024-06-30
+  clause: 요소 정의(dart_2024-06-30.xsd, dart-gcd_2024-06-30.xsd, full_ifrs/full_ifrs-cor_2021-03-24.xsd)와 영문 레이블
+  url: https://dart.fss.or.kr/Resource/Taxonomy/ifrs/2024-06-30/dart_2024-06-30.xsd
+namespaces:
+  http://dart.fss.or.kr/taxonomy/2024-06-30/ifrs/dart: dart
+  http://dart.fss.or.kr/taxonomy/2024-06-30/ifrs/dart-gcd: dart-gcd
+  http://xbrl.ifrs.org/taxonomy/2021-03-24/ifrs-full: ifrs-full
+renamed: {}
+not_in_reference: []
+definition_differs: []

@@ -18,8 +18,10 @@ from worker.parsing.model import (
     CalculationRelation,
     Context,
     Fact,
+    NoteTagging,
     Period,
     Precision,
+    ReportMetadata,
     Scope,
     SourceLocation,
     XbrlReport,
@@ -138,6 +140,9 @@ class Problem(_Strict):
                 ),
             ),
             labels={},
+            # 문제의 표에는 택사노미와 문서 정보가 없다. 항목은 이미 표준 이름이다.
+            namespaces={},
+            metadata=ReportMetadata(None, None, None, NoteTagging.ABSENT),
         )
         (finding,) = verify_calculations(report, _rule())
         return finding

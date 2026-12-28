@@ -1,0 +1,12 @@
+# 학습 후보. 두 모델을 같은 업체, 같은 정밀도(bf16)로 부른다. 가격은 100만 토큰당 달러.
+# 확인: 2026-12-27, https://openrouter.ai/api/v1/models/<id>/endpoints
+- name: qwen4-35b-a3b
+  id: qwen/qwen4-35b-a3b
+  provider: coreweave/bf16
+  input_price: 0.06
+  output_price: 0.36
+- name: gemma-4-26b-a4b
+  id: google/gemma-4-26b-a4b-it
+  provider: coreweave/bf16
+  input_price: 0.10
+  output_price: 0.30

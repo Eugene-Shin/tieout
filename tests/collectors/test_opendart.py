@@ -111,6 +111,17 @@ def test_xbrl_is_downloaded_once_and_recorded(tmp_path: Path) -> None:
     assert json.loads(meta)["params"]["rcept_no"] == RCEPT_NO
 
 
+def test_document_is_downloaded_once(tmp_path: Path) -> None:
+    server = Server(_zip(f"{RCEPT_NO}.xml"))
+    client = _client(tmp_path, server, Clock())
+    path = client.document(RCEPT_NO)
+    assert client.document(RCEPT_NO) == path
+    assert path == tmp_path / "document" / f"{RCEPT_NO}.zip"
+    (request,) = server.requests
+    assert request.url.path == "/api/document.xml"
+    assert dict(request.url.params) == {"crtfc_key": KEY, "rcept_no": RCEPT_NO}
+
+
 @pytest.mark.parametrize(
     ("code", "error"),
     [
@@ -202,3 +213,14 @@ def test_rejects_malformed_arguments(tmp_path: Path) -> None:
         OpenDartClient("짧음", tmp_path)
     with pytest.raises(ValueError, match="14자리"):
         _client(tmp_path, Server(), Clock()).xbrl("../../etc", ReportCode.ANNUAL)
+
+
+def test_report_rows_are_downloaded_once(tmp_path: Path) -> None:
+    rows = [{"fo_bbm": "본사", "sm": "971"}]
+    server = Server(httpx.Response(200, json={"status": "000", "list": rows}))
+    client = _client(tmp_path, server, Clock())
+    for _ in range(2):
+        assert client.report_rows("empSttus", "00298270", 2025, ReportCode.ANNUAL) == rows
+    assert len(server.requests) == 1
+    assert server.requests[0].url.path.endswith("/empSttus.json")
+    assert server.requests[0].url.params["bsns_year"] == "2025"
