@@ -22,6 +22,15 @@
 - 새 의존성은 이유를 PR에 적는다.
 - 실제 공시 파일은 `data/` 에만 두고 커밋하지 않는다. 테스트는 `tests/xbrl_builder.py` 로 만든 합성 파일을 쓴다.
 
+## 커밋과 PR
+- 제목은 `[종류] 명사형 제목`으로 쓰고 마침표를 붙이지 않는다. 예: `[Feat] OpenDART 클라이언트 추가`
+- 종류: Feat, Fix, Refactor, Test, Docs, Chore. 이슈가 있으면 커밋 제목은 `[Feat/#12] ...`
+- 브랜치: `feat/opendart-client`, 이슈가 있으면 `feat/#12`
+- 기능 하나에 커밋 하나. 여러 기능을 한 커밋에 섞지 않는다.
+- 커밋과 PR 본문은 개조식으로 쓴다. `- ` 목록으로 바뀐 점과 이유를 적고, 문장 대신 명사형으로 끝낸다.
+- 작성자는 저장소 소유자다. `Co-Authored-By`, `Claude-Session` 같은 trailer를 붙이지 않는다.
+- PR은 `.github/PULL_REQUEST_TEMPLATE.md`를 채운다. 나눈 커밋이 남도록 merge commit으로 병합하고 squash는 쓰지 않는다.
+
 ## 구조
 - 의존 방향: `parsing` ← `verifier` ← `harness`. `collectors`는 원본을 받아 저장만 한다.
 - `training/rewards/` 는 `worker.verifier`를 그대로 불러 쓴다. 채점 코드를 따로 만들지 않는다.
