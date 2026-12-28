@@ -7,6 +7,8 @@ import pytest
 
 from tests.notes_builder import build_notes, paragraph, statement, table, unit
 from tests.xbrl_builder import ROOT, SEPARATE, FactSpec, RelationSpec, ReportSpec, build, load_case
+from worker.normalize.schema import normalize
+from worker.normalize.taxonomy import load_taxonomies
 from worker.parsing.notes import load_notes
 from worker.parsing.xbrl import load_report
 from worker.verifier.finding import Finding, Verdict
@@ -545,3 +547,27 @@ def test_splits_one_table_between_current_and_noncurrent_items(tmp_path: Path, r
     )
     found = _verify(tmp_path, rule, facts, paragraph("1. 기타자산"), unit(), grid)
     assert _verdicts(found) == MATCHING * 2
+
+
+def test_finds_the_printed_item_after_the_concept_is_renamed(tmp_path: Path, rule: Rule) -> None:
+    """공시 원본에는 표준화하기 전의 이름이 적혀 있다."""
+    old = "dart_OtherCurrentAssets"
+    facts = _facts(old, "900000", "700000")
+    spec = ReportSpec(
+        facts,
+        [RelationSpec("ifrs-full_Assets", {old: "1"}, ROLE)],
+        roles={ROLE: "[D210005] 재무상태표 - 별도 | Statement"},
+        labels={old: "기타유동자산"},
+        namespaces={
+            "ifrs-full": "http://xbrl.ifrs.org/taxonomy/2019-03-27/ifrs-full",
+            "dart": "http://dart.fss.or.kr/taxonomy/2019-10-01/ifrs/dart",
+        },
+    )
+    report = normalize(load_report(build(tmp_path / "r.zip", spec)), load_taxonomies(ROOT)).report
+    grid = table(HEADER, ("합계", "990,000", "700,000"))
+    blocks = (statement(facts), paragraph("1. 기타유동자산"), unit(), grid)
+    findings = verify_note_amounts(
+        report, rule, load_notes(build_notes(tmp_path / "b.zip", *blocks))
+    )
+    assert {finding.total_concept for finding in findings} == {OTHER_ASSETS}
+    assert (CURRENT, Verdict.POSSIBLE) in _verdicts(findings)

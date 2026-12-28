@@ -4,7 +4,15 @@ import pytest
 
 from tests.body_builder import balance_sheet, build_body, equity_statement
 from tests.notes_builder import build_notes, paragraph, statement, table, unit
-from tests.xbrl_builder import SEPARATE, FactSpec, RelationSpec, ReportSpec, build, load_case
+from tests.xbrl_builder import (
+    NAMESPACES,
+    SEPARATE,
+    FactSpec,
+    RelationSpec,
+    ReportSpec,
+    build,
+    load_case,
+)
 from worker.cli import main
 
 CASES = "tests/fixtures/calculation"
@@ -83,3 +91,36 @@ def test_verify_compares_with_the_notes(tmp_path: Path, capsys: pytest.CaptureFi
     out = capsys.readouterr().out
     assert "[불일치 가능성] 재고자산" in out
     assert "주석 1 합계 / 당기말 = 990,000" in out
+
+
+def test_info_shows_metadata_and_unmapped_items(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    spec = ReportSpec(
+        facts=[FactSpec("ifrs-full_Assets", "3000000"), FactSpec("entity00000001_A", "1")],
+        relations=[],
+        labels={"entity00000001_A": "자체 항목"},
+        document={
+            "DocumentTitle": [("ko", "사업보고서")],
+            "DomesticExchange": [("ko", "코스닥시장상장법인")],
+        },
+    )
+    assert main(["info", str(build(tmp_path / "r.zip", spec))]) == 0
+    out = capsys.readouterr().out
+    for text in ("사업보고서", "코스닥시장상장법인", "2024-06-30", "3,000,000", "XBRL에 없음"):
+        assert text in out
+    assert "entity00000001_A  자체 항목 (회사가 만든 항목)" in out
+
+
+@pytest.mark.parametrize("command", ["verify", "info"])
+def test_warns_about_an_unregistered_taxonomy(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], command: str
+) -> None:
+    dart = "http://dart.fss.or.kr/taxonomy/2027-03-31/ifrs/dart"
+    spec = ReportSpec(
+        facts=[FactSpec("ifrs-full_Assets", "1")],
+        relations=[],
+        namespaces={**NAMESPACES, "dart": dart},
+    )
+    assert main([command, str(build(tmp_path / "r.zip", spec))]) == 0
+    assert "등록되지 않은 택사노미" in capsys.readouterr().out

@@ -201,9 +201,12 @@ def _statement_items(
         return []
     fiscal_end = max(period.end for periods in by_concept.values() for period in periods)
     items: list[_Item] = []
+    bodies = {
+        concept: printed.get((scope, _reported_name(concept, periods)))
+        for concept, periods in by_concept.items()
+    }
     full_names = {
-        concept: _full_names(report.label(concept), printed.get((scope, concept)))
-        for concept in by_concept
+        concept: _full_names(report.label(concept), bodies[concept]) for concept in by_concept
     }
     for concept, periods in by_concept.items():
         amounts: dict[int, tuple[Period, Amount]] = {}
@@ -216,7 +219,7 @@ def _statement_items(
             label = report.label(concept)
             full = full_names[concept]
             taken = {name for c, names in full_names.items() if c != concept for name in names}
-            body = printed.get((scope, concept))
+            body = bodies[concept]
             is_balance = next(iter(amounts.values()))[0].start is None
             items.append(
                 _Item(
@@ -232,6 +235,11 @@ def _statement_items(
                 )
             )
     return items
+
+
+def _reported_name(concept: str, periods: Mapping[Period, Sequence[Fact]]) -> str:
+    """공시 원본의 표에는 표준 이름으로 바꾸기 전의 이름이 적혀 있다."""
+    return next((f.location.concept for facts in periods.values() for f in facts), concept)
 
 
 def _full_names(label: str, body: PrintedItem | None) -> set[str]:

@@ -33,6 +33,7 @@
 
 ## 구조
 - 의존 방향: `parsing` ← `verifier` ← `harness`. `collectors`는 원본을 받아 저장만 한다.
+- `normalize`는 `parsing`만 쓴다. 규칙에는 `taxonomies/`의 기준 버전 이름만 쓰고, 공식 정의로 확인하지 못한 항목은 "매핑 없음"으로 둔다.
 - `training/rewards/` 는 `worker.verifier`를 그대로 불러 쓴다. 채점 코드를 따로 만들지 않는다.
 
 ## 용어

@@ -18,8 +18,10 @@ from worker.parsing.model import (
     CalculationRelation,
     Context,
     Fact,
+    NoteTagging,
     Period,
     Precision,
+    ReportMetadata,
     Scope,
     SourceLocation,
     XbrlReport,
@@ -29,6 +31,7 @@ XBRLI = "http://www.xbrl.org/2003/instance"
 LINK = "http://www.xbrl.org/2003/linkbase"
 XLINK = "http://www.w3.org/1999/xlink"
 XBRLDI = "http://xbrl.org/2006/xbrldi"
+XML_LANG = "{http://www.w3.org/XML/1998/namespace}lang"
 XSI_NIL = "{http://www.w3.org/2001/XMLSchema-instance}nil"
 
 SUMMATION_ARCROLES = frozenset(
@@ -58,12 +61,15 @@ def load_report(path: Path) -> XbrlReport:
         labels = _read_labels(_parse(archive, label_name)) if label_name else {}
 
     contexts = _read_contexts(instance)
+    role_names = _read_role_names(schema)
     return XbrlReport(
         entity=_single_entity(contexts),
         instance_file=instance_name,
         facts=tuple(_read_facts(instance, contexts, instance_name)),
-        relations=tuple(_read_relations(calculation, _read_role_names(schema))),
+        relations=tuple(_read_relations(calculation, role_names)),
         labels=labels,
+        namespaces={prefix: uri for prefix, uri in instance.nsmap.items() if prefix},
+        metadata=_read_metadata(instance, contexts, role_names),
     )
 
 
@@ -169,17 +175,47 @@ def _read_facts(instance: etree._Element, contexts: dict[str, Context], file: st
         if context_id not in contexts:
             raise XbrlFormatError(f"정의되지 않은 컨텍스트다: {context_id}")
         name = etree.QName(element)
+        if instance.nsmap.get(element.prefix) != name.namespace:
+            # 같은 접두어가 다른 택사노미를 가리키면 항목 이름만으로 구분할 수 없다.
+            raise XbrlFormatError(f"{element.prefix} 접두어의 이름공간이 문서 안에서 바뀐다")
+        concept = f"{element.prefix}_{name.localname}"
         facts.append(
             Fact(
-                concept=f"{element.prefix}_{name.localname}",
+                concept=concept,
                 context=contexts[context_id],
                 unit=unit,
                 value=_read_value(element),
                 precision=_read_precision(element.get("decimals")),
-                location=SourceLocation(file, _line(element), context_id),
+                location=SourceLocation(file, _line(element), context_id, concept),
             )
         )
     return facts
+
+
+def _read_metadata(
+    instance: etree._Element, contexts: dict[str, Context], role_names: dict[str, str]
+) -> ReportMetadata:
+    title = _document_item(instance, "DocumentTitle")
+    market = _document_item(instance, "DomesticExchange")
+    context = contexts.get(title.get("contextRef", "")) if title is not None else None
+    has_notes = any(name.startswith("[D8") for name in role_names.values())
+    return ReportMetadata(
+        report_type=_element_text(title),
+        market=_element_text(market),
+        period=context.period if context is not None else None,
+        note_tagging=NoteTagging.DETAILED if has_notes else NoteTagging.ABSENT,
+    )
+
+
+def _document_item(instance: etree._Element, name: str) -> etree._Element | None:
+    """문서 정보(dart-gcd) 항목의 한국어 값. 같은 항목이 영어로도 실린다."""
+    namespace = instance.nsmap.get("dart-gcd")
+    found = instance.iterfind(f"{{{namespace}}}{name}")
+    return next((element for element in found if element.get(XML_LANG) == "ko"), None)
+
+
+def _element_text(element: etree._Element | None) -> str | None:
+    return (element.text or "").strip() or None if element is not None else None
 
 
 def _line(element: etree._Element) -> int:
