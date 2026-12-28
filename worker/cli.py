@@ -9,18 +9,15 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from worker.collectors.opendart import DartError, OpenDartClient, ReportCode
+from worker.parsing.body import FilingBody, load_body
 from worker.parsing.model import XbrlReport
 from worker.parsing.xbrl import XbrlFormatError, load_report
 from worker.verifier.calculation import verify_calculations
 from worker.verifier.cross_statement import verify_links
 from worker.verifier.finding import Finding, Verdict
-from worker.verifier.rule import Check, RuleError, load_rules
+from worker.verifier.rule import Check, Rule, RuleError, load_rules
 
 ROOT = Path(__file__).resolve().parent.parent
-CHECKS = {
-    Check.CALCULATION_LINKBASE: verify_calculations,
-    Check.CROSS_STATEMENT: verify_links,
-}
 CACHE_DIR = ROOT / "data" / "raw" / "opendart"
 
 
@@ -32,7 +29,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.command == "fetch":
             return _fetch(args.rcept_no, ReportCode[args.report])
         report = load_report(args.file)
-        return _relations(report) if args.command == "relations" else _verify(report, args.all)
+        if args.command == "relations":
+            return _relations(report)
+        return _verify(report, load_body(args.body) if args.body else None, args.all)
     except BrokenPipeError:
         # `| head`처럼 받는 쪽이 먼저 닫힌 경우. 종료할 때 다시 쓰려다 나는 오류도 막는다.
         os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
@@ -51,7 +50,7 @@ def _parser() -> argparse.ArgumentParser:
     corps = commands.add_parser("corps", help="상장사 고유번호를 이름으로 찾는다")
     corps.add_argument("name")
 
-    fetch = commands.add_parser("fetch", help="접수번호로 XBRL 원본을 받는다")
+    fetch = commands.add_parser("fetch", help="접수번호로 XBRL 원본과 공시 본문을 받는다")
     fetch.add_argument("rcept_no")
     fetch.add_argument("--report", choices=[code.name for code in ReportCode], default="ANNUAL")
 
@@ -60,6 +59,7 @@ def _parser() -> argparse.ArgumentParser:
 
     verify = commands.add_parser("verify", help="합계와 표 간 연결을 검증한다")
     verify.add_argument("file", type=Path)
+    verify.add_argument("--body", type=Path, help="공시 본문 압축 파일. 있으면 불일치를 대조한다")
     verify.add_argument("--all", action="store_true", help="일치한 항목도 출력한다")
     return parser
 
@@ -82,6 +82,7 @@ def _corps(name: str) -> int:
 def _fetch(rcept_no: str, report_code: ReportCode) -> int:
     with _client() as client:
         print(client.xbrl(rcept_no, report_code))
+        print(client.document(rcept_no))
     return 0
 
 
@@ -100,10 +101,14 @@ def _relations(report: XbrlReport) -> int:
     return 0
 
 
-def _verify(report: XbrlReport, show_all: bool) -> int:
-    findings = [
-        finding for rule in load_rules(ROOT) for finding in CHECKS[rule.check](report, rule)
-    ]
+def _check(report: XbrlReport, body: FilingBody | None, rule: Rule) -> tuple[Finding, ...]:
+    if rule.check is Check.CROSS_STATEMENT:
+        return verify_links(report, rule, body)
+    return verify_calculations(report, rule)
+
+
+def _verify(report: XbrlReport, body: FilingBody | None, show_all: bool) -> int:
+    findings = [finding for rule in load_rules(ROOT) for finding in _check(report, body, rule)]
     for finding in findings:
         if show_all or finding.verdict is not Verdict.CONSISTENT:
             _print_finding(finding)
@@ -125,6 +130,10 @@ def _print_finding(finding: Finding) -> None:
     if finding.evidence:
         total = finding.evidence[0].location
         print(f"  원문: {total.file} {total.line}행")
+        for item in finding.evidence:
+            if item.location.file != total.file:
+                where = f"{item.location.file} {item.location.line}행"
+                print(f"  본문: {where} {item.label} {item.value:,f}")
     print()
 
 

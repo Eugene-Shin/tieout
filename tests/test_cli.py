@@ -2,7 +2,8 @@ from pathlib import Path
 
 import pytest
 
-from tests.xbrl_builder import build, load_case
+from tests.body_builder import balance_sheet, build_body, equity_statement
+from tests.xbrl_builder import SEPARATE, FactSpec, ReportSpec, build, load_case
 from worker.cli import main
 
 CASES = "tests/fixtures/calculation"
@@ -36,3 +37,24 @@ def test_not_a_zip(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     path.write_text("아님")
     assert main(["verify", str(path)]) == 2
     assert "압축" in capsys.readouterr().err
+
+
+def test_verify_compares_with_the_body(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    facts = [
+        FactSpec(
+            "ifrs-full_Equity", "17", "0", SEPARATE, component="ifrs-full_IssuedCapitalMember"
+        ),
+        FactSpec("ifrs-full_IssuedCapital", "170", "0", SEPARATE),
+    ]
+    path = build(tmp_path / "r.zip", ReportSpec(facts, []))
+    body = build_body(
+        tmp_path / "b.zip",
+        equity_statement(("자본금",), ("2025.12.31 (기말자본)", "17")),
+        balance_sheet(("자본금", "170", "170")),
+    )
+    main(["verify", str(path)])
+    assert "공시 본문과 대조하지 않음" in capsys.readouterr().out
+    main(["verify", str(path), "--body", str(body)])
+    out = capsys.readouterr().out
+    assert "공시 본문에서도 두 금액이 다름" in out
+    assert "본문: 20260318000001.xml" in out
