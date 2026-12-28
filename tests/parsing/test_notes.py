@@ -11,6 +11,7 @@ from worker.parsing.notes import (
     FilingNotes,
     NotePeriod,
     NoteTable,
+    PrintedItem,
     load_notes,
     read_caption_period,
     read_period,
@@ -202,3 +203,55 @@ def test_read_period(text: str, period: NotePeriod | None) -> None:
 )
 def test_read_caption_period(text: str, period: NotePeriod | None) -> None:
     assert read_caption_period(text) == period
+
+
+def test_subject_is_kept_for_following_tables(tmp_path: Path) -> None:
+    grid = table([("구분", "금액")], ("합계", "1,000"))
+    notes = _load(
+        tmp_path,
+        paragraph("1. 금융수익 및 금융원가"),
+        unit(),
+        grid,
+        paragraph("(1) 금융수익의 내역"),
+        paragraph("&lt;당기&gt;"),
+        unit(),
+        grid,
+        paragraph("&lt;전기&gt;"),
+        unit(),
+        grid,
+        paragraph("2. 법인세"),
+        unit(),
+        grid,
+    )
+    assert [table.subject for table in notes.tables] == [
+        "1. 금융수익 및 금융원가",
+        "(1) 금융수익의 내역",
+        "(1) 금융수익의 내역",
+        "2. 법인세",
+    ]
+
+
+def test_reads_items_printed_in_the_statements(tmp_path: Path) -> None:
+    def group(name: str, *rows: str, unit: str = "(단위 : 천원)") -> str:
+        return f'<TABLE-GROUP ACLASS="{{XBRL}}{name}">{unit}{"".join(rows)}</TABLE-GROUP>'
+
+    def row(label: str, *amounts: str) -> str:
+        cells = "".join(f'<TE ACODE="a_B">{text}</TE>' for text in amounts)
+        return f"<TR><TE>{label}</TE>{cells}</TR>"
+
+    notes = _load(
+        tmp_path,
+        group(
+            "BS_S", row("Ⅰ. 재고 & 자산", "(1,000)", "주1"), row("재고", "2,000"), row("</P>", "3")
+        ),
+        group("CF_C1", row("현금", "1")),
+        group("CIS_C2", row("매출액", "5")),
+        group("IS_C1", row("매출", "5"), unit=""),
+    )
+    assert notes.printed == {
+        (Scope.SEPARATE, "a_B"): PrintedItem(
+            frozenset({"Ⅰ. 재고 & 자산", "재고"}),
+            frozenset({Decimal(1_000_000), Decimal(2_000_000)}),
+        ),
+        (Scope.CONSOLIDATED, "a_B"): PrintedItem(frozenset({"매출액"}), frozenset({Decimal(5000)})),
+    }

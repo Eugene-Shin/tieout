@@ -8,7 +8,7 @@
 
 import re
 from collections import defaultdict
-from collections.abc import Iterable, Iterator, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
@@ -19,6 +19,7 @@ from worker.parsing.notes import (
     NotePeriod,
     NoteRow,
     NoteTable,
+    PrintedItem,
     read_caption_period,
     read_period,
 )
@@ -39,7 +40,38 @@ _STATEMENT = re.compile(r"재무상태표|손익계산서")
 _SHORTEST_YEAR = 360
 
 _DECORATION = re.compile(r"\([^)]*\)|\[[^\]]*\]|[\s:ㆍ·,*]|및|(?<=\S)[와과](?=\s)|^[\d.]+")
+# 항목 이름 앞의 번호. `Ⅱ.`, `가.`
+_NUMBERING = re.compile(r"^(?:(?:[Ⅰ-Ⅻ]+|[IVX]+|[가-하]|\d+)\.)+")
 _CURRENTNESS = re.compile(r"^(?:비?유동성?|[장단]기)")
+_CURRENT_PART = re.compile(r"비?유동성?")
+# 유동과 비유동으로 나눈 행이나 열.
+_CURRENT_NAME = re.compile(r"(비?유동)성?(?:항목|부분|분|자산|부채)?")
+_NONCURRENT_CONCEPT = re.compile(r"Non[Cc]urrent|Long[Tt]erm")
+_CURRENT_CONCEPT = re.compile(r"Current|Short[Tt]erm")
+_CURRENT, _NONCURRENT = "유동", "비유동"
+_TOTAL_SUFFIX = re.compile(r"(?:합|소|총)?계$")
+# 회사마다 다르게 적지만 같은 항목인 이름.
+_PRETAX = [
+    f"법인세{cost}차감전{net}{sign}"
+    for cost in ("비용", "")
+    for net in ("순", "")
+    for sign in ("이익", "손실", "손익")
+]
+_WORDINGS = (
+    frozenset({"매출액", "매출", "영업수익", "수익"}),
+    frozenset({"영업이익", "영업손실", "영업손익"}),
+    frozenset({"당기순이익", "당기순손실", "당기순손익"}),
+    frozenset({"금융원가", "금융비용"}),
+    frozenset({"기타이익", "기타수익", "기타영업외수익"}),
+    frozenset({"기타손실", "기타비용", "기타영업외비용"}),
+    frozenset(_PRETAX),
+)
+# 본문 항목과 금액이 같을 때가 많지만 담은 범위가 다를 수 있는 이름. 다르면 "검토 필요"로 둔다.
+_RELATED = {
+    "ifrs-full_Revenue": frozenset({"고객과의계약에서생기는수익", "고객과의계약에서생기는매출"}),
+    "dart_CapitalSurplus": frozenset({"주식발행초과금"}),
+    "ifrs-full_IntangibleAssetsOtherThanGoodwill": frozenset({"무형자산"}),
+}
 _NAMELESS = frozenset({"구분", "과목", "계정과목", "내역"})
 # 원가나 충당금이 아니라 재무제표에 실리는 금액을 담은 행과 열의 이름.
 _CARRYING = re.compile(
@@ -49,6 +81,12 @@ _CARRYING = re.compile(
 _BALANCE = re.compile(r"(?P<when>기초|기말)의?순?(?:장부)?(?:금액|가액|잔액)?")
 # 제목 바로 뒤에 설명이 붙은 공시가 있다. `재고자산당기말 현재`는 되고 `재고자산평가손실`은 안 된다.
 _TITLE_END = r"(?:$|[(\[<\d①]|당|전|보고|연결|회사|의|제)"
+
+# 표 설명에서 항목 이름의 앞과 뒤에 올 수 있는 말. 앞에 다른 말이 붙으면 다른 항목이다.
+_SUBJECT_START = (
+    r"(?:^|[^가-힣]|[당전]기[말중의]?|현재|중|발생한|인식한|인식된|(?:회사|당사|연결실체)의)"
+)
+_SUBJECT_END = r"(?:의?(?:상세|세부|구성|주요|변동)*(?:내역|내용|현황)|[^가-힣]*$)"
 
 type _Names = tuple[str, ...]
 
@@ -61,6 +99,8 @@ class _Position:
     columns: tuple[_Names, ...]
     row: _Names
     column: _Names
+    # 금액 없이 이름만 있는 윗줄. 그 아래 첫 합계까지가 그 줄의 세부 내역이다.
+    section: str
     # 이름이 같은 행이 표에 여러 번 나올 때의 순서(소계 등). 기초와 기말은 다른 이름으로 센다.
     order: int
 
@@ -92,9 +132,15 @@ class _Item:
     label: str
     # 유동·비유동 같은 앞말을 뗀 이름도 함께 찾는다.
     names: frozenset[str]
+    related: frozenset[str]
+    # 유동·비유동 표시가 따로 있는 표에서 쓰는 이름. `기타유동자산`은 `기타자산`이다.
+    undivided: frozenset[str]
+    currentness: str
     is_balance: bool
     # 몇 년 전 값인지로 찾는다. 당기가 0이다.
     amounts: dict[int, tuple[Period, Amount]]
+    # 공시 원본의 재무제표에 적힌 금액의 크기. XBRL과 다르게 적힌 공시가 있다.
+    printed: frozenset[Decimal]
 
 
 def verify_note_amounts(
@@ -103,7 +149,7 @@ def verify_note_amounts(
     """재무상태표와 손익계산서의 모든 항목을 주석 표의 금액과 비교한다."""
     findings: list[Finding] = []
     for scope in rule.applies_to.scopes:
-        items = _statement_items(report, scope)
+        items = _statement_items(report, scope, notes.printed if notes else {})
         if not items:
             continue
         fiscal_end = max(period.end for item in items for period, _ in item.amounts.values())
@@ -138,7 +184,9 @@ def _unreadable_reason(notes: FilingNotes, scope: Scope) -> str:
 # ── 본문 항목 ─────────────────────────────────────────────
 
 
-def _statement_items(report: XbrlReport, scope: Scope) -> list[_Item]:
+def _statement_items(
+    report: XbrlReport, scope: Scope, printed: Mapping[tuple[Scope, str], PrintedItem]
+) -> list[_Item]:
     concepts = dict.fromkeys(
         concept
         for relation in report.relations
@@ -153,6 +201,10 @@ def _statement_items(report: XbrlReport, scope: Scope) -> list[_Item]:
         return []
     fiscal_end = max(period.end for periods in by_concept.values() for period in periods)
     items: list[_Item] = []
+    full_names = {
+        concept: _full_names(report.label(concept), printed.get((scope, concept)))
+        for concept in by_concept
+    }
     for concept, periods in by_concept.items():
         amounts: dict[int, tuple[Period, Amount]] = {}
         for period, facts in periods.items():
@@ -162,11 +214,42 @@ def _statement_items(report: XbrlReport, scope: Scope) -> list[_Item]:
                 amounts[years] = (period, amount)
         if amounts:
             label = report.label(concept)
-            name = _normalize(label)
-            names = frozenset({name, _CURRENTNESS.sub("", name)} - {""})
+            full = full_names[concept]
+            taken = {name for c, names in full_names.items() if c != concept for name in names}
+            body = printed.get((scope, concept))
             is_balance = next(iter(amounts.values()))[0].start is None
-            items.append(_Item(concept, label, names, is_balance, amounts))
+            items.append(
+                _Item(
+                    concept,
+                    label,
+                    names=_wordings(full | {_CURRENTNESS.sub("", name) for name in full}, taken),
+                    related=_RELATED.get(concept, frozenset()) - taken,
+                    undivided=frozenset({_CURRENT_PART.sub("", name) for name in full} - {""}),
+                    currentness=_currentness(full, concept),
+                    is_balance=is_balance,
+                    amounts=amounts,
+                    printed=body.amounts if body else frozenset(),
+                )
+            )
     return items
+
+
+def _full_names(label: str, body: PrintedItem | None) -> set[str]:
+    return {_normalize(text) for text in (label, *(body.labels if body else ()))}
+
+
+def _wordings(names: set[str], taken: set[str]) -> frozenset[str]:
+    """다른 본문 항목의 이름이기도 한 표현은 어느 항목인지 알 수 없어 쓰지 않는다."""
+    others = {name for same in _WORDINGS if same & names for name in same} - taken
+    return frozenset((names | others) - {""})
+
+
+def _currentness(names: set[str], concept: str) -> str:
+    if any(_NONCURRENT in name for name in names) or _NONCURRENT_CONCEPT.search(concept):
+        return _NONCURRENT
+    if any(_CURRENT in name for name in names) or _CURRENT_CONCEPT.search(concept):
+        return _CURRENT
+    return ""
 
 
 def _years_ago(period: Period, fiscal_end: date) -> int | None:
@@ -199,16 +282,23 @@ def _read_amounts(table: NoteTable, fiscal_end: date) -> Iterator[_NoteAmount]:
         return
     columns = tuple(_names(column, fiscal_end) for column in table.columns)
     orders: dict[_Names, int] = defaultdict(int)
+    section = ""
     for row in table.rows:
         labels = _names(row.labels, fiscal_end)
+        if labels and all(c.value is None and c.text in ("", *row.labels) for c in row.cells):
+            section = labels[-1]
         orders[row.labels] += 1
         for x, cell in enumerate(row.cells):
             period = _period((*row.labels, *table.columns[x]), base, fiscal_end)
             if cell.value is None or period is None:
                 continue
-            position = _Position(table.number, columns, labels, columns[x], orders[row.labels])
+            position = _Position(
+                table.number, columns, labels, columns[x], section, orders[row.labels]
+            )
             interval = Interval.of(abs(cell.value), table.precision)
             yield _NoteAmount(position, period, abs(cell.value), interval, table, row, x)
+        if labels and (_is_carrying(labels[-1]) or _TOTAL_SUFFIX.search(labels[-1])):
+            section = ""
 
 
 def _names(texts: Sequence[str], fiscal_end: date) -> _Names:
@@ -233,7 +323,7 @@ def _period(texts: Sequence[str], base: NotePeriod | None, fiscal_end: date) -> 
 
 
 def _normalize(text: str) -> str:
-    return "".join(_DECORATION.sub("", text).split())
+    return _NUMBERING.sub("", "".join(_DECORATION.sub("", text).split()))
 
 
 # ── 비교 ──────────────────────────────────────────────────
@@ -262,7 +352,7 @@ def _verify_item(
     findings = [_finding(rule, scope, file, item, amount) for _, amount in sorted(matched.items())]
     seen: set[tuple[int, Decimal]] = set()
     # 항목의 주석에서 나온 불일치를 먼저 남긴다. 같은 금액이 여러 표에 되풀이되면 한 번만 적는다.
-    for amount in sorted(doubtful, key=lambda a: not _is_titled(a.table.heading, item.names)):
+    for amount in sorted(doubtful, key=lambda a: not _is_own(item, a)):
         if (amount.years_ago, amount.value) not in seen:
             seen.add((amount.years_ago, amount.value))
             findings.append(
@@ -299,22 +389,60 @@ def _groups(item: _Item, amounts: Sequence[_NoteAmount]) -> list[list[_NoteAmoun
 def _may_show(item: _Item, amount: _NoteAmount) -> bool:
     if amount.period.opening and not item.is_balance:
         return False
-    row, column = amount.position.row, amount.position.column
-    if row and row[-1] in item.names:
+    position = amount.position
+    if not (position.row or position.column):
+        return False
+    divided = {
+        match[1]
+        for name in (*position.row, *position.column, position.section)
+        if (match := _CURRENT_NAME.fullmatch(name))
+    }
+    if divided - {item.currentness}:
+        return False
+    names = item.names | item.undivided if divided else item.names
+    row = [name for name in position.row if not _CURRENT_NAME.fullmatch(name)]
+    column = [name for name in position.column if not _CURRENT_NAME.fullmatch(name)]
+    if row and _is_name(row[-1], names):
         return all(map(_is_carrying, column))
-    if column and column[-1] in item.names:
-        return all(map(_is_carrying, (*row, *column[:-1])))
-    names = (*row, *column)
-    return bool(names) and all(map(_is_carrying, names)) and _is_own(item, amount)
+    others = [name for name in (*row, *column) if not _is_carrying(name)]
+    if len(others) == 1 and _is_name(others[0], names):
+        return True
+    # 줄이 하나뿐인 표는 그 줄이 곧 합계다.
+    is_total = not others or (len(amount.table.rows) == 1 and all(map(_is_carrying, column)))
+    return is_total and _is_subject(amount, names | item.related)
+
+
+def _is_name(text: str, names: frozenset[str]) -> bool:
+    return text in names or _TOTAL_SUFFIX.sub("", text) in names
 
 
 def _is_carrying(name: str) -> bool:
     return _CARRYING.fullmatch(name) is not None
 
 
+def _is_subject(amount: _NoteAmount, names: frozenset[str]) -> bool:
+    """이름 없는 합계가 그 항목의 합계인지 윗줄, 표 설명, 주석 제목으로 본다."""
+    section = amount.position.section
+    if section and not _CURRENT_NAME.fullmatch(section):
+        described = _is_name(section, names)
+    else:
+        described = _is_described(amount.table.subject, names)
+    return described or _is_titled(amount.table.heading, names)
+
+
+def _is_described(subject: str, names: frozenset[str]) -> bool:
+    """`당기와 전기 중 금융비용의 내역은 다음과 같습니다`. 마지막 문장만 본다."""
+    sentence = [text for text in re.split(r"다\s?\.", subject) if text.strip()][-1:]
+    compact = "".join(map(_normalize, sentence))
+    return any(re.search(_SUBJECT_START + re.escape(n) + _SUBJECT_END, compact) for n in names)
+
+
 def _is_own(item: _Item, amount: _NoteAmount) -> bool:
-    """그 항목을 설명하는 주석인지 제목으로 본다."""
-    return _is_titled(amount.table.heading, item.names)
+    """그 항목을 설명하는 주석인지. `금융수익 및 금융비용`은 두 항목의 주석이다."""
+    names = item.names | item.undivided
+    heading = amount.table.heading
+    parts = [heading, *(heading[m.end() :] for m in re.finditer(r"및|[와과]\s|,", heading))]
+    return _is_subject(amount, names) or any(_is_titled(part, names) for part in parts)
 
 
 def _is_titled(heading: str, names: Iterable[str]) -> bool:
@@ -330,6 +458,10 @@ def _agrees(item: _Item, amount: _NoteAmount) -> bool:
 def _is_close(reported: Amount, value: Decimal, amount: _NoteAmount) -> bool:
     difference = abs(total((abs(reported.value), -value)))
     return difference <= total((_tolerance(amount), reported.interval.half_width))
+
+
+def _is_same_size(other: _NoteAmount, value: Decimal, amount: _NoteAmount) -> bool:
+    return abs(total((other.value, -value))) <= _tolerance(amount)
 
 
 def _tolerance(amount: _NoteAmount) -> Decimal:
@@ -374,12 +506,20 @@ def _doubt(
     item: _Item, items: Sequence[_Item], amount: _NoteAmount, amounts: Sequence[_NoteAmount]
 ) -> str:
     """불일치라고 보기 어려운 이유. 없으면 빈 글자."""
+    _, reported = item.amounts[amount.years_ago]
+    if abs(reported.value) not in item.printed:
+        return "XBRL 금액이 공시 원본의 재무제표에서 확인되지 않음"
     if not _is_own(item, amount):
         return "다른 항목을 설명하는 주석이라 담은 범위가 다를 수 있음"
     if any(a.years_ago == amount.years_ago and _agrees(item, a) for a in amounts):
         return "본문과 같은 금액이 다른 주석 표에 있어, 이 표는 일부만 담았을 수 있음"
     if amount.years_ago > 1:
         return "비교 표시 기간보다 앞선 기간이라 재작성 전 금액일 수 있음"
+    difference = abs(total((abs(reported.value), -amount.value)))
+    if any(
+        a.years_ago == amount.years_ago and _is_same_size(a, difference, amount) for a in amounts
+    ):
+        return "차이와 같은 금액이 다른 주석에 있어 분류가 다를 수 있음"
     discontinued = next((i for i in items if i.concept == DISCONTINUED), None)
     if (
         not item.is_balance

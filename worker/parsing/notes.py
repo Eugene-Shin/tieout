@@ -5,9 +5,11 @@
 """
 
 import re
+from collections import defaultdict
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from datetime import date
+from decimal import Decimal
 from pathlib import Path
 
 from lxml import etree
@@ -33,6 +35,12 @@ _TAGGED_NOTE = '<TABLE-GROUP ACLASS="{XBRL}NT_'
 _STRAY_LESS_THAN = re.compile(r"<(?!/?[A-Z][A-Z0-9-]*[\s/>])")
 _STRAY_AMPERSAND = re.compile(r"&(?!(?:amp|lt|gt|quot|apos|#\d+|#x[0-9A-Fa-f]+);)")
 
+# 재무상태표와 손익계산서. 금액 칸에 표준 항목 이름이, 첫 칸에 회사가 쓴 이름이 있다.
+_STATEMENT = re.compile(
+    r'<TABLE-GROUP ACLASS="\{XBRL\}(?:BS|IS|CIS)_([CS])\d*".*?</TABLE-GROUP>', re.DOTALL
+)
+_STATEMENT_ROW = re.compile(r"<TR[ >].*?</TR>", re.DOTALL)
+
 _HEADING = re.compile(r"(\d{1,2})\s?\.\s*(?![\d.])(\S.*)")
 # 문단 끝에 다음 주석의 제목이 붙은 경우.
 _TRAILING_HEADING = re.compile(r".*(?:[^\d.]\.\s*|[^\d.]\s)(\d{1,2})\.\s*([가-힣][가-힣 ]{1,24})")
@@ -40,6 +48,7 @@ _TRAILING_HEADING = re.compile(r".*(?:[^\d.]\.\s*|[^\d.]\s)(\d{1,2})\.\s*([가-�
 _MAX_HEADING_STEP = 2
 
 _UNIT = re.compile(r"단위\s*[:：]?\s*([^)\]>]*)")
+_UNIT_MARK = re.compile(r"[(<\[]?\s*단위[^)\]>]*[)\]>]?")
 _FOOTNOTE = re.compile(r"\(?\s*(?:주\s*\d|\*|※|주\))")
 _HAS_AMOUNT = re.compile(r"\(?[-△]?\d{1,3}(?:,\d{3})+\)?")
 
@@ -53,6 +62,8 @@ _DATE = re.compile(r"(20\d\d)(?:년|[.\-/])(\d{1,2})(?:월|[.\-/])(\d{1,2})일?(
 # 문단 끝의 `① 당기말`, `(당기말)`, `<전기>`.
 _YEAR = re.compile(r"(20\d\d)(?:년도?)?말?")
 _CAPTION_PERIOD = re.compile(rf"(?:.*[.①-⑳(\[<:)\-]|\d+\))?({_PERIOD_WORD})[)\]>:]*", re.DOTALL)
+# 기간만 적은 문단. 표의 내용을 설명하지 않는다.
+_PERIOD_ONLY = re.compile(rf"[\W\d①-⑳]*{_PERIOD_WORD}\W*")
 
 
 @dataclass(frozen=True, slots=True)
@@ -71,6 +82,8 @@ class NoteTable:
     heading: str
     # 표 바로 앞의 문단과 작은 표에 적힌 글자.
     captions: tuple[str, ...]
+    # 표의 내용을 설명하는 마지막 문단. 당기 표와 전기 표가 이어지면 둘이 같다.
+    subject: str
     # 금액 열마다 머리글을 위에서 아래로.
     columns: tuple[tuple[str, ...], ...]
     rows: tuple[NoteRow, ...]
@@ -87,10 +100,20 @@ class NoteProblem:
 
 
 @dataclass(frozen=True, slots=True)
+class PrintedItem:
+    """공시 원본의 재무상태표나 손익계산서에 적힌 이름과 금액의 크기."""
+
+    labels: frozenset[str]
+    amounts: frozenset[Decimal]
+
+
+@dataclass(frozen=True, slots=True)
 class FilingNotes:
     file: str
     tables: tuple[NoteTable, ...]
     problems: tuple[NoteProblem, ...]
+    # 재무제표 본문에 적힌 항목. 키의 두 번째 값은 표준 항목이다.
+    printed: dict[tuple[Scope, str], PrintedItem]
 
 
 @dataclass(slots=True)
@@ -99,6 +122,7 @@ class _Section:
     number: int = 0
     heading: str = ""
     captions: list[str] = field(default_factory=list)
+    subject: str = ""
     # 표 뒤에 새 문단이 나오면 앞 표의 설명을 버린다.
     used: bool = False
 
@@ -111,6 +135,10 @@ class _Section:
         if self.used:
             self.captions, self.used = [], False
         self.captions.extend(text for text in texts if text)
+        for text in texts:
+            described = _UNIT_MARK.sub("", text).strip()
+            if described and not _PERIOD_ONLY.fullmatch("".join(described.split())):
+                self.subject = described
 
     def enter(self, text: str) -> None:
         for pattern in (_HEADING, _TRAILING_HEADING):
@@ -130,7 +158,29 @@ def load_notes(path: Path) -> FilingNotes:
                 tables.append(found)
             else:
                 problems.append(found)
-    return FilingNotes(file, tuple(tables), tuple(problems))
+    return FilingNotes(file, tuple(tables), tuple(problems), _printed_items(text))
+
+
+def _printed_items(text: str) -> dict[tuple[Scope, str], PrintedItem]:
+    labels: dict[tuple[Scope, str], set[str]] = defaultdict(set)
+    amounts: dict[tuple[Scope, str], set[Decimal]] = defaultdict(set)
+    for group in _STATEMENT.finditer(text):
+        scope = Scope.CONSOLIDATED if group[1] == "C" else Scope.SEPARATE
+        try:
+            precision = _precision([group[0]])
+        except DocumentFormatError:
+            continue
+        for source in _STATEMENT_ROW.findall(group[0]):
+            try:
+                cells = list(_parse(source).iterchildren(*CELL_TAGS))
+            except etree.XMLSyntaxError:
+                continue
+            for cell in cells[1:]:
+                value = read_cell(cell_text(cell), precision).value
+                if (concept := cell.get("ACODE")) and value is not None:
+                    labels[scope, concept].add(cell_text(cells[0]))
+                    amounts[scope, concept].add(abs(value))
+    return {key: PrintedItem(frozenset(labels[key]), frozenset(amounts[key])) for key in labels}
 
 
 def _sections(text: str) -> Iterator[tuple[Scope, int, int]]:
@@ -217,6 +267,7 @@ def _read_table(table: etree._Element, section: _Section, line: int) -> NoteTabl
         section.number,
         section.heading,
         tuple(captions),
+        section.subject,
         columns,
         rows,
         precision,

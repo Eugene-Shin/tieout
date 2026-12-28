@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 
 from tests.body_builder import balance_sheet, build_body, equity_statement
-from tests.notes_builder import build_notes, paragraph, table, unit
+from tests.notes_builder import build_notes, paragraph, statement, table, unit
 from tests.xbrl_builder import SEPARATE, FactSpec, RelationSpec, ReportSpec, build, load_case
 from worker.cli import main
 
@@ -75,7 +75,8 @@ def test_verify_compares_with_the_notes(tmp_path: Path, capsys: pytest.CaptureFi
     )
     path = build(tmp_path / "r.zip", spec)
     grid = table([("구분", "당기말", "전기말")], ("합계", "990,000", "700,000"))
-    body = build_notes(tmp_path / "b.zip", paragraph("1. 재고자산"), unit(), grid)
+    blocks = (statement(facts), paragraph("1. 재고자산"), unit(), grid)
+    body = build_notes(tmp_path / "b.zip", *blocks)
     main(["verify", str(path)])
     assert "공시 본문이 없어 주석을 읽지 않음" in capsys.readouterr().out
     main(["verify", str(path), "--body", str(body)])

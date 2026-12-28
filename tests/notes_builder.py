@@ -1,10 +1,11 @@
 """DART 공시 원본(document.xml)의 주석과 같은 모양의 작은 압축 파일을 만든다."""
 
 from collections.abc import Sequence
+from decimal import Decimal
 from pathlib import Path
 
 from tests.body_builder import RCEPT_NO, document
-from tests.xbrl_builder import write_zip
+from tests.xbrl_builder import FactSpec, write_zip
 
 type Cell = str | tuple[str, str]
 
@@ -33,6 +34,14 @@ def _row(tag: str, cells: Sequence[Cell]) -> str:
         + "".join(f"<{tag} {attribute}>{text}</{tag}>" for attribute, text in pairs)
         + "</TR>"
     )
+
+
+def statement(facts: Sequence[FactSpec], label: str = "") -> str:
+    """표준 항목 이름이 붙은 재무상태표. XBRL과 같은 금액을 적는다."""
+    rows = "".join(
+        f'<TR><TE>{label}</TE><TE ACODE="{f.concept}">{Decimal(f.value):,}</TE></TR>' for f in facts
+    )
+    return f'<TABLE-GROUP ACLASS="{{XBRL}}BS_S">(단위 : 원){rows}</TABLE-GROUP>'
 
 
 def build_notes(path: Path, *separate: str, consolidated: Sequence[str] = ()) -> Path:
