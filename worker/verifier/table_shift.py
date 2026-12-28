@@ -74,6 +74,17 @@ def verify_statement_units(
     return tuple(findings)
 
 
+def has_wrong_unit(
+    rule: Rule, statements: FilingStatements, audited: AuditedStatements | None
+) -> bool:
+    """본문 재무제표의 단위가 틀려, 그 금액을 기준으로 다른 표를 볼 수 없는지."""
+    return any(
+        isinstance(table, Table) and _unit_shift(table, year)
+        for table in compared_tables(rule, statements, audited)
+        for year in range(YEARS)
+    )
+
+
 def _verify_units(table: Table) -> Iterator[Finding]:
     for year in range(YEARS):
         if shift := _unit_shift(table, year):
