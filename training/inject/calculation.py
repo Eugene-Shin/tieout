@@ -3,11 +3,14 @@
 import random
 from collections.abc import Iterator
 from decimal import Decimal
+from typing import Final, Literal
 
 from training.problem import Cause, Problem
 from worker.verifier.error_cause import (
     THOUSAND,
+    UNPLACED,
     can_swap,
+    candidates,
     explanations,
     flip,
     swap,
@@ -18,6 +21,11 @@ from worker.verifier.table import row_id
 
 # 한 원인에서 살펴볼 후보 수. 설명이 겹치는 표는 더 시도해도 대개 겹친다.
 _MAX_TRIES = 12
+# 표의 값으로 행을 짚는 원인.
+LISTED = tuple(cause for cause in Cause if cause not in UNPLACED and cause is not Cause.NONE)
+# 원인이 아니라 문제 종류. 한 표에 오류를 둘 심는다.
+TWO_ERRORS: Final = "오류 둘"
+type Kind = Cause | Literal["오류 둘"]
 
 
 def inject(problem: Problem, cause: Cause, rng: random.Random) -> Problem | None:
@@ -53,20 +61,65 @@ def is_decidable(problem: Problem) -> bool:
     우연히 합계가 맞는 다른 설명이 남아 있어도 흔적으로 가릴 수 있으면 쓴다.
     """
     rows = frozenset(problem.row_ids.index(row) for row in problem.rows)
-    found = explanations(problem)
-    if problem.cause is Cause.UNLISTED:
-        # 코드가 우연히 맞는 설명을 찾았지만 바꾼 행은 어느 설명에도 없다. 서비스는 설명이
-        # 하나도 없으면 모델에 묻지 않으므로 그런 표는 쓰지 않는다.
+    best = candidates(problem)
+    if problem.cause in UNPLACED:
         changed = problem.row_ids.index(problem.changed or "")
-        return bool(found) and all(changed not in e.rows for e in found)
-    traced = [e for e in found if e.traced]
-    best = traced or found
+        if problem.cause is Cause.AMBIGUOUS:
+            # 바꾼 행의 설명이 남은 후보 사이에 있어 표만으로 가릴 수 없다.
+            return len(best) > 1 and any(changed in e.rows for e in best)
+        # 코드가 우연히 맞는 설명 하나를 찾았지만 바꾼 행은 어느 설명에도 없다. 서비스는 설명이
+        # 하나도 없으면 모델에 묻지 않고, 둘 이상이면 후보 여럿과 겹치므로 쓰지 않는다.
+        found = explanations(problem)
+        return len(best) == 1 and all(changed not in e.rows for e in found)
     return len(best) == 1 and best[0].cause is problem.cause and best[0].rows == rows
+
+
+def inject_two(problem: Problem, rng: random.Random) -> Problem | None:
+    """다른 두 행에 오류를 심고, 코드가 그중 하나만 하나로 설명하는 표를 쓴다.
+
+    제출 전 초안에는 한 표에 실수가 여럿일 수 있다. 정답은 설명되는 행이고 나머지 차이는 남는다.
+    """
+    for _ in range(_MAX_TRIES):
+        first_cause, second_cause = rng.sample(LISTED, 2)
+        firsts = [broken for _, broken in _candidates(problem, first_cause, rng)]
+        if not firsts:
+            continue
+        first = rng.choice(firsts)
+        seconds = [
+            broken
+            for _, broken in _candidates(first, second_cause, rng)
+            if not {broken.changed, *broken.rows} & {first.changed, *first.rows}
+        ]
+        if not seconds:
+            continue
+        both = rng.choice(seconds)
+        for one, other in ((first, both), (both, first)):
+            marked = both.model_copy(
+                update={
+                    "cause": one.cause,
+                    "row": one.row,
+                    "partner": one.partner,
+                    "changed": one.changed,
+                    "second": other.changed,
+                    "original": one.original,
+                }
+            )
+            if marked.has_error() and is_decidable(marked):
+                return marked
+    return None
 
 
 def _candidates(
     problem: Problem, cause: Cause, rng: random.Random
 ) -> Iterator[tuple[int, Problem]]:
+    if cause is Cause.AMBIGUOUS:
+        for listed in LISTED:
+            for index, broken in _candidates(problem, listed, rng):
+                yield (
+                    index,
+                    broken.model_copy(update={"cause": cause, "row": None, "partner": None}),
+                )
+        return
     for index, line in enumerate(problem.lines):
         for value in _wrong_values(problem, index, cause, rng):
             if value == value.to_integral_value() and value != line.shown:

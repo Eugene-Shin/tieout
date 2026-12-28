@@ -20,7 +20,7 @@ from pydantic import (
 )
 
 from worker.parsing.model import Scope
-from worker.verifier.error_cause import ErrorCause
+from worker.verifier.error_cause import UNPLACED, ErrorCause
 from worker.verifier.table import Line, SumTable, row_id
 
 SYSTEM_PROMPT = (
@@ -48,6 +48,7 @@ row에는 둘 중 한 행을 적는다.
 row에는 잘못 적힌 쪽을 적는다.
 - 소계 갱신 누락: 세부 항목 하나를 더하기 전의 합계를 그대로 적었다. row에는 그 세부 항목을 적는다.
 - 목록에 없음: 위의 어느 원인으로도 표의 값을 설명할 수 없다.
+- 후보 여럿: 표만으로는 둘 이상의 행이나 원인이 똑같이 성립해 하나로 정할 수 없다.
 - 오류 없음: 차이가 허용 오차 안에 있다.
 
 {table}
@@ -63,7 +64,9 @@ row에는 잘못 적힌 쪽을 적는다.
 "recalculated": "<다시 계산한 합계>", "evidence": ["<근거로 본 행 번호>"], \
 "explanation": "<근거 한 문장>"}}
 오류가 없으면 has_error는 false, row는 null, cause는 "오류 없음"으로 적는다.
-원인이 목록에 없으면 has_error는 true, row는 null, cause는 "목록에 없음"으로 적는다."""
+원인이 목록에 없거나 후보가 여럿이면 has_error는 true, row는 null, cause는 "목록에 없음" 또는 \
+"후보 여럿"으로 적는다.
+오류가 둘 이상이라 차이가 한 행으로 다 설명되지 않으면 표의 값으로 설명되는 행 하나를 적는다."""
 
 _FENCE = re.compile(r"\A```(?:json)?\s*\n(.*?)\n?```\Z", re.DOTALL)
 
@@ -99,7 +102,7 @@ class Answer(BaseModel):
     def _agrees_with_itself(self) -> Self:
         """오류가 없다면서 행을 짚는 식의 답은 어느 쪽인지 정할 수 없다."""
         # 목록에 없는 원인은 오류가 있지만 짚을 행이 없다.
-        located = self.has_error and self.cause is not ErrorCause.UNLISTED
+        located = self.has_error and self.cause not in UNPLACED
         if located != (self.row is not None) or self.has_error != (
             self.cause is not ErrorCause.NONE
         ):

@@ -113,6 +113,18 @@ def test_training_follows_the_shares_while_evaluation_stays_even(tmp_path: Path)
     assert evaluation == dict.fromkeys((Cause.NONE, *ERRORS), 1)
 
 
+def test_two_errors_are_built_from_their_share(tmp_path: Path) -> None:
+    arguments = corpus(tmp_path, 9)
+    shares = tmp_path / "shares.json"
+    shares.write_text(json.dumps({"오류 둘": 1}), encoding="utf-8")
+    counts = ["--train-companies", "0", "--eval-companies", "1", "--at-least", "1"]
+    recipe = ["--normals", "0", "--errors", "4", "--shares", str(shares)]
+    assert main([*arguments, *counts, *recipe]) == 0
+    train = load_problems(tmp_path / "train.jsonl")
+    assert train
+    assert all(p.second is not None and p.rows for p in train)
+
+
 def test_a_company_with_too_few_problems_is_dropped(tmp_path: Path) -> None:
     arguments = corpus(tmp_path, 3)
     counts = ["--train-companies", "1", "--eval-companies", "1", "--normals", "2"]

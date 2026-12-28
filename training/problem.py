@@ -26,6 +26,8 @@ class Problem(SumTable):
     original: Decimal | None = None
     # 값을 바꾼 행. 원인이 목록에 없으면 정답 행(row)이 없어 따로 적는다.
     changed: str | None = None
+    # 오류를 둘 심은 표에서 코드가 설명하지 못하는 쪽의 바꾼 행.
+    second: str | None = None
 
     @property
     def rows(self) -> tuple[str, ...]:

@@ -4,12 +4,12 @@ from decimal import Decimal
 import pytest
 
 from tests.training.samples import MILLION, clean, line
-from training.inject.calculation import inject, is_decidable, round_total
+from training.inject.calculation import LISTED, inject, inject_two, is_decidable, round_total
 from training.problem import Cause, Problem
-from worker.verifier.error_cause import explanations
+from worker.verifier.error_cause import candidates, explanations
 from worker.verifier.finding import Verdict
 
-CAUSES = [cause for cause in Cause if cause not in (Cause.NONE, Cause.UNLISTED)]
+CAUSES = list(LISTED)
 
 
 def injected(problem: Problem, cause: Cause, seed: int = 0) -> Problem | None:
@@ -141,3 +141,38 @@ def test_a_total_not_updated_takes_the_item_or_the_total() -> None:
         broken.lines[0].shown
         == clean().lines[0].shown - clean().lines[item].shown * clean().lines[item].weight
     )
+
+
+def test_an_ambiguous_error_keeps_the_changed_row_among_several_candidates() -> None:
+    # 현금이 원래 전기와 같아, 재고를 바꾸면 현금의 전기 수치 복사도 함께 성립할 수 있다.
+    problem = with_lines(clean(), r2=line("현금", 862, 862, 640))
+    for seed in range(20):
+        broken = injected(problem, Cause.AMBIGUOUS, seed)
+        if broken is not None:
+            break
+    assert broken is not None
+    assert (broken.row, broken.rows) == (None, ())
+    best = candidates(broken)
+    assert len(best) > 1
+    assert any(broken.row_ids.index(broken.changed or "") in e.rows for e in best)
+
+
+def test_a_table_with_one_explanation_is_not_ambiguous() -> None:
+    assert not is_decidable(
+        injected(clean(), Cause.PRIOR).model_copy(  # type: ignore[union-attr]
+            update={"cause": Cause.AMBIGUOUS, "row": None}
+        )
+    )
+
+
+def test_two_errors_keep_the_explained_one_as_the_answer() -> None:
+    problem = with_lines(clean(), r4=line("충당금", 73, 67, 55, weight=-1))
+    rng = random.Random(3)  # noqa: S311
+    broken = next(b for _ in range(30) if (b := inject_two(problem, rng)) is not None)
+    assert broken.second is not None
+    assert broken.second != broken.changed
+    (only,) = candidates(broken)
+    assert only.cause is broken.cause
+    assert only.rows == frozenset(broken.row_ids.index(r) for r in broken.rows)
+    # 설명된 행만 고쳐서는 합계가 맞지 않는다.
+    assert broken.lines[0].shown != clean().lines[0].shown or broken.has_error()

@@ -217,3 +217,26 @@ def test_the_prompt_lists_every_cause(tmp_path: Path) -> None:
     assert table is not None
     asked = messages(table)[-1]["content"]
     assert all(f"- {cause}:" in asked for cause in ErrorCause)
+
+
+def test_several_candidates_are_kept_as_unconfirmed(tmp_path: Path) -> None:
+    # 현금과 재고가 모두 전기와 같아 어느 행이 틀렸는지 표만으로 가릴 수 없다.
+    tables, finding = filing(tmp_path, 1204, 791, 377, 73)
+    model = Script(text(row=None, cause="후보 여럿", recalculated="1,095,000,000"))
+    result = explain(finding, tables, model)
+    assert result is not None
+    assert (result.state, result.cause, result.row) == (
+        State.UNCONFIRMED,
+        ErrorCause.AMBIGUOUS,
+        None,
+    )
+    assert "후보" in result.reason
+
+
+def test_several_candidates_must_be_true_of_the_table(tmp_path: Path) -> None:
+    tables, finding = copied(tmp_path)
+    model = Script(text(row=None, cause="후보 여럿"), text())
+    result = explain(finding, tables, model)
+    assert result is not None
+    assert result.attempts[0].problems == ("표의 값으로 성립하는 설명이 여럿이 아니다.",)
+    assert result.state is State.POSSIBLE

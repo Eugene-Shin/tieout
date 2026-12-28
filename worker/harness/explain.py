@@ -10,7 +10,13 @@ from typing import Protocol
 
 from worker.harness.model import ModelError, Reply
 from worker.harness.prompt import Answer, messages, parse
-from worker.verifier.error_cause import ErrorCause, explanations, is_possible
+from worker.verifier.error_cause import (
+    UNPLACED,
+    ErrorCause,
+    candidates,
+    explanations,
+    is_possible,
+)
 from worker.verifier.finding import Cause, Finding
 from worker.verifier.table import RULE_ID, SumTable, SumTables
 
@@ -49,6 +55,12 @@ class Model(Protocol):
     def ask(self, messages: list[dict[str, str]], /) -> Reply: ...
 
 
+_UNPLACED_REASONS = {
+    ErrorCause.UNLISTED: "모델이 목록의 원인으로 설명하지 못함",
+    ErrorCause.AMBIGUOUS: "표만으로는 원인 후보가 여럿이라 하나로 정하지 못함",
+}
+
+
 def explain(finding: Finding, tables: SumTables, model: Model) -> Explanation | None:
     """모델에 물을 지적이 아니면 None. 학습한 합계 표만 묻는다."""
     # 부호가 반대이거나 모든 기간에서 틀린 계산식은 규칙 엔진이 이미 찾아 이유에 적었다.
@@ -75,11 +87,11 @@ def _ask(table: SumTable, model: Model) -> Explanation:
         answer = parse(reply.content)
         problems = _problems(table, answer)
         attempts.append(Attempt(tuple(asked), reply, problems))
-        if answer is not None and answer.cause is ErrorCause.UNLISTED and not problems:
+        if answer is not None and answer.cause in UNPLACED and not problems:
             # 코드가 확인할 행이 없어 가능한 원인으로 두지 않는다.
             return Explanation(
                 State.UNCONFIRMED,
-                "모델이 목록의 원인으로 설명하지 못함",
+                _UNPLACED_REASONS[answer.cause],
                 cause=answer.cause,
                 text=answer.explanation,
                 attempts=tuple(attempts),
@@ -113,8 +125,10 @@ def _problems(table: SumTable, answer: Answer | None) -> tuple[str, ...]:
         problems.append(f"표에 없는 행을 적었다: {', '.join(invented)}")
     if not table.is_computed(answer.recalculated):
         problems.append("recalculated가 표 아래에 적힌 다시 계산한 합계와 다르다.")
-    if answer.row is None and answer.cause is not ErrorCause.UNLISTED:
+    if answer.row is None and answer.cause not in UNPLACED:
         problems.append("오류가 없다고 했지만 차이가 허용 오차를 넘어 맞지 않는다.")
+    elif answer.cause is ErrorCause.AMBIGUOUS and len(candidates(table)) < 2:
+        problems.append("표의 값으로 성립하는 설명이 여럿이 아니다.")
     elif answer.row in table.row_ids and not is_possible(table, answer.cause, answer.row):
         problems.append(f"{answer.row}에 적은 원인({answer.cause})이 표의 값과 맞지 않는다.")
     return tuple(problems)

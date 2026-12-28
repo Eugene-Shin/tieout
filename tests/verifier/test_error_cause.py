@@ -1,7 +1,7 @@
 from decimal import Decimal
 
 from tests.training.samples import MILLION, broken, clean, line
-from worker.verifier.error_cause import ErrorCause, explanations, is_possible
+from worker.verifier.error_cause import ErrorCause, candidates, explanations, is_possible
 from worker.verifier.table import SumTable
 
 
@@ -118,3 +118,8 @@ def test_a_moved_amount_without_the_prior_year_leaves_no_trace() -> None:
     table = clean().model_copy(update={"lines": lines})
     assert is_possible(table, ErrorCause.MOVED, "R03")
     assert not any(e.traced for e in explanations(table) if e.cause is ErrorCause.MOVED)
+
+
+def test_a_traced_explanation_is_the_only_candidate() -> None:
+    (only,) = candidates(broken())
+    assert (only.cause, only.rows) == (ErrorCause.PRIOR, frozenset({2}))
