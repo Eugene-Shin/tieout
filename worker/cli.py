@@ -9,6 +9,8 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from worker.collectors.opendart import DartError, OpenDartClient, ReportCode
+from worker.normalize.schema import Normalized, normalize, total_assets
+from worker.normalize.taxonomy import TaxonomyError, load_taxonomies
 from worker.parsing.model import XbrlReport
 from worker.parsing.xbrl import XbrlFormatError, load_report
 from worker.verifier.calculation import verify_calculations
@@ -27,12 +29,15 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.command == "fetch":
             return _fetch(args.rcept_no, ReportCode[args.report])
         report = load_report(args.file)
-        return _relations(report) if args.command == "relations" else _verify(report, args.all)
+        if args.command == "relations":
+            return _relations(report)
+        normalized = normalize(report, load_taxonomies(ROOT))
+        return _info(normalized) if args.command == "info" else _verify(normalized, args.all)
     except BrokenPipeError:
         # `| head`처럼 받는 쪽이 먼저 닫힌 경우. 종료할 때 다시 쓰려다 나는 오류도 막는다.
         os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
         return 0
-    except (DartError, RuleError, XbrlFormatError, ValueError, OSError) as error:
+    except (DartError, RuleError, TaxonomyError, XbrlFormatError, ValueError, OSError) as error:
         print(f"오류: {error}", file=sys.stderr)
     except zipfile.BadZipFile:
         print("오류: 압축 파일이 아니다", file=sys.stderr)
@@ -52,6 +57,9 @@ def _parser() -> argparse.ArgumentParser:
 
     relations = commands.add_parser("relations", help="계산 관계 목록을 출력한다")
     relations.add_argument("file", type=Path)
+
+    info = commands.add_parser("info", help="문서 정보와 표준 이름이 없는 항목을 출력한다")
+    info.add_argument("file", type=Path)
 
     verify = commands.add_parser("verify", help="계산 관계를 다시 더해 검증한다")
     verify.add_argument("file", type=Path)
@@ -95,7 +103,32 @@ def _relations(report: XbrlReport) -> int:
     return 0
 
 
-def _verify(report: XbrlReport, show_all: bool) -> int:
+def _taxonomy(normalized: Normalized) -> str:
+    if normalized.version is None:
+        return "등록되지 않은 택사노미. 표준 이름을 붙이지 못해 검증하지 못한 항목이 있다"
+    return normalized.version
+
+
+def _info(normalized: Normalized) -> int:
+    report, metadata = normalized.report, normalized.report.metadata
+    assets = total_assets(report)
+    amount = f"{assets.value:,f} {assets.unit}" if assets and assets.value is not None else "-"
+    print(f"보고서: {metadata.report_type or '-'} · {metadata.period or '-'}")
+    print(f"시장: {metadata.market or '-'}")
+    print(f"자산총계: {amount}")
+    print(f"주석 태깅: {metadata.note_tagging}")
+    print(f"택사노미: {_taxonomy(normalized)}")
+    print(f"\n매핑 없음 {len(normalized.unmapped)}개")
+    labels = {fact.location.concept: report.label(fact.concept) for fact in report.facts}
+    for item in normalized.unmapped:
+        print(f"  {item.concept}  {labels.get(item.concept, '-')} ({item.reason})")
+    return 0
+
+
+def _verify(normalized: Normalized, show_all: bool) -> int:
+    report = normalized.report
+    if normalized.version is None:
+        print(f"택사노미: {_taxonomy(normalized)}\n")
     findings = [
         finding for rule in load_rules(ROOT) for finding in verify_calculations(report, rule)
     ]
