@@ -208,11 +208,6 @@ def decide(runs: Path, train: Sequence[Problem], eval_count: int) -> Plan:
     evaluations = steps // EVAL_STEPS + 3
     seconds["eval"] = evaluations * eval_count * EVAL_ANSWERS * seconds_per_answer
     seconds["grpo"] = steps * per_step
-    if length > 8192:
-        reasons.append(
-            "GRPO 한 단계 시간은 답 길이 8,192토큰으로 잰 값입니다. 상한이 더 길어 실제로는 "
-            "조금 더 걸립니다."
-        )
     return Plan(
         length,
         generator,
@@ -346,7 +341,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument(
         "--refine", action="store_true", help="풀이 예시를 모은 뒤 GRPO 문제를 다시 고른다"
     )
+    parser.add_argument(
+        "--grpo-length", type=Path, help="시험 GRPO에 쓸 답 길이 설정만 이 파일에 쓴다"
+    )
     args = parser.parse_args(argv)
+    if args.grpo_length:
+        summary = _json(args.runs / "sample-pilot" / "summary.json")
+        if summary and summary.get("answers"):
+            grpo = {"grpo": {"max_completion_length": answer_length(summary)[0]}}
+            args.grpo_length.write_text(yaml.safe_dump(grpo), encoding="utf-8")
+        return 0
     if args.refine:
         print(describe(refine(args.runs, args.problems)))
         return 0

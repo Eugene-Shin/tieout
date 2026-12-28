@@ -169,3 +169,18 @@ def test_refining_twice_changes_nothing(tmp_path: Path) -> None:
     first = (folder / "plan" / "plan.md").read_text(encoding="utf-8")
     refine(folder, problems)
     assert (folder / "plan" / "plan.md").read_text(encoding="utf-8") == first
+
+
+def test_the_pilot_grpo_length_follows_the_answers(tmp_path: Path) -> None:
+    folder = runs(tmp_path / "runs", summary())
+    out = tmp_path / "length.yaml"
+    assert main([str(folder), "--grpo-length", str(out)]) == 0
+    assert yaml.safe_load(out.read_text(encoding="utf-8")) == {
+        "grpo": {"max_completion_length": 11264}
+    }
+
+
+def test_without_answers_the_pilot_grpo_length_is_not_written(tmp_path: Path) -> None:
+    out = tmp_path / "length.yaml"
+    assert main([str(runs(tmp_path / "runs", None)), "--grpo-length", str(out)]) == 0
+    assert not out.exists()

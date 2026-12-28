@@ -292,3 +292,25 @@ def test_the_packed_folder_is_enough_to_build_the_prompts(tmp_path: Path) -> Non
         "    p.messages(), score(p, '{}')\n"
     )
     subprocess.run([sys.executable, "-c", code], cwd=moved, check=True)  # noqa: S603
+
+
+def test_packages_are_installed_again_only_when_the_lock_changes(machine: Machine) -> None:
+    (machine.root / "uv.lock").write_text("old", encoding="utf-8")
+    machine.run()
+    machine.run()
+    assert machine.called().count("uv sync") == 1
+    # 새 압축 파일을 덮어 풀면 의존성이 바뀌었을 수 있다.
+    (machine.root / "uv.lock").write_text("new", encoding="utf-8")
+    machine.run()
+    assert machine.called().count("uv sync") == 2
+
+
+def test_pilot_grpo_uses_the_answer_length_the_main_run_will_use(machine: Machine) -> None:
+    # 본 학습과 같은 길이로 메모리와 한 단계 시간을 잰다.
+    machine.python(
+        '[[ "$*" == *--grpo-length* ]] && printf "grpo:\\n  max_completion_length: 12288\\n" '
+        "> state/pilot-length.yaml; exit 0"
+    )
+    assert machine.run().returncode == 0
+    grpo = next(line for line in machine.called().splitlines() if "training.grpo" in line)
+    assert grpo.endswith("state/pilot-length.yaml")

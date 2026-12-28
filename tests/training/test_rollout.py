@@ -1,5 +1,6 @@
 """vLLM과 학습을 번갈아 하는 생성기. vLLM은 GPU가 있어야 해서 가짜 생성기로 바꿔 확인한다."""
 
+import json
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -182,3 +183,21 @@ def test_training_from_a_given_adapter_resumes_after_a_stop(
     resumed = load_file(adapters[-1][0] / "adapter_model.safetensors")
     saved = load_file(second / "run" / "checkpoint-1" / "adapter_model.safetensors")
     assert all(resumed[name].equal(saved[name]) for name in saved)
+
+
+def test_periodic_evaluation_also_uses_the_generator(
+    tiny: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # 본 학습은 40단계마다 평가한다. 시험 GRPO는 평가를 끄므로 여기서 미리 본다.
+    adapters = fake_vllm(tiny, monkeypatch)
+    path = config_file(tmp_path, tiny, eval_strategy="steps", eval_steps=1, eval_on_start=False)
+    extra = "generator: vllm\npatience: 5\n"
+    path.write_text(path.read_text(encoding="utf-8") + extra, encoding="utf-8")
+    assert main(["train", str(path)]) == 0
+    text = (tmp_path / "run" / "rollouts-train.jsonl").read_text(encoding="utf-8")
+    evaluated = [row for row in map(json.loads, text.splitlines()) if row["id"].startswith("E")]
+    assert evaluated
+    assert all(row["content"] == "{}" for row in evaluated)
+    best = json.loads((tmp_path / "run" / "best.json").read_text(encoding="utf-8"))
+    assert [row["step"] for row in best["history"]] == [1, 2]
+    assert len(adapters) > 2
