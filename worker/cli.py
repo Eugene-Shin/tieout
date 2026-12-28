@@ -20,7 +20,7 @@ from worker.normalize.taxonomy import TaxonomyError, load_taxonomies
 from worker.parsing.model import XbrlReport
 from worker.parsing.xbrl import XbrlFormatError, load_report
 from worker.summary import Issue, issues, unverified
-from worker.verifier.finding import Finding, Verdict
+from worker.verifier.finding import Coverage, Finding, Verdict
 from worker.verifier.rule import RuleError
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -212,24 +212,34 @@ def _print_issue(issue: Issue, explained: _Explained | None = None) -> None:
     print(f"[{first.verdict.value}] {first.total_label} · {where}")
     if first.cause:
         print(f"  원인: {first.cause}")
-    reason = ""
+    reason, shown = "", None
     for finding in issue:
         text = f"{finding.reason} (규칙 {finding.rule_id} v{finding.rule_version})"
         if text != reason:
             print(f"  {text}")
             reason = text
         _print_period(finding)
-        if explained and (explanation := explained.by_finding.get(finding)):
+        explanation = explained.by_finding.get(finding) if explained else None
+        # 같은 줄의 당기와 전기는 한 번만 물었으므로 한 번만 적는다.
+        if explained and explanation and explanation is not shown:
             _print_explanation(explained.model, explanation)
+            shown = explanation
     for note, coverage in {f.coverage.note: f.coverage for f in issue if f.coverage}.items():
         print(f"  담은 범위: {note}")
-        for item in coverage.evidence:
-            print(f"    {item.location.file} {item.location.line}행 {item.label}")
+        _print_lines(coverage)
     print()
 
 
+def _print_lines(coverage: Coverage) -> None:
+    for item in coverage.evidence:
+        print(f"    {item.location.file} {item.location.line}행 {item.label}")
+
+
 def _print_explanation(model: str, explanation: Explanation) -> None:
-    if explanation.state is State.POSSIBLE:
+    if explanation.coverage:
+        print(f"  모델이 고른 묶음({model}, 합은 코드로 확인): {explanation.coverage.note}")
+        _print_lines(explanation.coverage)
+    elif explanation.state is State.POSSIBLE:
         print(f"    원인 추정({model}): {explanation.cause}, {explanation.label}")
         print(f"      {explanation.text}")
     else:

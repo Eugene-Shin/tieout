@@ -4,6 +4,9 @@ from pathlib import Path
 import pytest
 
 from tests.body_builder import balance_sheet, build_body, equity_statement
+from tests.harness.test_coverage import ALL
+from tests.harness.test_coverage import answer as chosen
+from tests.harness.test_coverage import filing as coverage_filing
 from tests.harness.test_explain import text as answer
 from tests.harness.test_pipeline import Named, filing
 from tests.notes_builder import build_notes, paragraph, statement, table, unit
@@ -294,6 +297,18 @@ def test_verify_shows_the_cause_the_model_gave(
     out = capsys.readouterr().out
     assert "[오류] 자산합계" in out
     assert "원인 확인 못 함" in out
+
+
+def test_verify_shows_the_group_the_model_chose(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path, body = coverage_filing(tmp_path)
+    monkeypatch.setattr("worker.cli.ChatModel", lambda _: Named(chosen(["P01"], ALL)))
+    assert main(["verify", str(path), "--body", str(body), "--model", "local"]) == 0
+    out = capsys.readouterr().out
+    # 당기와 전기 지적에 한 번만 적는다.
+    assert out.count("모델이 고른 묶음(시험, 합은 코드로 확인): 본문의 기타부채 = ") == 1
+    assert "행 예수금\n" in out
 
 
 def test_an_unknown_model_is_refused(tmp_path: Path) -> None:

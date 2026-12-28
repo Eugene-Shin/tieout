@@ -9,6 +9,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Protocol
 
+from worker.harness.coverage import CoverageExplainer
 from worker.harness.explain import Attempt, Explanation, Model, explain
 from worker.harness.link import Link, link_rows
 from worker.harness.model import Endpoint, ModelError, Reply
@@ -25,6 +26,7 @@ from worker.parsing.xbrl import load_report
 from worker.verifier.applicability import not_applicable
 from worker.verifier.audited_amount import verify_audited_amounts
 from worker.verifier.calculation import verify_calculations
+from worker.verifier.coverage import CoverageTables
 from worker.verifier.cross_statement import verify_links
 from worker.verifier.finding import Finding
 from worker.verifier.note_amount import verify_note_amounts
@@ -60,7 +62,7 @@ class Verification:
     # 본문을 읽지 못한 까닭. 읽었거나 주지 않았으면 빈 글자.
     body_problem: str
     findings: tuple[Finding, ...]
-    # 모델에 원인을 물을 지적만 있다. 판정은 findings의 것이고 여기서 바뀌지 않는다.
+    # 모델에 원인이나 줄 묶음을 물을 지적만 있다. 판정은 findings의 것이고 여기서 바뀌지 않는다.
     explanations: Mapping[Finding, Explanation] = field(default_factory=dict)
     # 코드가 감사보고서에서 짝을 찾지 못한 줄을 모델에 물은 결과. findings에는 넣지 않는다.
     links: tuple[Link, ...] = ()
@@ -82,22 +84,24 @@ def verify_filing(
         _record_rule(trace, rule, found, time.monotonic() - started)
         findings += found
 
-    explanations = {}
+    explanations: dict[Finding, Explanation] = {}
     links: list[Link] = []
     if model is not None:
         tables = SumTables(normalized.report)
         # 제출 전 파일은 회사 밖으로 보내지 않는다.
         asked: Model = _Blocked() if trace.private and model.endpoint.external else model
+        (audited,) = (rule for rule in rules if rule.check is Check.AUDITED_AMOUNT)
+        cover = CoverageExplainer(CoverageTables(audited, source.statements, source.audited), asked)
         for finding in findings:
-            explanation = explain(finding, tables, asked)
+            explanation = explain(finding, tables, asked) or cover(finding)
             if explanation is not None:
+                # 같은 줄의 당기와 전기는 한 번 물은 답을 함께 쓴다. 비용을 두 번 세지 않는다.
+                if not any(explanation is known for known in explanations.values()):
+                    _record_explanation(trace, model.endpoint, finding, explanation)
                 explanations[finding] = explanation
-                _record_explanation(trace, model.endpoint, finding, explanation)
-        for rule in rules:
-            if rule.check is Check.AUDITED_AMOUNT:
-                for link in link_rows(rule, source.statements, source.audited, asked):
-                    links.append(link)
-                    _record_link(trace, model.endpoint, rule, link)
+        for link in link_rows(audited, source.statements, source.audited, asked):
+            links.append(link)
+            _record_link(trace, model.endpoint, audited, link)
     return Verification(normalized, source.problem, tuple(findings), explanations, tuple(links))
 
 
@@ -208,6 +212,7 @@ def _record_explanation(
         "cause": result.cause,
         "row": result.row,
         "label": result.label,
+        "coverage": asdict(result.coverage) if result.coverage else None,
         "text": result.text,
         "attempts": _attempt_contents(result.attempts),
     }
