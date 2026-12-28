@@ -38,7 +38,7 @@ def _verify(
     code: str = "BS_S",
     unit_name: str = "원",
 ) -> tuple[Finding, ...]:
-    title = "재무상태표" if code == "BS_S" else "현금흐름표"
+    title = {"BS_S": "재무상태표", "IS_S": "손익계산서", "CF_S": "현금흐름표"}[code]
     rows = [Tagged(label, f"dart_{i}", amounts) for i, (label, *amounts) in enumerate(printed)]
     group = tagged(code, *rows, terms=INSTANT if code == "BS_S" else DURATION)
     audit = audited(title, *((r[0], "", *r[1:]) for r in report), unit_name=unit_name)
@@ -468,6 +468,49 @@ def test_unaudited_year_is_left_out(tmp_path: Path, rule: Rule) -> None:
     path = build_filing(tmp_path / "f.zip", group, separate=[audit])
     found = verify_audited_amounts(rule, load_statements(path), load_audited(path))
     assert _brief(found) == [("자산", CURRENT, OK)]
+
+
+def test_blank_line_itemized_below(tmp_path: Path, rule: Rule) -> None:
+    """본문이 한 기간만 합계를 비우고 아래 줄로 나누어 적은 경우."""
+    printed = [
+        ("유형자산의 취득", "(900)", ""),
+        ("건물의 취득", "", "(1,200)"),
+        ("기계장치의 취득", "", "(300)"),
+        ("보증금의 증가", "(50)", "(40)"),
+    ]
+    report = [("유형자산의 취득", "(900)", "(1,500)"), ("보증금의 증가", "(50)", "(40)")]
+    found = _verify(tmp_path, rule, printed, report, code="CF_S")
+    assert _brief(found)[1] == ("유형자산의 취득", PRIOR, REVIEW)
+    assert "아래 줄로 나누어 적음" in found[1].reason
+    printed[2] = ("기계장치의 취득", "", "(310)")
+    found = _verify(tmp_path, rule, printed, report, code="CF_S")
+    assert _brief(found)[1] == ("유형자산의 취득", PRIOR, DIFFERENT)
+
+
+TAX: Row = ("법인세효과", "(300)", "(100)")
+
+
+@pytest.mark.parametrize(
+    ("printed_tax", "audited_tax", "verdict"),
+    [([], [TAX], REVIEW), ([TAX], [], REVIEW), ([TAX], [TAX], DIFFERENT), ([], [], DIFFERENT)],
+)
+def test_other_comprehensive_income_before_and_after_tax(
+    tmp_path: Path, rule: Rule, printed_tax: list[Row], audited_tax: list[Row], verdict: Verdict
+) -> None:
+    """한 문서만 법인세효과를 따로 적으면 같은 이름의 줄이 한쪽은 세전, 한쪽은 세후 금액이다."""
+    printed: list[Row] = [("매출액", "5,000", "4,000"), ("기타포괄손익", "1,570", "700")]
+    report: list[Row] = [*printed, ("금융자산평가손익", "2,420", "290"), *audited_tax]
+    printed += [("금융자산평가손익", "2,220", "290"), *printed_tax]
+    found = _verify(tmp_path, rule, printed, report, code="IS_S")
+    assert _brief(found)[4] == ("금융자산평가손익", CURRENT, verdict)
+
+
+def test_tax_line_explains_only_other_comprehensive_income(tmp_path: Path, rule: Rule) -> None:
+    income: Row = ("기타포괄손익", "1,570", "700")
+    printed = [("매출액", "5,000", "4,000"), income, ("기본주당이익", "244", "207")]
+    report = [("매출액", "5,000", "4,050"), income, TAX, ("기본주당이익", "244", "211")]
+    found = _verify(tmp_path, rule, printed, report, code="IS_S")
+    assert [f.verdict for f in found] == [OK, DIFFERENT, OK, OK, OK, DIFFERENT]
 
 
 def test_missing_documents(tmp_path: Path, rule: Rule) -> None:
