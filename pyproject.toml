@@ -59,7 +59,7 @@ packages = ["worker", "tests", "training"]
 
 # 학습 도구는 GPU 서버에만 설치하므로 있든 없든 같은 결과가 나오게 한다.
 [[tool.mypy.overrides]]
-module = ["accelerate.*", "bitsandbytes.*", "datasets.*", "huggingface_hub.*", "peft.*", "tokenizers.*", "safetensors.*", "torch.*", "transformers.*", "trl.*"]
+module = ["accelerate.*", "bitsandbytes.*", "datasets.*", "huggingface_hub.*", "peft.*", "tokenizers.*", "safetensors.*", "torch.*", "transformers.*", "trl.*", "vllm.*"]
 ignore_missing_imports = true
 follow_imports = "skip"
 

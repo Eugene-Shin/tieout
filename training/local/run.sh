@@ -14,9 +14,10 @@ PATH=$PATH:/usr/lib/wsl/lib
 UV_VERSION=0.11.32
 SMALL_MODEL=google/gemma-4-E2B-it
 MODEL=google/gemma-4-26B-A4B-it
+FAST_MODEL=RedHatAI/gemma-4-26B-A4B-it-NVFP4
 CONFIGS=training/configs
 
-MIN_DISK_GB=${TIEOUT_MIN_DISK_GB:-110}
+MIN_DISK_GB=${TIEOUT_MIN_DISK_GB:-130}
 MIN_RAM_GB=${TIEOUT_MIN_RAM_GB:-14}
 WINDOWS=${TIEOUT_WINDOWS:-/mnt/c/tieout-pilot}
 UV=${TIEOUT_UV:-$ROOT/tools/uv}
@@ -61,6 +62,9 @@ check() {
   for tool in nvidia-smi curl tar flock timeout; do
     command -v "$tool" > /dev/null || stop "$tool 명령이 없습니다. 이 화면을 그대로 알려 주세요."
   done
+  # vLLM과 torch가 처음 실행될 때 작은 프로그램을 직접 컴파일한다.
+  command -v cc > /dev/null || command -v gcc > /dev/null || command -v clang > /dev/null ||
+    stop "C 컴파일러가 없습니다. 이 화면을 그대로 알려 주세요."
   IFS=, read -r name total _ _ driver < <(gpu)
   [[ -n ${driver:-} ]] || stop "WSL에서 그래픽카드가 보이지 않습니다. 이 화면을 그대로 알려 주세요."
   driver=${driver// /}
@@ -121,6 +125,8 @@ snapshot_download(sys.argv[1])
 
 train() { .venv/bin/python -m training.grpo train "${@/#/$CONFIGS/}"; }
 
+speed() { .venv/bin/python -m training.speed "$@"; }
+
 gpu_stage() { [[ -f state/$1.done ]] || gpu_is_free || return; stage "$@"; }
 
 pack() {
@@ -134,7 +140,7 @@ pack() {
   for run in data/training/runs/*/; do
     [[ -d $run ]] || continue
     mkdir -p "result/$(basename "$run")"
-    cp "$run"/*.jsonl "result/$(basename "$run")/" 2> /dev/null
+    cp "$run"/*.json "$run"/*.jsonl "result/$(basename "$run")/" 2> /dev/null
   done
   # 기록에 남은 사용자 폴더 이름을 지운다.
   find result -type f -exec sed -i "s|$HOME|~|g" {} +
@@ -153,7 +159,7 @@ finish() {
   pack
 }
 
-export -f install download train
+export -f install download train speed
 export ROOT UV UV_VERSION CONFIGS
 
 mkdir -p state
@@ -180,6 +186,15 @@ stage download-small 3h bash -c "download $SMALL_MODEL" &&
 stage download-26b 12h bash -c "download $MODEL" &&
   gpu_stage quick 1h bash -c 'train pilot.yaml local-48gb.yaml local-quick.yaml' &&
   gpu_stage measure 4h bash -c 'train pilot.yaml local-48gb.yaml local-measure.yaml' || failed=1
+
+# 생성이 느려서, vLLM용으로 줄인 26B로 속도와 답 길이를 잰다.
+RUNS=data/training/runs
+if stage download-fast 6h bash -c "download $FAST_MODEL"; then
+  gpu_stage answers 2h bash -c "speed answers $RUNS/speed $RUNS/measure/adapter" || failed=1
+  gpu_stage sleep 1h bash -c "speed sleep $RUNS/speed" || failed=1
+else
+  failed=1
+fi
 
 (( failed == 0 )) && say "모두 끝났습니다." || say "끝나지 않은 단계가 있습니다. 결과 파일을 보내 주세요."
 exit "$failed"

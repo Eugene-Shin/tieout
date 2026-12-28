@@ -16,6 +16,7 @@ from training.problem import save_problems
 
 SCRIPT = Path(__file__).resolve().parents[2] / "training/local/run.sh"
 STAGES = ["install", "download-small", "small", "download-26b", "quick", "measure"]
+STAGES += ["download-fast", "answers", "sleep"]
 
 
 class Machine:
@@ -94,7 +95,7 @@ def test_every_stage_runs_once_and_the_result_is_one_file(machine: Machine) -> N
 
     machine.calls.unlink()
     assert machine.run().returncode == 0
-    assert "training.grpo" not in machine.called()
+    assert "training." not in machine.called()
 
 
 @pytest.mark.parametrize(
