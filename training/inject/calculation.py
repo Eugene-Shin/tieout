@@ -2,36 +2,22 @@
 
 import random
 from collections.abc import Iterator
-from dataclasses import dataclass
 from decimal import Decimal
 
-from training.problem import Cause, Line, Problem, row_id
+from training.problem import Cause, Line, Problem
+from worker.verifier.error_cause import (
+    THOUSAND,
+    can_swap,
+    explanations,
+    flip,
+    swap,
+    swaps,
+    with_value,
+)
+from worker.verifier.table import row_id
 
-THOUSAND = Decimal(1000)
 # 한 원인에서 살펴볼 후보 수. 설명이 겹치는 표는 더 시도해도 대개 겹친다.
 _MAX_TRIES = 12
-# 전기나 다른 재무제표와 같은 금액인 것이 보통인 항목. 같다는 이유로 의심하지 않는다.
-_STEADY = frozenset(
-    {
-        "dart_CapitalSurplus",
-        "dart_ElementsOfOtherStockholdersEquity",
-        "dart_IssuedCapitalOfCommonStock",
-        "dart_IssuedCapitalOfPreferredStock",
-        "dart_OtherCapitalAdjustments",
-        "dart_OtherCapitalSurplus",
-        "ifrs-full_IssuedCapital",
-        "ifrs-full_SharePremium",
-        "ifrs-full_TreasuryShares",
-    }
-)
-
-
-@dataclass(frozen=True, slots=True)
-class Explanation:
-    cause: Cause
-    rows: frozenset[int]
-    # 합계가 맞아떨어지는 것 말고도 전기나 다른 재무제표에 흔적이 있다.
-    traced: bool
 
 
 def inject(problem: Problem, cause: Cause, rng: random.Random) -> Problem | None:
@@ -57,7 +43,7 @@ def round_total(problem: Problem) -> Problem | None:
     total = problem.lines[0]
     if total.decimals is None:
         return None
-    rounded = _with_value(problem, 0, total.shown + Decimal(1).scaleb(-total.decimals))
+    rounded = with_value(problem, 0, total.shown + Decimal(1).scaleb(-total.decimals))
     return None if rounded.has_error() else rounded
 
 
@@ -73,64 +59,18 @@ def is_decidable(problem: Problem) -> bool:
     return len(best) == 1 and best[0].cause is problem.cause and best[0].rows == rows
 
 
-def explanations(problem: Problem) -> list[Explanation]:
-    """표만 보고 세울 수 있는 설명을 모두 찾는다."""
-    previous = problem.previous()
-    # 전기가 같은 계산식으로 맞으면 계산식은 틀리지 않았다.
-    formula_holds = previous is not None and not previous.has_error()
-
-    def balances(changed: Problem) -> bool:
-        return not changed.has_error()
-
-    found: list[Explanation] = []
-
-    def add(cause: Cause, *rows: int, traced: bool) -> None:
-        found.append(Explanation(cause, frozenset(rows), traced))
-
-    for index, line in enumerate(problem.lines):
-        if line.shown == 0:
-            continue
-        for value in (line.shown * THOUSAND, line.shown / THOUSAND):
-            if balances(_with_value(problem, index, value)):
-                near = _similar(value, line.prior) and not _similar(line.shown, line.prior)
-                add(Cause.UNIT, index, traced=near)
-        if any(balances(_with_value(problem, index, value)) for value in _swaps(line.shown)):
-            add(Cause.TRANSPOSED, index, traced=False)
-        if balances(_with_value(problem, index, -line.shown)):
-            opposite = line.prior is not None and line.prior * line.shown < 0
-            add(Cause.SIGN, index, traced=opposite and formula_holds)
-        if index > 0 and not formula_holds:
-            flipped = _flip(problem, index)
-            before = flipped.previous()
-            if balances(flipped) and (before is None or balances(before)):
-                add(Cause.FORMULA, index, traced=before is not None)
-        if line.concept not in _STEADY:
-            if line.shown == line.prior:
-                add(Cause.PRIOR, index, traced=True)
-            if line.shown == line.other_scope:
-                add(Cause.SCOPE, index, traced=True)
-        for other in range(index + 1, len(problem.lines)):
-            if not _can_swap(problem, index, other):
-                continue
-            swapped = _swap(problem, index, other)
-            if balances(swapped):
-                near = _distance(swapped, index, other) < _distance(problem, index, other) / 2
-                add(Cause.LABEL, index, other, traced=near)
-    return found
-
-
 def _candidates(problem: Problem, cause: Cause) -> Iterator[tuple[int, Problem]]:
     for index, line in enumerate(problem.lines):
         for value in _wrong_values(line, cause):
             if value == value.to_integral_value() and value not in (0, line.shown):
-                broken = _with_value(problem, index, value)
+                broken = with_value(problem, index, value)
                 yield index, _marked(broken, cause, index, original=line.shown)
         if cause is Cause.FORMULA and index > 0 and line.shown != 0:
-            yield index, _marked(_flip(problem, index), cause, index)
+            yield index, _marked(flip(problem, index), cause, index)
         if cause is Cause.LABEL:
             for other in range(index + 1, len(problem.lines)):
-                if _can_swap(problem, index, other):
-                    swapped = _swap(problem, index, other)
+                if can_swap(problem, index, other):
+                    swapped = swap(problem, index, other)
                     yield index, _marked(swapped, cause, index, partner=other)
 
 
@@ -164,56 +104,4 @@ def _wrong_values(line: Line, cause: Cause) -> Iterator[Decimal]:
         case Cause.SIGN:
             yield -line.shown
         case Cause.TRANSPOSED:
-            yield from sorted(_swaps(line.shown))
-
-
-def _swaps(value: Decimal) -> set[Decimal]:
-    """이웃한 두 자리를 바꾼 값. 첫 자리가 0이 되는 경우는 뺀다."""
-    sign, digits = (-1 if value < 0 else 1), f"{abs(value):f}".split(".")[0]
-    results = set()
-    for i in range(len(digits) - 1):
-        swapped = digits[:i] + digits[i + 1] + digits[i] + digits[i + 2 :]
-        if swapped != digits and swapped[0] != "0":
-            results.add(sign * Decimal(swapped))
-    return results
-
-
-def _can_swap(problem: Problem, first: int, second: int) -> bool:
-    """함께 더하는 두 항목은 바꿔도 합계가 같아 규칙으로 드러나지 않는다."""
-    a, b = problem.lines[first], problem.lines[second]
-    return (
-        0 not in (a.shown, b.shown) and a.shown != b.shown and (first == 0 or a.weight != b.weight)
-    )
-
-
-def _swap(problem: Problem, first: int, second: int) -> Problem:
-    a, b = problem.lines[first].shown, problem.lines[second].shown
-    return _with_value(_with_value(problem, first, b), second, a)
-
-
-def _flip(problem: Problem, index: int) -> Problem:
-    return _with_line(problem, index, weight=-problem.lines[index].weight)
-
-
-def _similar(value: Decimal, prior: Decimal | None) -> bool:
-    return prior is not None and prior != 0 and Decimal("0.1") < abs(value / prior) < 10
-
-
-def _distance(problem: Problem, *rows: int) -> float:
-    """당기가 전기에서 몇 배나 벗어났는지. 전기가 없으면 가릴 수 없다."""
-    total = 0.0
-    for line in (problem.lines[row] for row in rows):
-        if not line.prior:
-            return 0.0
-        total += abs(float((line.shown / line.prior).copy_abs().log10()))
-    return total
-
-
-def _with_value(problem: Problem, index: int, value: Decimal) -> Problem:
-    return _with_line(problem, index, shown=value)
-
-
-def _with_line(problem: Problem, index: int, **changed: Decimal) -> Problem:
-    lines = list(problem.lines)
-    lines[index] = lines[index].model_copy(update=changed)
-    return problem.model_copy(update={"lines": tuple(lines)})
+            yield from sorted(swaps(line.shown))

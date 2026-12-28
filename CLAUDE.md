@@ -35,6 +35,7 @@
 - 의존 방향: `parsing` ← `verifier` ← `harness`. `collectors`는 원본을 받아 저장만 한다.
 - `normalize`는 `parsing`만 쓴다. 규칙에는 `taxonomies/`의 기준 버전 이름만 쓰고, 공식 정의로 확인하지 못한 항목은 "매핑 없음"으로 둔다.
 - `training/rewards/` 는 `worker.verifier`를 그대로 불러 쓴다. 채점 코드를 따로 만들지 않는다.
+- 모델에 보내는 표, 질문, 답의 형식은 `worker/verifier/table.py`와 `worker/harness/prompt.py`에만 둔다. 학습과 서비스가 함께 쓰므로 바꾸면 다시 학습해야 한다.
 
 ## 용어
 - 당기/전기, 연결/별도, 상세 태깅/블록 태깅, 계산 링크베이스(`_cal.xml`)
