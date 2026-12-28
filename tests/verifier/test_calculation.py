@@ -110,6 +110,27 @@ def test_two_wrong_signs_are_not_confirmed(tmp_path: Path, rule: Rule) -> None:
     assert finding.reason == f"부호를 바꾸면 합계가 맞음: {CURRENT}, {NONCURRENT}"
 
 
+@pytest.mark.parametrize(
+    ("total", "sign", "names_total"), [("1718000000", "-", False), ("-2766000000", "", True)]
+)
+def test_all_deducted_items_with_the_same_wrong_sign_are_not_confirmed(
+    tmp_path: Path, rule: Rule, total: str, sign: str, names_total: bool
+) -> None:
+    # 차감 항목의 부호를 모두 반대로 적었다. 개수는 많아도 원인은 하나다.
+    added = {f"ifrs-full_Added{n}": value for n, value in enumerate((1013, 307, 419, 503))}
+    deducted = {f"ifrs-full_Deducted{n}": value for n, value in enumerate((101, 113, 137, 173))}
+    relation = RelationSpec(ASSETS, dict.fromkeys(added, "1") | dict.fromkeys(deducted, "-1"))
+    facts = [
+        FactSpec(ASSETS, total),
+        *(FactSpec(concept, f"{value}000000") for concept, value in added.items()),
+        *(FactSpec(concept, f"{sign}{value}000000") for concept, value in deducted.items()),
+    ]
+    (finding,) = _verify(tmp_path, rule, ReportSpec(facts, [relation]))
+    assert finding.verdict is Verdict.POSSIBLE
+    expected = [*deducted, ASSETS] if names_total else [*deducted]
+    assert finding.reason == f"부호를 바꾸면 합계가 맞음: {', '.join(expected)}"
+
+
 def test_sign_of_a_value_within_tolerance_explains_nothing(tmp_path: Path, rule: Rule) -> None:
     # 1백만원 항목의 부호는 허용 오차(1.5백만원) 안이라 차이의 원인으로 볼 수 없다.
     facts = _facts("603000000", "600000000", "1000000")

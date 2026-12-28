@@ -4,9 +4,16 @@ from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass
 from decimal import Decimal
-from itertools import combinations
+from itertools import chain, combinations
 
-from worker.parsing.model import CalculationRelation, Fact, Period, Scope, XbrlReport
+from worker.parsing.model import (
+    CalculationItem,
+    CalculationRelation,
+    Fact,
+    Period,
+    Scope,
+    XbrlReport,
+)
 from worker.verifier.finding import Evidence, Finding, Recalculation, Verdict
 from worker.verifier.interval import Interval, sum_intervals, total
 from worker.verifier.rule import Rule, Tier
@@ -24,8 +31,8 @@ _MISMATCH_VERDICT = {
     Tier.D: Verdict.REVIEW,
 }
 
-# 많이 바꿀수록 금액 오류를 우연히 부호 문제로 볼 위험이 커진다. 실제 공시 41건의 합계
-# 4,098개에 자리 바꿈 오류를 넣었을 때 3개까지는 그런 경우가 없었다.
+# 많이 바꿀수록 금액 오류를 우연히 부호 문제로 볼 위험이 커진다. 실제 공시의 합계
+# 15,417개에 자리 바꿈 오류를 넣었을 때 3개까지는 그런 경우가 2건이었다.
 _MAX_FLIPPED_SIGNS = 3
 
 type _Key = tuple[str, Period, str]
@@ -119,11 +126,7 @@ def _verify_binding(
         expression=_expression([(item.weight, amount.value) for item, amount in present], computed),
     )
     consistent = reported.interval.overlaps(interval)
-    signed = [
-        *((item.concept, amount.value * item.weight) for item, amount in present),
-        (relation.total, -reported.value),
-    ]
-    flipped = () if consistent else _flipped_signs(signed, difference, recalculation.tolerance)
+    flipped = () if consistent else _flipped_signs(relation.total, present, recalculation)
     verdict, reason = _judge(rule, consistent, missing, [report.label(c) for c in flipped])
     return Finding(
         rule_id=rule.id,
@@ -145,18 +148,32 @@ def _verify_binding(
 
 
 def _flipped_signs(
-    terms: Sequence[tuple[str, Decimal]], difference: Decimal, tolerance: Decimal
+    total_concept: str,
+    present: Sequence[tuple[CalculationItem, _Amount]],
+    result: Recalculation,
 ) -> tuple[str, ...]:
-    """부호를 바꾸면 차이가 없어지는 가장 적은 항목. 없으면 빈 튜플.
+    """부호를 바꾸면 차이가 없어지는 항목. 없으면 빈 튜플.
 
     본문의 금액은 맞고 XBRL 값의 부호만 계산 관계와 반대로 적힌 공시가 있다.
     """
+    reported_term = (total_concept, -result.reported)
+    terms = [
+        *((item.concept, amount.value * item.weight) for item, amount in present),
+        reported_term,
+    ]
     # 허용 오차 안의 값은 부호를 바꿔도 차이를 설명하지 못한다.
-    candidates = [(concept, value) for concept, value in terms if abs(value) > tolerance]
-    for count in range(1, _MAX_FLIPPED_SIGNS + 1):
-        for chosen in combinations(candidates, count):
-            if abs(total((difference, *(2 * value for _, value in chosen)))) <= tolerance:
-                return tuple(concept for concept, _ in chosen)
+    candidates = [term for term in terms if abs(term[1]) > result.tolerance]
+    few = (c for n in range(1, _MAX_FLIPPED_SIGNS + 1) for c in combinations(candidates, n))
+    # 차감 항목을 모두 음수로 적었거나 가중치를 모두 무시한 공시. 항목이 많아도 원인은 하나다.
+    deducted = [
+        (item.concept, amount.value * item.weight) for item, amount in present if item.weight < 0
+    ]
+    negative = [term for term in deducted if term[1] > 0]
+    whole = ((*group, *extra) for group in (negative, deducted) for extra in ((), (reported_term,)))
+    for chosen in chain(few, whole):
+        change = total(2 * value for _, value in chosen)
+        if abs(total((result.difference, change))) <= result.tolerance:
+            return tuple(concept for concept, _ in chosen)
     return ()
 
 
