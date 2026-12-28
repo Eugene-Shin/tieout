@@ -48,6 +48,8 @@ class RelationSpec:
     items: Mapping[str, str]
     role: str = ROLE
     arc_attributes: str = ""
+    # 비어 있으면 적은 순서대로 1부터 붙인다.
+    order: str = ""
 
 
 @dataclass
@@ -140,7 +142,8 @@ def members(spec: ReportSpec) -> dict[str, str]:
         + "".join(_loc(c) for c in (relation.total, *relation.items))
         + "".join(
             f'<link:calculationArc xlink:type="arc" xlink:arcrole="{_SUMMATION}" '
-            f'xlink:from="{relation.total}" xlink:to="{concept}" weight="{weight}" order="{order}" '
+            f'xlink:from="{relation.total}" xlink:to="{concept}" weight="{weight}" '
+            f'order="{relation.order or order}" '
             f"{relation.arc_attributes}/>"
             for order, (concept, weight) in enumerate(relation.items.items(), 1)
         )
@@ -161,6 +164,25 @@ def members(spec: ReportSpec) -> dict[str, str]:
         f"{stem}_lab-ko.xml": (
             f"<link:linkbase {ns}><link:labelLink>{labels}</link:labelLink></link:linkbase>"
         ),
+    }
+
+
+def legacy_members(spec: ReportSpec, presented: Sequence[str] = ()) -> dict[str, str]:
+    """2022 사업연도까지의 구조. 하위 폴더로 나뉘고 폴더 구분자가 역슬래시다."""
+    files = members(spec)
+    by_suffix = {name.rpartition("2025-12-31")[2]: text for name, text in files.items()}
+    folder = "ifrs_for_00000001\\dimensions_ifrs_for_00000001\\"
+    roles = "".join(f'<link:presentationLink xlink:role="{role}"/>' for role in presented)
+    return {
+        "00000001_2013-04-30.xbrl": by_suffix[".xbrl"],
+        "00000001_entry_point_2013-04-30.xsd": "<schema/>",
+        f"{folder}cal_ifrs_for_00000001_2013-04-30.xml": by_suffix["_cal.xml"],
+        f"{folder}pre_ifrs_for_00000001_2013-04-30.xml": (
+            f"<link:linkbase {_NS}>{roles}</link:linkbase>"
+        ),
+        f"{folder}role_ifrs_for_00000001-dim_2013-04-30.xsd": "<schema/>",
+        "labels\\lab_00000001-ko_2013-04-30.xml": by_suffix["_lab-ko.xml"],
+        "labels\\lab_00000001-en_2013-04-30.xml": f"<link:linkbase {_NS}/>",
     }
 
 

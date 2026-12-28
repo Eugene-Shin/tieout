@@ -58,7 +58,7 @@ uv run tieout verify <압축 파일> --body <본문 압축 파일>  # 자본변�
 - 세부 항목이 많은 합계는 허용 오차도 커서 작은 차이를 놓친다. 백만원 단위 항목 20개면 ±10.5백만원이다.
 - 자본변동표는 자본금, 이익잉여금, 지배기업 소유주지분, 비지배지분만 비교한다. 자본잉여금과 기타자본 항목은 회사마다 열이 묶는 범위가 달라 항목 이름만으로 비교할 수 없다.
 - 기말현금이 다를 때 주석의 조정내용은 아직 읽지 못한다.
-- 2022 회계연도까지의 공시는 압축 파일 구조가 달라 아직 읽지 못한다.
+- 2011 사업연도 사업보고서부터 읽는다. 2011년 분기·반기보고서와 그 이전 공시는 읽지 못한다([기록](docs/taxonomy-normalization.md)).
 - 회계 전문가 검수를 받지 않았다. 규칙의 출처를 공식 문서로 한정한다.
 
 ## 구조
@@ -69,7 +69,7 @@ uv run tieout verify <압축 파일> --body <본문 압축 파일>  # 자본변�
 | `worker/collectors/` | OpenDART 수집기 | 동작 |
 | `worker/parsing/` | XBRL과 공시 본문 파서 | XBRL 숫자와 계산 관계, 본문의 재무상태표와 자본변동표, 주석 표 |
 | `worker/verifier/` | 규칙 엔진. 산술은 여기서만 한다 | 계산 관계, 표 간 연결, 공시 본문 대조, 주석 비교 |
-| `taxonomies/` | 택사노미 버전별 매핑표 | 7개 버전 |
+| `taxonomies/` | 택사노미 버전별 매핑표와 옛 공시용 기본 계산 관계 | 9개 버전 |
 | `worker/normalize/` | 항목 이름 표준화([기록](docs/taxonomy-normalization.md)) | 동작 |
 | `worker/harness/`, `worker/mcp_server/` | 하네스, MCP | 예정 |
 | `api/`, `web/`, `training/`, `eval/` | Spring Boot, Next.js, 학습, 평가 | 예정 |
