@@ -1,0 +1,61 @@
+from pathlib import Path
+
+import pytest
+import yaml
+
+from tests.xbrl_builder import ROOT
+from worker.normalize.taxonomy import REFERENCE_VERSION, TaxonomyError, load_taxonomies
+
+VALID: dict[str, object] = {
+    "version": "2019-10-01",
+    "source": {
+        "document": "금융감독원 DART 택사노미 2019-10-01",
+        "clause": "요소 정의",
+        "url": "https://dart.fss.or.kr/Resource/Taxonomy/ifrs/2019-10-01/dart_2019-10-01.xsd",
+    },
+    "namespaces": {"http://dart.fss.or.kr/taxonomy/2019-10-01/ifrs/dart": "dart"},
+    "renamed": {"dart_OtherCurrentAssets": "ifrs-full_OtherCurrentAssets"},
+    "not_in_reference": [],
+    "definition_differs": [],
+}
+
+
+def _write(root: Path, name: str, content: dict[str, object]) -> None:
+    (root / "taxonomies").mkdir(exist_ok=True)
+    (root / "taxonomies" / name).write_text(yaml.safe_dump(content, allow_unicode=True))
+
+
+def test_loads_by_version(tmp_path: Path) -> None:
+    _write(tmp_path, "a.yaml", VALID)
+    (taxonomy,) = load_taxonomies(tmp_path)
+    assert taxonomy.version == "2019-10-01"
+
+
+def test_rejects_a_mapping_without_a_source(tmp_path: Path) -> None:
+    _write(tmp_path, "a.yaml", {k: v for k, v in VALID.items() if k != "source"})
+    with pytest.raises(TaxonomyError, match="source"):
+        load_taxonomies(tmp_path)
+
+
+def test_rejects_two_names_for_one_standard_name(tmp_path: Path) -> None:
+    renamed = {"dart_A": "ifrs-full_X", "dart_B": "ifrs-full_X"}
+    _write(tmp_path, "a.yaml", {**VALID, "renamed": renamed})
+    with pytest.raises(TaxonomyError, match="ifrs-full_X"):
+        load_taxonomies(tmp_path)
+
+
+def test_rejects_a_repeated_version(tmp_path: Path) -> None:
+    _write(tmp_path, "a.yaml", VALID)
+    _write(tmp_path, "b.yaml", VALID)
+    with pytest.raises(TaxonomyError, match="겹친다"):
+        load_taxonomies(tmp_path)
+
+
+def test_repository_mappings_load() -> None:
+    taxonomies = {t.version: t for t in load_taxonomies(ROOT)}
+    assert {"2013-03-31", "2019-10-01", "2022-12-01", "2026-01-31"} <= taxonomies.keys()
+    reference = taxonomies[REFERENCE_VERSION]
+    assert (reference.renamed, reference.not_in_reference) == ({}, frozenset())
+    assert reference.definition_differs == frozenset()
+    old = taxonomies["2019-10-01"]
+    assert old.renamed["dart_OtherCurrentAssets"] == "ifrs-full_OtherCurrentAssets"
