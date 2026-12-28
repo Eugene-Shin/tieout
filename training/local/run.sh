@@ -193,13 +193,17 @@ nvidia-smi --query-gpu=timestamp,memory.used,utilization.gpu,temperature.gpu,pow
 WATCH=$!
 
 failed=0
+# 새 압축 파일을 덮어 풀어 의존성이 바뀌었으면 다시 설치한다.
+lock=$(cat pyproject.toml uv.lock 2> /dev/null | sha256sum | cut -c 1-16)
+[[ $(cat state/install.done 2> /dev/null) == "$lock" ]] || rm -f state/install.done
 stage install 2h bash -c install || exit 1
+echo "$lock" > state/install.done
 
 pilot() {
   stage download-26b 12h bash -c "download $MODEL" || return
   stage download-fast 6h bash -c "download $FAST_MODEL" || return
   # 문제마다 답 8개를 16,384토큰까지 만든다. 난이도, 답 길이, 풀이 예시 후보를 한 번에 잰다.
-  gpu_stage sample-pilot 4h $PY training.sample $MAIN/train.jsonl $RUNS/sample-pilot \
+  gpu_stage sample-pilot 8h $PY training.sample $MAIN/train.jsonl $RUNS/sample-pilot \
     --limit $PILOT_PROBLEMS --answers 8 --max-tokens 16384 || failed=1
   # 풀이 예시 학습과 GRPO는 몇 단계만 돌려 메모리, 속도, 이어 하기를 본다.
   if [[ -f state/sample-pilot.done ]]; then
@@ -211,7 +215,11 @@ pilot() {
     echo "init_adapter: $RUNS/pilot-sft/adapter" > state/pilot-start.yaml
     start=(state/pilot-start.yaml)
   fi
-  gpu_stage pilot-grpo 3h $PY training.grpo train $CONFIGS/pilot.yaml $CONFIGS/local-fast.yaml \
+  # 본 학습과 같은 답 길이 상한으로 메모리와 한 단계 시간을 잰다. 답을 못 쟀으면 8,192토큰.
+  rm -f state/pilot-length.yaml
+  $PY training.plan $RUNS --grpo-length state/pilot-length.yaml
+  [[ -f state/pilot-length.yaml ]] && start+=(state/pilot-length.yaml)
+  gpu_stage pilot-grpo 6h $PY training.grpo train $CONFIGS/pilot.yaml $CONFIGS/local-fast.yaml \
     $CONFIGS/local-pilot-grpo.yaml "${start[@]}" || failed=1
   # 본 학습 설정 미리 보기. 점심에 다시 계산한다.
   $PY training.plan $RUNS --out result/plan-preview --pilot-problems $PILOT_PROBLEMS
@@ -224,12 +232,13 @@ main_run() {
   say "본 학습 설정: $plan/plan.md"
   cat "$plan/plan.md"
   if grep -q '"sft": true' "$plan/plan.json"; then
+    # 본 학습은 며칠에 걸쳐 멈췄다 이어 하므로 최대 시간은 멈춘 단계를 가려내는 데만 쓴다.
     # shellcheck disable=SC2046
-    gpu_stage sample-train 12h $PY training.sample $MAIN/train.jsonl $RUNS/sample-train \
+    gpu_stage sample-train 14d $PY training.sample $MAIN/train.jsonl $RUNS/sample-train \
       $(cat "$plan/sample-train.args") || return
     # 답을 모두 맞힌 문제는 GRPO에서 배울 것이 없어 빼고 단계 수를 다시 정한다.
     stage refine 10m $PY training.plan $RUNS --refine || return
-    gpu_stage sft 12h $PY training.sft $CONFIGS/sft.yaml $plan/sft.yaml || return
+    gpu_stage sft 7d $PY training.sft $CONFIGS/sft.yaml $plan/sft.yaml || return
     adapter=(--adapter $RUNS/sft/adapter)
   fi
   local length
@@ -241,7 +250,7 @@ main_run() {
       --answers 4 --max-tokens "$length" "${adapter[@]}" || return
   fi
   # 생성 방식(vLLM 또는 느린 방식)은 plan/grpo.yaml이 정한다.
-  gpu_stage grpo 48h $PY training.grpo train $CONFIGS/pilot.yaml $CONFIGS/local-fast.yaml \
+  gpu_stage grpo 30d $PY training.grpo train $CONFIGS/pilot.yaml $CONFIGS/local-fast.yaml \
     $plan/grpo.yaml || return
   # 정기 평가에서 점수가 가장 높았던 어댑터로 잰다. 평가가 한 번도 없었으면 마지막 것.
   local final=$RUNS/main/best-adapter

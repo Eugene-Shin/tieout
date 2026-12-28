@@ -4,6 +4,7 @@ train_file: data/training/main/train.jsonl
 eval_file: data/training/main/eval.jsonl
 output_dir: data/training/runs/pilot-grpo
 grpo:
+  # 시험 답을 쟀으면 run.sh가 본 학습과 같은 길이로 덮어쓴다(state/pilot-length.yaml).
   max_completion_length: 8192
   max_steps: 3
   save_steps: 1
