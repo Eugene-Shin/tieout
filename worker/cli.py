@@ -6,27 +6,42 @@ import sys
 import zipfile
 from collections import Counter
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 
 from worker.collectors.opendart import DartError, OpenDartClient, ReportCode
 from worker.normalize.schema import Normalized, normalize, total_assets
 from worker.normalize.taxonomy import TaxonomyError, load_taxonomies
+from worker.parsing.audited import AuditedStatements, load_audited
 from worker.parsing.body import FilingBody, load_body
 from worker.parsing.document import DocumentFormatError
 from worker.parsing.model import XbrlReport
 from worker.parsing.notes import FilingNotes, load_notes
+from worker.parsing.statements import FilingStatements, load_statements
 from worker.parsing.xbrl import XbrlFormatError, load_report
 from worker.summary import Issue, issues, unverified
+from worker.verifier.audited_amount import verify_audited_amounts
 from worker.verifier.calculation import verify_calculations
 from worker.verifier.cross_statement import verify_links
 from worker.verifier.finding import Finding, Verdict
 from worker.verifier.note_amount import verify_note_amounts
 from worker.verifier.rule import Check, Rule, RuleError, load_rules
+from worker.verifier.source_amount import verify_source_amounts
 
 ROOT = Path(__file__).resolve().parent.parent
 CACHE_DIR = ROOT / "data" / "raw" / "opendart"
 # 검증 불가의 이유는 많은 것부터 이만큼만 보인다.
 _SHOWN_REASONS = 3
+
+
+@dataclass(frozen=True, slots=True)
+class _Source:
+    """공시 본문 압축 파일에서 읽은 것. 파일을 주지 않았거나 읽지 못하면 비어 있다."""
+
+    body: FilingBody | None = None
+    notes: FilingNotes | None = None
+    statements: FilingStatements | None = None
+    audited: AuditedStatements | None = None
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -42,8 +57,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         normalized = normalize(report, load_taxonomies(ROOT))
         if args.command == "info":
             return _info(normalized)
-        body, notes = _read_body(args.body)
-        return _verify(normalized, body, notes, args.all)
+        return _verify(normalized, _read_source(args.body), args.all)
     except BrokenPipeError:
         # `| head`처럼 받는 쪽이 먼저 닫힌 경우. 종료할 때 다시 쓰려다 나는 오류도 막는다.
         os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
@@ -75,7 +89,9 @@ def _parser() -> argparse.ArgumentParser:
     verify = commands.add_parser("verify", help="합계와 표 간 연결을 검증한다")
     verify.add_argument("file", type=Path)
     verify.add_argument(
-        "--body", type=Path, help="공시 본문 압축 파일. 있으면 불일치를 대조하고 주석 표를 읽는다"
+        "--body",
+        type=Path,
+        help="공시 본문 압축 파일. 있으면 재무제표, 주석, 감사보고서도 비교한다",
     )
     verify.add_argument("--all", action="store_true", help="일치와 검증 불가도 하나씩 출력한다")
     return parser
@@ -118,16 +134,16 @@ def _relations(report: XbrlReport) -> int:
     return 0
 
 
-def _read_body(path: Path | None) -> tuple[FilingBody | None, FilingNotes | None]:
+def _read_source(path: Path | None) -> _Source:
     """본문을 읽지 못하면 본문 없이 나머지를 검증한다. 파일이 없는 것은 입력 실수라 멈춘다."""
     if path is None:
-        return None, None
+        return _Source()
     try:
-        return load_body(path), load_notes(path)
+        return _Source(load_body(path), load_notes(path), load_statements(path), load_audited(path))
     except (DocumentFormatError, zipfile.BadZipFile) as error:
         reason = "압축 파일이 아니다" if isinstance(error, zipfile.BadZipFile) else error
         print(f"공시 본문을 읽지 못함: {reason}. 본문 없이 검증한다\n")
-        return None, None
+        return _Source()
 
 
 def _taxonomy(normalized: Normalized) -> str:
@@ -152,31 +168,29 @@ def _info(normalized: Normalized) -> int:
     return 0
 
 
-def _check(
-    report: XbrlReport, body: FilingBody | None, notes: FilingNotes | None, rule: Rule
-) -> tuple[Finding, ...]:
+def _check(report: XbrlReport, source: _Source, rule: Rule) -> tuple[Finding, ...]:
     # 새 검증 방식을 더하고 여기에 연결하지 않으면 타입 검사가 실패한다.
     match rule.check:
         case Check.CALCULATION_LINKBASE:
             return verify_calculations(report, rule)
         case Check.CROSS_STATEMENT:
-            return verify_links(report, rule, body)
+            return verify_links(report, rule, source.body)
         case Check.NOTE_AMOUNT:
-            return verify_note_amounts(report, rule, notes)
+            return verify_note_amounts(report, rule, source.notes)
+        case Check.SOURCE_AMOUNT:
+            return verify_source_amounts(report, rule, source.statements, source.audited)
+        case Check.AUDITED_AMOUNT:
+            return verify_audited_amounts(rule, source.statements, source.audited)
         case Check.KISA_INVESTMENT_RATIO | Check.KISA_STAFF_RATIO:
             # XBRL이 아니라 정보보호 공시를 보는 규칙이다.
             return ()
 
 
-def _verify(
-    normalized: Normalized, body: FilingBody | None, notes: FilingNotes | None, show_all: bool
-) -> int:
+def _verify(normalized: Normalized, source: _Source, show_all: bool) -> int:
     report = normalized.report
     if normalized.version is None:
         print(f"택사노미: {_taxonomy(normalized)}\n")
-    findings = [
-        finding for rule in load_rules(ROOT) for finding in _check(report, body, notes, rule)
-    ]
+    findings = [f for rule in load_rules(ROOT) for f in _check(report, source, rule)]
     _print_issues(issues(findings))
     if show_all:
         for finding in findings:

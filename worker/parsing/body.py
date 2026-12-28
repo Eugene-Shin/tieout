@@ -33,6 +33,8 @@ _AS_OF = re.compile(r"(.*\S)\s+(\d{4})\.(\d{2})\.(\d{2}) 현재")
 class Statement(StrEnum):
     FINANCIAL_POSITION = "재무상태표"
     CHANGES_IN_EQUITY = "자본변동표"
+    PROFIT_OR_LOSS = "손익계산서"
+    CASH_FLOWS = "현금흐름표"
 
 
 _STATEMENTS = {"BS": Statement.FINANCIAL_POSITION, "EF": Statement.CHANGES_IN_EQUITY}
@@ -95,7 +97,7 @@ def _read_group(source: str, statement: Statement, lines_before: int) -> BodyTab
         cell_text(cell) for cell in group.iter(*CELL_TAGS) if grids[0] not in cell.iterancestors()
     ]
     precision = _precision(title)
-    columns = _columns(grids[0])
+    columns = read_columns(grids[0])
     dates: tuple[date | None, ...] = (None,) * len(columns)
     if statement is Statement.FINANCIAL_POSITION:
         dates = _column_dates(title, columns)
@@ -119,7 +121,7 @@ def _precision(title: list[str]) -> Precision:
     return Precision(-UNIT_EXPONENT[units.pop()])
 
 
-def _columns(table: etree._Element) -> tuple[str, ...]:
+def read_columns(table: etree._Element) -> tuple[str, ...]:
     """머리글의 병합된 칸을 펼쳐 각 열의 맨 아래 이름을 돌려준다. 첫 열은 행 이름이라 뺀다."""
     header = table.findall("THEAD/TR")
     grid: dict[tuple[int, int], str] = {}

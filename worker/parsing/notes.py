@@ -16,24 +16,27 @@ from lxml import etree
 
 from worker.parsing.document import (
     CELL_TAGS,
-    UNIT_EXPONENT,
     Cell,
     DocumentFormatError,
     cell_text,
     read_cell,
     read_document,
-    span,
 )
 from worker.parsing.model import Precision, Scope
+from worker.parsing.table import (
+    HAS_AMOUNT,
+    UNIT,
+    GridRow,
+    parse_fragment,
+    read_unit,
+    split_header,
+)
 
 _TITLE = re.compile(r"<TITLE[^>]*>(.*?)</TITLE>", re.DOTALL)
 _SECTION = re.compile(r"(?:\d+\.)?(연결)?재무제표주석")
 _BLOCK = re.compile(r"<TABLE[ >].*?</TABLE>|<P[ >].*?</P>", re.DOTALL)
 # 상세 태깅된 주석은 XBRL 값으로 만든 표라 묶음에 이름이 있다.
 _TAGGED_NOTE = '<TABLE-GROUP ACLASS="{XBRL}NT_'
-# 본문에 `<당기말>`이나 `A & B`를 그대로 적은 공시가 많다. DART 태그는 모두 영문 대문자다.
-_STRAY_LESS_THAN = re.compile(r"<(?!/?[A-Z][A-Z0-9-]*[\s/>])")
-_STRAY_AMPERSAND = re.compile(r"&(?!(?:amp|lt|gt|quot|apos|#\d+|#x[0-9A-Fa-f]+);)")
 
 # 재무상태표와 손익계산서. 금액 칸에 표준 항목 이름이, 첫 칸에 회사가 쓴 이름이 있다.
 _STATEMENT = re.compile(
@@ -47,10 +50,9 @@ _TRAILING_HEADING = re.compile(r".*(?:[^\d.]\.\s*|[^\d.]\s)(\d{1,2})\.\s*([가-�
 # 번호 하나를 건너뛴 공시까지 허용한다. 더 크면 본문 속 번호 목록일 수 있다.
 _MAX_HEADING_STEP = 2
 
-_UNIT = re.compile(r"단위\s*[:：]?\s*([^)\]>]*)")
 _UNIT_MARK = re.compile(r"[(<\[]?\s*단위[^)\]>]*[)\]>]?")
 _FOOTNOTE = re.compile(r"\(?\s*(?:주\s*\d|\*|※|주\))")
-_HAS_AMOUNT = re.compile(r"\(?[-△]?\d{1,3}(?:,\d{3})+\)?")
+
 
 _CURRENT, _PRIOR = r"(?:당|\(당\))", r"(?:전|\(전\))"
 _PERIOD_WORD = (
@@ -128,7 +130,7 @@ class _Section:
 
     def close(self) -> None:
         # 설명 없이 이어지는 표는 단위만 물려받는다. 당기·전기는 달라질 수 있다.
-        self.captions = [text for text in self.captions if _UNIT.search(text)]
+        self.captions = [text for text in self.captions if UNIT.search(text)]
         self.used = True
 
     def describe(self, texts: list[str]) -> None:
@@ -167,12 +169,12 @@ def _printed_items(text: str) -> dict[tuple[Scope, str], PrintedItem]:
     for group in _STATEMENT.finditer(text):
         scope = Scope.CONSOLIDATED if group[1] == "C" else Scope.SEPARATE
         try:
-            precision = _precision([group[0]])
+            precision = read_unit([group[0]])
         except DocumentFormatError:
             continue
         for source in _STATEMENT_ROW.findall(group[0]):
             try:
-                cells = list(_parse(source).iterchildren(*CELL_TAGS))
+                cells = list(parse_fragment(source).iterchildren(*CELL_TAGS))
             except etree.XMLSyntaxError:
                 continue
             for cell in cells[1:]:
@@ -204,7 +206,7 @@ def _read_section(
         line += text.count("\n", position, block.start())
         position = block.start()
         try:
-            element = _parse(block[0])
+            element = parse_fragment(block[0])
         except etree.XMLSyntaxError:
             section.close()
             yield NoteProblem(section.scope, section.number, line, "표의 XML 형식이 깨져 있음")
@@ -215,7 +217,7 @@ def _read_section(
             section.describe([paragraph])
             continue
         texts = [cell_text(cell) for cell in element.iter(*CELL_TAGS)]
-        if not any(_HAS_AMOUNT.fullmatch(cell) for cell in texts):
+        if not any(HAS_AMOUNT.fullmatch(cell) for cell in texts):
             if not any(_FOOTNOTE.match(cell) for cell in texts):
                 section.describe(texts)
             continue
@@ -226,17 +228,8 @@ def _read_section(
         section.close()
 
 
-def _parse(source: str) -> etree._Element:
-    parser = etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)
-    source = _STRAY_AMPERSAND.sub("&amp;", _STRAY_LESS_THAN.sub("&lt;", source))
-    return etree.fromstring(source, parser)
-
-
-type _Slot = tuple[str, bool]
-
-
 def _read_table(table: etree._Element, section: _Section, line: int) -> NoteTable:
-    header, body = _split_header(table)
+    header, body = split_header(table)
     captions = [*section.captions]
     if header and len(set(header[0][1])) == 1:
         # `(단위: 원)`만 적은 첫 줄. 모든 칸이 하나로 병합되어 있다.
@@ -244,7 +237,7 @@ def _read_table(table: etree._Element, section: _Section, line: int) -> NoteTabl
         header = header[1:]
     if not header:
         raise DocumentFormatError("머리글을 찾을 수 없음")
-    precision = _precision(captions)
+    precision = read_unit(captions)
     width = len(header[0][1])
     first = _first_amount_column(body, width)
     rows = tuple(
@@ -275,76 +268,11 @@ def _read_table(table: etree._Element, section: _Section, line: int) -> NoteTabl
     )
 
 
-type _GridRow = tuple[int, tuple[_Slot, ...]]
-
-
-def _split_header(table: etree._Element) -> tuple[list[_GridRow], list[_GridRow]]:
-    head = _grid(table.findall("THEAD/TR"))
-    body = _grid(table.findall("TBODY/TR"))
-    if head and body and len(head[0][1]) != len(body[0][1]):
-        raise DocumentFormatError("머리글과 내용의 열 수가 다름")
-    # THEAD 없이 머리글까지 TBODY에 적은 공시가 있다. 빈칸이 있는 줄은 머리글로 보지 않는다.
-    while body and (not head or len(set(head[-1][1])) == 1) and _is_header(body[0]):
-        head.append(body.pop(0))
-        while body and _continues_header(head[-1], body[0]):
-            head.append(body.pop(0))
-    return head, body
-
-
-def _is_header(row: _GridRow) -> bool:
-    texts = [text for text, _ in row[1]]
-    return all(texts[1:]) and not any(_HAS_AMOUNT.fullmatch(text) or text == "-" for text in texts)
-
-
-def _continues_header(above: _GridRow, row: _GridRow) -> bool:
-    """첫 칸이 위에서 병합되어 내려온 줄은 머리글의 둘째 줄이다."""
-    return _is_header(row) and above[1][0] == row[1][0] and row[1][0][1]
-
-
-def _grid(rows: list[etree._Element]) -> list[_GridRow]:
-    """병합된 칸을 걸친 칸마다 되풀이해 채운다. 두 번째 값은 병합 여부다."""
-    grid: dict[tuple[int, int], _Slot] = {}
-    for y, row in enumerate(rows):
-        x = 0
-        for cell in row.iterchildren(*CELL_TAGS):
-            while (y, x) in grid:
-                x += 1
-            height, width = span(cell, "ROWSPAN"), span(cell, "COLSPAN")
-            slot = (cell_text(cell), height * width > 1)
-            for dy in range(height):
-                for dx in range(width):
-                    if grid.setdefault((y + dy, x + dx), slot) is not slot:
-                        raise DocumentFormatError("병합된 칸이 서로 겹침")
-    width = max((x for _, x in grid), default=-1) + 1
-    if len(grid) != width * len(rows) or any(y >= len(rows) for y, _ in grid):
-        raise DocumentFormatError("행마다 칸 수가 다름")
-    return [(_line(row), tuple(grid[(y, x)] for x in range(width))) for y, row in enumerate(rows)]
-
-
-def _line(element: etree._Element) -> int:
-    # lxml-stubs는 sourceline을 잘못 선언해 두어 실제 값으로 좁힌다.
-    line: object = element.sourceline
-    return line if isinstance(line, int) else 1
-
-
-def _first_amount_column(body: list[_GridRow], width: int) -> int:
+def _first_amount_column(body: list[GridRow], width: int) -> int:
     for x in range(1, width):
-        if any(_HAS_AMOUNT.fullmatch(cells[x][0]) for _, cells in body):
+        if any(HAS_AMOUNT.fullmatch(cells[x][0]) for _, cells in body):
             return x
     raise DocumentFormatError("금액 열을 찾을 수 없음")
-
-
-def _precision(captions: list[str]) -> Precision:
-    units: set[str] = set()
-    for text in captions:
-        for match in _UNIT.finditer(text):
-            units.update(re.split(r"[,/·\s]+", match[1]))
-    amounts = units & UNIT_EXPONENT.keys()
-    if len(amounts) != 1:
-        raise DocumentFormatError(
-            f"금액 단위를 알 수 없음: {', '.join(sorted(units - {''})) or '표시 없음'}"
-        )
-    return Precision(-UNIT_EXPONENT[amounts.pop()])
 
 
 @dataclass(frozen=True, slots=True)
