@@ -15,7 +15,7 @@ from worker.verifier.calculation import (
     amount_of,
     statement_facts,
 )
-from worker.verifier.finding import Evidence, Finding, Recalculation, Verdict
+from worker.verifier.finding import Cause, Evidence, Finding, Recalculation, Verdict
 from worker.verifier.interval import sum_intervals, total
 from worker.verifier.rule import CompareAt, Link, Rule, StatementItem
 
@@ -89,19 +89,19 @@ def _verify_binding(
         reason = f"{_right_name(link)}에 {right_period} 값이 없음"
         return _not_verifiable(rule, link, scope, period, reason, (link.right.concept,))
 
-    verdict, reason = _judge(rule, left, right)
+    verdict, reason, cause = _judge(rule, left, right)
     explained: tuple[Amount, ...] = ()
     if verdict is not Verdict.CONSISTENT:
         lines = _amounts(right_facts, link.may_include, right_period, unit)
         restatements = _restatements(left_facts, rule.restated_by, period, unit)
         if explained := _bridging(left, right, lines):
-            verdict = _unconfirmed(verdict)
+            verdict, cause = _unconfirmed(verdict), Cause.COVERAGE
             reason = (
                 f"차이가 {_names(report, explained)} 금액과 같음. "
                 f"{link.left.statement}의 열이 함께 담은 것일 수 있음"
             )
         elif explained := _bridging(right, left, restatements):
-            verdict = _unconfirmed(verdict)
+            verdict, cause = _unconfirmed(verdict), Cause.COVERAGE
             reason = (
                 f"차이가 다음 기간의 {_names(report, explained)} 금액과 같음. "
                 f"{link.right.statement}에만 소급 적용한 것일 수 있음"
@@ -124,6 +124,7 @@ def _verify_binding(
             expression=f"{_right_name(link)} {right.value:,f}",
         ),
         evidence=tuple(_evidence(report, amount) for amount in (left, right, *explained)),
+        cause=cause,
     )
 
 
@@ -145,17 +146,19 @@ def _period_starts(link: Link, period: Period, body: _Facts) -> set[date]:
     }
 
 
-def _judge(rule: Rule, left: Amount, right: Amount) -> tuple[Verdict, str]:
+def _judge(rule: Rule, left: Amount, right: Amount) -> tuple[Verdict, str, Cause | None]:
     if left.interval.overlaps(right.interval):
-        return Verdict.CONSISTENT, "두 금액이 허용 오차 안에서 같음"
+        return Verdict.CONSISTENT, "두 금액이 허용 오차 안에서 같음", None
     verdict = MISMATCH_VERDICT[rule.tier]
     reason = "두 금액의 차이가 허용 오차를 넘음"
     if left.interval.overlaps(right.interval.scaled(Decimal(-1))):
-        return _unconfirmed(verdict), "두 금액이 부호만 다름. XBRL 부호 표시의 문제일 수 있음"
+        reason = "두 금액이 부호만 다름. XBRL 부호 표시의 문제일 수 있음"
+        return _unconfirmed(verdict), reason, Cause.SIGN
     if rule.allowed_difference is not None:
         allowed = rule.allowed_difference
-        return _unconfirmed(verdict), f"{reason}. {allowed.reason} ({allowed.source.clause})"
-    return verdict, reason
+        reason = f"{reason}. {allowed.reason} ({allowed.source.clause})"
+        return _unconfirmed(verdict), reason, Cause.COVERAGE
+    return verdict, reason, Cause.AMOUNT
 
 
 def _unconfirmed(verdict: Verdict) -> Verdict:

@@ -14,7 +14,7 @@ from worker.parsing.kisa import (
     SecurityDisclosure,
 )
 from worker.parsing.model import SourceLocation
-from worker.verifier.finding import Finding, Verdict
+from worker.verifier.finding import Cause, Finding, Verdict
 from worker.verifier.ratio import verify_ratios
 from worker.verifier.rule import Check, Rule, load_rules
 
@@ -100,6 +100,7 @@ def test_whole_numbers_are_read_loosely_only_before_the_one_decimal_guideline() 
     finding = _verify(INVESTMENT, "100000", "10758", "11")
     assert finding.verdict is Verdict.POSSIBLE
     assert "정수로" in finding.reason
+    assert finding.cause is Cause.COVERAGE
     assert "정수로" not in _verify(INVESTMENT, "100000", "10758", "20").reason
     assert _verify(OLD_INVESTMENT, "100000", "10758", "10.5").verdict is Verdict.POSSIBLE
 

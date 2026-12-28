@@ -15,7 +15,7 @@ from worker.parsing.kisa import (
     SecurityDisclosure,
 )
 from worker.parsing.model import Precision
-from worker.verifier.finding import Evidence, Finding, Recalculation, Verdict
+from worker.verifier.finding import Cause, Evidence, Finding, Recalculation, Verdict
 from worker.verifier.interval import Interval, total
 from worker.verifier.rule import Check, Rule, Tier, ToleranceMethod
 
@@ -68,12 +68,14 @@ def _verify(disclosure: SecurityDisclosure, rule: Rule, columns: _Columns) -> Fi
     interval = Interval.of(part, columns.precision)
     divisor = Interval.of(whole, columns.precision)
     verdict, reason = Verdict.CONSISTENT, "비율이 허용 오차 안에서 맞음"
+    cause = None
     if not _within(ratio, unit, interval, divisor):
         # 이 규칙에는 "오류"를 확정할 A·B등급 근거가 없다.
         verdict = Verdict.POSSIBLE if rule.tier is Tier.C else Verdict.REVIEW
-        reason = "비율이 허용 오차를 넘어 맞지 않음"
+        reason, cause = "비율이 허용 오차를 넘어 맞지 않음", Cause.AMOUNT
         if _is_whole(ratio) and _within(ratio, Decimal(1), interval, divisor):
             reason = "소수점 첫째 자리 없이 정수로 적은 비율로 보임"
+            cause = Cause.COVERAGE
     computed = (part / whole * 100).quantize(Decimal("0.0001"))
     return Finding(
         rule_id=rule.id,
@@ -100,6 +102,7 @@ def _verify(disclosure: SecurityDisclosure, rule: Rule, columns: _Columns) -> Fi
                 (columns.whole, whole),
             )
         ),
+        cause=cause,
     )
 
 

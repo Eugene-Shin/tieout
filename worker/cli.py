@@ -5,7 +5,7 @@ import os
 import sys
 import zipfile
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 from worker.collectors.opendart import DartError, OpenDartClient, ReportCode
@@ -15,6 +15,7 @@ from worker.parsing.body import FilingBody, load_body
 from worker.parsing.model import XbrlReport
 from worker.parsing.notes import FilingNotes, load_notes
 from worker.parsing.xbrl import XbrlFormatError, load_report
+from worker.summary import Issue, issues, unverified
 from worker.verifier.calculation import verify_calculations
 from worker.verifier.cross_statement import verify_links
 from worker.verifier.finding import Finding, Verdict
@@ -23,6 +24,8 @@ from worker.verifier.rule import Check, Rule, RuleError, load_rules
 
 ROOT = Path(__file__).resolve().parent.parent
 CACHE_DIR = ROOT / "data" / "raw" / "opendart"
+# 검증 불가의 이유는 많은 것부터 이만큼만 보인다.
+_SHOWN_REASONS = 3
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -74,7 +77,7 @@ def _parser() -> argparse.ArgumentParser:
     verify.add_argument(
         "--body", type=Path, help="공시 본문 압축 파일. 있으면 불일치를 대조하고 주석 표를 읽는다"
     )
-    verify.add_argument("--all", action="store_true", help="일치한 항목도 출력한다")
+    verify.add_argument("--all", action="store_true", help="일치와 검증 불가도 하나씩 출력한다")
     return parser
 
 
@@ -162,31 +165,71 @@ def _verify(
     findings = [
         finding for rule in load_rules(ROOT) for finding in _check(report, body, notes, rule)
     ]
-    for finding in findings:
-        if show_all or finding.verdict is not Verdict.CONSISTENT:
-            _print_finding(finding)
+    _print_issues(issues(findings))
+    if show_all:
+        for finding in findings:
+            if finding.group is None:
+                _print_issue((finding,))
+    else:
+        _print_unverified(unverified(findings))
     counts = Counter(finding.verdict for finding in findings)
     print(", ".join(f"{verdict.value} {counts[verdict]}건" for verdict in Verdict))
     return 1 if counts[Verdict.ERROR] else 0
 
 
-def _print_finding(finding: Finding) -> None:
-    where = finding.statement.split("|")[0].strip()
-    print(f"[{finding.verdict.value}] {finding.total_label} · {where} · {finding.period or '-'}")
-    print(f"  {finding.reason} (규칙 {finding.rule_id} v{finding.rule_version})")
+def _print_issues(found: Sequence[Issue]) -> None:
+    counts = Counter(issue[0].group for issue in found)
+    shown = None
+    for issue in found:
+        if issue[0].group is not shown:
+            shown = issue[0].group
+            print(f"## {shown} {counts[shown]}건\n")
+        _print_issue(issue)
+
+
+def _print_issue(issue: Issue) -> None:
+    first = issue[0]
+    where = first.statement.split("|")[0].strip()
+    print(f"[{first.verdict.value}] {first.total_label} · {where}")
+    if first.cause:
+        print(f"  원인: {first.cause}")
+    reason = ""
+    for finding in issue:
+        text = f"{finding.reason} (규칙 {finding.rule_id} v{finding.rule_version})"
+        if text != reason:
+            print(f"  {text}")
+            reason = text
+        _print_period(finding)
+    print()
+
+
+def _print_period(finding: Finding) -> None:
+    print(f"  {finding.period or '-'}")
     if finding.recalculation is not None:
         result = finding.recalculation
-        print(f"  보고 {result.reported:,f} / 재계산 {result.expression}")
-        print(f"  차이 {result.difference:,f} (허용 ±{result.tolerance.normalize():,f})")
+        print(f"    보고 {result.reported:,f} / 재계산 {result.expression}")
+        print(f"    차이 {result.difference:,f} (허용 ±{result.tolerance.normalize():,f})")
     if finding.missing:
-        print(f"  없는 항목: {', '.join(finding.missing)}")
+        print(f"    없는 항목: {', '.join(finding.missing)}")
     if finding.evidence:
         total = finding.evidence[0].location
-        print(f"  원문: {total.file} {total.line}행")
+        print(f"    원문: {total.file} {total.line}행")
         for item in finding.evidence:
             if item.location.file != total.file:
                 where = f"{item.location.file} {item.location.line}행"
-                print(f"  본문: {where} {item.label} {item.value:,f}")
+                print(f"    본문: {where} {item.label} {item.value:,f}")
+
+
+def _print_unverified(counts: Mapping[str, Counter[str]]) -> None:
+    if not counts:
+        return
+    print("## 검증 불가 (--all로 모두 보기)\n")
+    for rule_id, reasons in counts.items():
+        shown = reasons.most_common(_SHOWN_REASONS)
+        texts = [f"{reason} {count}건" for reason, count in shown]
+        if rest := reasons.total() - sum(count for _, count in shown):
+            texts.append(f"그 밖 {rest}건")
+        print(f"  {rule_id} {reasons.total()}건: {', '.join(texts)}")
     print()
 
 

@@ -137,3 +137,30 @@ def test_ratio_rules_are_not_run_on_xbrl(
     )
     main(["verify", str(build(tmp_path / "r.zip", spec))])
     assert capsys.readouterr().out.count("연결·별도 구분을 알 수 없음") == 1
+
+
+def test_verify_groups_periods_and_counts_what_was_not_checked(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    total, part = "ifrs-full_Assets", "ifrs-full_CurrentAssets"
+    facts = [
+        FactSpec(concept, value, "0", period=f"{year}-12-31")
+        for year in (2024, 2025)
+        for concept, value in ((total, "100"), (part, "-100"))
+    ]
+    relations = [
+        RelationSpec(total, {part: "1"}),
+        RelationSpec("ifrs-full_Liabilities", {"ifrs-full_CurrentLiabilities": "1"}),
+    ]
+    path = str(build(tmp_path / "r.zip", ReportSpec(facts, relations, labels={total: "자산총계"})))
+    main(["verify", path])
+    out = capsys.readouterr().out
+    assert out.count("[불일치 가능성] 자산총계") == 1
+    assert "## XBRL 입력 문제 1건" in out
+    assert "원인: 부호" in out
+    assert "2024-12-31" in out
+    assert "2025-12-31" in out
+    assert "[검증 불가]" not in out
+    assert "합계와 세부 항목이 모두 없음 1건" in out
+    main(["verify", path, "--all"])
+    assert "[검증 불가] ifrs-full_Liabilities" in capsys.readouterr().out

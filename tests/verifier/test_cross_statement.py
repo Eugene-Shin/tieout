@@ -7,7 +7,7 @@ from tests.xbrl_builder import ROOT, SEPARATE, FactSpec, ReportSpec, build, load
 from worker.parsing.model import Scope
 from worker.parsing.xbrl import load_report
 from worker.verifier.cross_statement import verify_links
-from worker.verifier.finding import Finding, Verdict
+from worker.verifier.finding import Cause, Finding, Group, Verdict
 from worker.verifier.rule import Rule, Tier, load_rules
 
 RULES = {rule.id: rule for rule in load_rules(ROOT)}
@@ -71,6 +71,7 @@ def test_closing_cash_mismatch_is_not_confirmed(tmp_path: Path) -> None:
     assert CLOSING.tier is Tier.B
     assert finding.verdict is Verdict.POSSIBLE
     assert "문단 8" in finding.reason
+    assert (finding.cause, finding.group) == (Cause.COVERAGE, Group.CHECK)
 
 
 @pytest.mark.parametrize(
@@ -233,6 +234,7 @@ def test_restated_comparative_is_not_confirmed(
     assert retained.verdict is verdict
     if verdict is Verdict.POSSIBLE:
         assert "소급" in retained.reason
+        assert retained.cause is Cause.COVERAGE
         assert {e.concept for e in retained.evidence[2:]} == set(adjustments)
 
 
@@ -273,6 +275,7 @@ def test_opposite_sign_is_not_confirmed(tmp_path: Path) -> None:
     (retained,) = [f for f in findings if f.total_label == "이익잉여금 기말 잔액"]
     assert retained.verdict is Verdict.POSSIBLE
     assert "부호" in retained.reason
+    assert retained.cause is Cause.SIGN
 
 
 @pytest.mark.parametrize(
