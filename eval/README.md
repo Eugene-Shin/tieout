@@ -3,3 +3,4 @@
 지표, 평가셋, 회귀 게이트. 2주차에 정상 공시 300건 오탐 검사부터 만든다.
 
 - `base_model/` 학습 후보 두 모델을 비교하는 문항 50개, 실행, 채점. 방법과 결과는 [docs/model-comparison.md](../docs/model-comparison.md)
+- `corrections/` 정정공시의 전후 짝을 모으고 바뀐 금액과 사유를 나눈다. 평가에만 쓰고 학습에는 쓰지 않는다. 방법과 분포는 [docs/correction-filings.md](../docs/correction-filings.md)
