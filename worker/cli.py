@@ -244,6 +244,8 @@ def _print_explanation(model: str, explanation: Explanation) -> None:
         print(f"      {explanation.text}")
     else:
         print(f"    원인 확인 못 함: {explanation.reason}")
+    if explanation.note:
+        print(f"      {explanation.note}")
 
 
 def _print_links(model: str, links: Sequence[Link], *, show_all: bool) -> None:

@@ -13,6 +13,7 @@ from worker.verifier.calculation import verify_calculations
 from worker.verifier.error_cause import ErrorCause
 from worker.verifier.finding import Cause, Finding, Verdict
 from worker.verifier.table import SumTables, calculation_rule
+from worker.verifier.two_errors import STALE_TOTAL
 
 TOTAL, CASH, STOCK, ALLOWANCE = (f"ifrs-full_{n}" for n in ("Total", "Cash", "Stock", "Allowance"))
 WEIGHTS = {CASH: "1", STOCK: "1", ALLOWANCE: "-1"}
@@ -50,10 +51,13 @@ def text(**changes: object) -> str:
 
 
 def filing(
-    tmp_path: Path, *shown: int | None, prior: tuple[int, ...] = (1101, 791, 377, 67)
+    tmp_path: Path,
+    *shown: int | None,
+    prior: tuple[int, ...] = (1101, 791, 377, 67),
+    decimals: str = "-6",
 ) -> tuple[SumTables, Finding]:
     facts = [
-        FactSpec(concept, f"{value}000000", period=period)
+        FactSpec(concept, f"{value}000000", period=period, decimals=decimals)
         for period, values in (("2024-12-31", prior), ("2025-12-31", shown))
         for concept, value in zip((TOTAL, *WEIGHTS), values, strict=True)
         if value is not None
@@ -240,3 +244,45 @@ def test_several_candidates_must_be_true_of_the_table(tmp_path: Path) -> None:
     assert result is not None
     assert result.attempts[0].problems == ("표의 값으로 성립하는 설명이 여럿이 아니다.",)
     assert result.state is State.POSSIBLE
+
+
+def test_an_equal_amount_does_not_rule_out_a_stale_total(tmp_path: Path) -> None:
+    """전기와 같은 금액은 우연일 수 있고 옳은 금액을 모르므로 원인 하나로 단정하지 않는다."""
+    tables, finding = copied(tmp_path)
+    result = explain(finding, tables, Script(text()))
+    assert result is not None
+    assert result.note == f"다른 가능성: {STALE_TOTAL}"
+
+
+def test_a_correction_that_balances_the_total_rules_out_a_stale_one(tmp_path: Path) -> None:
+    tables, finding = filing(tmp_path, 1204, 862_000, 415, 73, decimals="-3")
+    answer = text(row="R02", cause="단위 착오", recalculated="862,342,000,000")
+    result = explain(finding, tables, Script(answer))
+    assert result is not None
+    assert (result.state, result.note) == (State.POSSIBLE, "")
+
+
+def test_a_stale_total_is_named_when_no_cause_fits(tmp_path: Path) -> None:
+    tables, finding = filing(tmp_path, 1204, 862, 390, 73)
+    result = explain(finding, tables, Script())
+    assert result is not None
+    assert STALE_TOTAL in result.note
+
+
+def test_one_of_two_errors_passes_when_both_corrections_balance(tmp_path: Path) -> None:
+    # 현금은 천 배로, 재고는 두 자리를 바꿔 적었다. 하나만 고쳐서는 합계가 맞지 않는다.
+    tables, finding = filing(tmp_path, 1204, 862_000, 145, 73, decimals="-3")
+    answer = text(row="R02", cause="단위 착오", recalculated="862,072,000,000")
+    result = explain(finding, tables, Script(answer))
+    assert result is not None
+    assert (result.state, result.cause, result.row) == (State.POSSIBLE, ErrorCause.UNIT, "R02")
+    assert result.note == f"함께 고쳐야 합계가 맞음: 자릿수 전치, {STOCK}"
+
+
+def test_several_second_errors_are_not_narrowed_to_one(tmp_path: Path) -> None:
+    # 재고 451을 415로 고치거나 합계 1204를 1240으로 고치면 맞는다.
+    tables, finding = filing(tmp_path, 1204, 862_000, 451, 73, decimals="-3")
+    answer = text(row="R02", cause="단위 착오", recalculated="862,378,000,000")
+    result = explain(finding, tables, Script(answer))
+    assert result is not None
+    assert result.note == "다른 오류 하나를 함께 고쳐야 합계가 맞음(후보 2개)"

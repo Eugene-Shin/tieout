@@ -32,6 +32,7 @@ from training.problem import Cause, Problem, save_problems
 from worker.parsing.xbrl import XbrlFormatError, load_report
 from worker.verifier.error_cause import Explanation, explanations
 from worker.verifier.table import SumTable
+from worker.verifier.two_errors import has_partners, rules_out_a_stale_total
 
 # 회사 하나에서 고를 오류 문제 수. 많이 고르면 몇 회사의 표가 결과를 좌우한다.
 _PER_COMPANY = 4
@@ -53,13 +54,21 @@ class Settled(StrEnum):
     """표의 원인을 누가 정하는지."""
 
     CODE = "코드가 표에서 하나로 좁힘"
+    UNSURE = "하나가 남았지만 합계를 그대로 뒀을 수도 있음"
     MODEL = "설명이 여럿이라 모델에 물음"
     NOTHING = "표의 값으로 설명되는 원인이 없음"
 
 
 def settled(table: SumTable) -> Settled:
-    count = len(code_choices(table))
-    return Settled.NOTHING if not count else Settled.CODE if count == 1 else Settled.MODEL
+    chosen = code_choices(table)
+    if not chosen:
+        # 하나만 고쳐서는 맞지 않아도 둘을 함께 고쳐 맞으면 모델에 묻는다.
+        return Settled.MODEL if has_partners(table) else Settled.NOTHING
+    if len(chosen) > 1:
+        return Settled.MODEL
+    if rules_out_a_stale_total(table, chosen[0].cause):
+        return Settled.CODE
+    return Settled.UNSURE
 
 
 def code_answer(*truths: Problem) -> float:
