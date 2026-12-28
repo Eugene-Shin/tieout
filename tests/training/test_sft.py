@@ -1,0 +1,144 @@
+"""풀이 예시 고르기와 아주 작은 Gemma 4로 SFT를 끝까지 돌리기."""
+
+import json
+from pathlib import Path
+
+import pytest
+import yaml
+
+from tests.training.samples import broken, clean
+from tests.training.test_sample import answer
+from training.problem import save_problems
+from training.sample import record
+from training.sft import choose
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def rows() -> list[dict[str, object]]:
+    return [
+        record(broken(), 0, answer(), [5, 5, 5, 5], finished=True),
+        record(broken(), 1, answer(), [6, 6], finished=True),
+        record(broken(), 2, answer(), [6, 6], finished=True),
+        record(broken(), 3, answer(cause="단위 착오"), [7], finished=True),
+        record(broken(), 4, answer(), [8], finished=False),
+    ]
+
+
+def test_the_shortest_right_answers_are_chosen_once_each() -> None:
+    chosen = choose([broken()], rows(), per_problem=2)
+    assert [completion for _, completion in chosen] == [[6, 6], [5, 5, 5, 5]]
+
+
+def test_problems_outside_the_training_file_are_not_used() -> None:
+    assert choose([clean()], rows(), per_problem=2) == []
+
+
+pytest.importorskip("trl")
+
+
+@pytest.mark.parametrize("quantized", [False, True])
+def test_sft_trains_only_on_the_answer_and_saves_an_adapter(
+    tiny: Path, tmp_path: Path, quantized: bool
+) -> None:
+    from peft import PeftModel
+    from transformers import Gemma4ForConditionalGeneration
+
+    from training.grpo import read_tokenizer
+    from training.sft import examples, load_config, main
+
+    tokenizer = read_tokenizer(str(tiny))
+    reply = tokenizer.encode(f"<|channel>thought\n짧게<channel|>{answer()}<turn|>")
+    save_problems(tmp_path / "train.jsonl", [broken()])
+    elsewhere = clean().model_copy(update={"id": "E1", "corp_code": "00000002"})
+    save_problems(tmp_path / "eval.jsonl", [elsewhere])
+    lines = [json.dumps(record(broken(), 0, answer(), reply, finished=True), ensure_ascii=False)]
+    (tmp_path / "answers.jsonl").write_text("\n".join(lines), encoding="utf-8")
+
+    settings = json.loads(load_config(ROOT / "training/configs/sft.yaml").model_dump_json())
+    settings |= {
+        "model": str(tiny),
+        "train_file": str(tmp_path / "train.jsonl"),
+        "eval_file": str(tmp_path / "eval.jsonl"),
+        "answers": [str(tmp_path / "answers.jsonl")],
+        "output_dir": str(tmp_path / "sft"),
+        "gpu_memory_fraction": None,
+        "experts_4bit": quantized,
+    }
+    settings["sft"] |= {
+        "bf16": False,
+        "use_cpu": True,
+        "model_init_kwargs": {"dtype": "float32"},
+        "gradient_accumulation_steps": 1,
+        # 48GB 설정처럼 4비트 전문가 층과 함께 켠다.
+        "gradient_checkpointing": quantized,
+        "max_steps": 2,
+    }
+    path = tmp_path / "sft.yaml"
+    path.write_text(yaml.safe_dump(settings), encoding="utf-8")
+    assert main([str(path)]) == 0
+
+    (example,) = examples([(broken(), list(reply))], tokenizer)
+    assert sum(example["completion_mask"]) == len(reply)
+    assert example["input_ids"][-len(reply) :] == list(reply)
+    picked = json.loads((tmp_path / "sft" / "examples.json").read_text(encoding="utf-8"))
+    assert picked["examples"] == 1
+    base = Gemma4ForConditionalGeneration.from_pretrained(tiny)
+    PeftModel.from_pretrained(base, tmp_path / "sft" / "adapter")
+
+
+def test_sft_resumes_after_a_stop(tiny: Path, tmp_path: Path) -> None:
+    from training.grpo import read_tokenizer
+    from training.sft import load_config, main
+
+    tokenizer = read_tokenizer(str(tiny))
+    reply = tokenizer.encode(f"<|channel>thought\n짧게<channel|>{answer()}<turn|>")
+    save_problems(tmp_path / "train.jsonl", [broken()])
+    save_problems(tmp_path / "eval.jsonl", [])
+    line = json.dumps(record(broken(), 0, answer(), reply, finished=True), ensure_ascii=False)
+    (tmp_path / "answers.jsonl").write_text(line, encoding="utf-8")
+    settings = json.loads(load_config(ROOT / "training/configs/sft.yaml").model_dump_json())
+    settings |= {
+        "model": str(tiny),
+        "train_file": str(tmp_path / "train.jsonl"),
+        "eval_file": str(tmp_path / "eval.jsonl"),
+        "answers": [str(tmp_path / "answers.jsonl")],
+        "output_dir": str(tmp_path / "sft"),
+        "gpu_memory_fraction": None,
+        "experts_4bit": False,
+    }
+    settings["sft"] |= {
+        "bf16": False,
+        "use_cpu": True,
+        "model_init_kwargs": {"dtype": "float32"},
+        "gradient_accumulation_steps": 1,
+        "gradient_checkpointing": False,
+        "max_steps": 1,
+        "save_steps": 1,
+    }
+    path = tmp_path / "sft.yaml"
+    path.write_text(yaml.safe_dump(settings), encoding="utf-8")
+    assert main([str(path)]) == 0
+    settings["sft"]["max_steps"] = 3
+    path.write_text(yaml.safe_dump(settings), encoding="utf-8")
+    assert main([str(path)]) == 0
+    state = json.loads((tmp_path / "sft" / "checkpoint-3" / "trainer_state.json").read_text())
+    # 처음부터 다시 했다면 기록이 1단계부터 다시 쌓여 1단계가 두 번 나온다.
+    steps = [row["step"] for row in state["log_history"] if "loss" in row]
+    assert steps == [1, 2, 3]
+
+
+def test_an_eval_company_in_the_training_file_is_an_error(tmp_path: Path) -> None:
+    from training.sft import main
+
+    save_problems(tmp_path / "train.jsonl", [broken()])
+    save_problems(tmp_path / "eval.jsonl", [clean()])
+    settings = yaml.safe_load((ROOT / "training/configs/sft.yaml").read_text(encoding="utf-8"))
+    settings |= {
+        "train_file": str(tmp_path / "train.jsonl"),
+        "eval_file": str(tmp_path / "eval.jsonl"),
+    }
+    path = tmp_path / "sft.yaml"
+    path.write_text(yaml.safe_dump(settings), encoding="utf-8")
+    with pytest.raises(ValueError, match="00000001"):
+        main([str(path)])
