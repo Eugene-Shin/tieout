@@ -161,5 +161,5 @@ def _feedback(problems: Sequence[str]) -> str:
     listed = "\n".join(f"- {problem}" for problem in problems)
     return (
         f"코드로 확인했더니 답에 틀린 점이 있다.\n{listed}\n"
-        "표를 다시 보고 같은 출력 형식의 JSON 객체 하나만 출력한다."
+        "질문을 다시 보고 같은 출력 형식의 JSON 객체 하나만 출력한다."
     )

@@ -9,9 +9,8 @@ from collections.abc import Iterator
 from dataclasses import dataclass, replace
 from enum import StrEnum
 
-from worker.harness.explain import MAX_CORRECTIONS, Attempt, Model
-from worker.harness.mapping import Question, audited_titles, messages, parse, places
-from worker.harness.model import ModelError
+from worker.harness.explain import Attempt, Model, converse
+from worker.harness.mapping import MappingAnswer, Question, audited_titles, messages, parse, places
 from worker.parsing.audited import AuditedStatements
 from worker.parsing.body import Statement
 from worker.parsing.model import Scope
@@ -21,10 +20,7 @@ from worker.verifier.audited_table import Table, compared_tables
 from worker.verifier.finding import Finding
 from worker.verifier.rule import Rule
 
-_FEEDBACK = (
-    "코드로 확인했더니 답에 틀린 점이 있다.\n- {problem}\n"
-    "후보를 다시 보고 같은 출력 형식의 JSON 객체 하나만 출력한다."
-)
+_PROBLEM = "요구한 형식의 JSON 객체가 아니거나 후보에 없는 번호를 적었다."
 
 
 class LinkState(StrEnum):
@@ -112,31 +108,19 @@ def _ask(table: Table, index: int, model: Model, failure: str) -> Link:
         item=places([other.label for other in table.printed])[index],
         candidates=tuple(named[j] for j in offered),
     )
-    asked = messages(question)
-    attempts: list[Attempt] = []
-    for _ in range(1 + MAX_CORRECTIONS):
-        try:
-            reply = model.ask(asked)
-        except ModelError as error:
-            return replace(
-                link, state=LinkState.FAILED, reason=str(error), attempts=tuple(attempts)
-            )
-        answer = parse(question, reply.content)
-        problem = "요구한 형식의 JSON 객체가 아니거나 후보에 없는 번호를 적었다."
-        attempts.append(Attempt(tuple(asked), reply, () if answer else (problem,)))
-        if answer is not None:
-            answered = replace(link, text=answer.explanation, attempts=tuple(attempts))
-            if answer.match is None:
-                return replace(answered, state=LinkState.NONE)
-            j = offered[question.candidate_ids.index(answer.match)]
-            label = table.audited[j].label
-            return replace(answered, state=LinkState.LINKED, target=label, target_index=j)
-        # 끝맺지 못한 답에는 고칠 내용이 없어 처음부터 다시 묻는다.
-        if reply.finished and reply.content:
-            asked = [
-                *asked,
-                {"role": "assistant", "content": reply.content},
-                {"role": "user", "content": _FEEDBACK.format(problem=problem)},
-            ]
-    reason = f"모델의 답이 {len(attempts)}번 모두 확인을 통과하지 못함"
-    return replace(link, reason=reason, attempts=tuple(attempts))
+
+    def check(content: str) -> tuple[MappingAnswer | None, tuple[str, ...]]:
+        answer = parse(question, content)
+        return answer, () if answer else (_PROBLEM,)
+
+    answer, attempts, failure = converse(messages(question), model, check)
+    if answer is None:
+        reason = failure or f"모델의 답이 {len(attempts)}번 모두 확인을 통과하지 못함"
+        state = LinkState.FAILED if failure else LinkState.UNCONFIRMED
+        return replace(link, state=state, reason=reason, attempts=attempts)
+    answered = replace(link, text=answer.explanation, attempts=attempts)
+    if answer.match is None:
+        return replace(answered, state=LinkState.NONE)
+    j = offered[question.candidate_ids.index(answer.match)]
+    label = table.audited[j].label
+    return replace(answered, state=LinkState.LINKED, target=label, target_index=j)
