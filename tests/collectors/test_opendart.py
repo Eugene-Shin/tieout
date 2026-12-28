@@ -224,3 +224,47 @@ def test_report_rows_are_downloaded_once(tmp_path: Path) -> None:
     assert len(server.requests) == 1
     assert server.requests[0].url.path.endswith("/empSttus.json")
     assert server.requests[0].url.params["bsns_year"] == "2025"
+
+
+NOTICE = "<DOCUMENT><CORRECTION>" + "정정 " * 3000 + "</CORRECTION>"
+
+
+def _document_zip(*names: str, notice: str = NOTICE) -> httpx.Response:
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        for name in names:
+            attached = "_" in name
+            archive.writestr(name, "감사보고서" * 500 if attached else notice + "본문" * 9000)
+    content = buffer.getvalue()
+    chunks = [content[i : i + 37] for i in range(0, len(content), 37)]
+    return httpx.Response(200, content=iter(chunks))
+
+
+@pytest.mark.parametrize(
+    "names",
+    [
+        (f"{RCEPT_NO}.xml",),
+        (f"/{RCEPT_NO}.xml",),
+        (f"{RCEPT_NO}_00760.xml", f"{RCEPT_NO}.xml"),
+    ],
+)
+def test_correction_notice_stops_after_the_notice(tmp_path: Path, names: tuple[str, ...]) -> None:
+    server = Server(_document_zip(*names))
+    client = _client(tmp_path, server, Clock())
+    path = client.correction_notice(RCEPT_NO)
+    assert path.read_text(encoding="utf-8") == NOTICE
+    assert client.correction_notice(RCEPT_NO) == path
+    assert len(server.requests) == 1
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        _document_zip(f"{RCEPT_NO}.xml", notice="<DOCUMENT>"),
+        _document_zip(f"{RCEPT_NO}_00760.xml"),
+        _status("014"),
+    ],
+)
+def test_correction_notice_missing(tmp_path: Path, response: httpx.Response) -> None:
+    with pytest.raises(DartNotFoundError):
+        _client(tmp_path, Server(response), Clock()).correction_notice(RCEPT_NO)

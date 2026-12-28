@@ -12,8 +12,10 @@ import logging
 import os
 import re
 import tempfile
+import threading
 import time
 import zipfile
+import zlib
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta, timezone
@@ -78,6 +80,8 @@ class Filing:
     report_name: str
     received: str
     remark: str
+    # 상장된 적이 없는 회사면 None. 상장폐지된 회사는 코드가 남아 있다.
+    stock_code: str | None = None
 
     @property
     def is_correction(self) -> bool:
@@ -107,6 +111,8 @@ class OpenDartClient:
         self._sleep = sleep
         self._now = now
         self._last_call: float | None = None
+        # 여러 스레드가 한 클라이언트를 함께 쓸 때 호출 수와 간격을 지킨다.
+        self._lock = threading.Lock()
 
     def __enter__(self) -> Self:
         return self
@@ -179,6 +185,7 @@ class OpenDartClient:
                     report_name=row["report_nm"].strip(),
                     received=row["rcept_dt"],
                     remark=row.get("rm", ""),
+                    stock_code=row.get("stock_code", "").strip() or None,
                 )
             page += 1
 
@@ -196,6 +203,19 @@ class OpenDartClient:
         _check_rcept_no(rcept_no)
         path = self._cache_dir / "document" / f"{rcept_no}.zip"
         self._cached_zip(path, "document.xml", {"rcept_no": rcept_no})
+        return path
+
+    def correction_notice(self, rcept_no: str) -> Path:
+        """공시 본문 앞쪽의 정정신고서만 받아 저장된 경로를 돌려준다.
+
+        본문 전체는 수백 KB인데 정정신고서는 맨 앞에 있어, 다 받으면 연결을 끊는다.
+        """
+        _check_rcept_no(rcept_no)
+        path = self._cache_dir / "notice" / f"{rcept_no}.xml"
+        if not path.is_file():
+            params = {"rcept_no": rcept_no}
+            content = self._request("document.xml", params, _read_notice)
+            self._store(path, content, "document.xml", params)
         return path
 
     def report_rows(
@@ -258,29 +278,41 @@ class OpenDartClient:
     # ── 호출 ──────────────────────────────────────────────────
 
     def _get(self, endpoint: str, params: Mapping[str, str]) -> bytes:
+        return self._request(endpoint, params, httpx.Response.read)
+
+    def _request(
+        self,
+        endpoint: str,
+        params: Mapping[str, str],
+        read: Callable[[httpx.Response], bytes],
+    ) -> bytes:
         problem = ""
         for attempt in range(MAX_ATTEMPTS):
             if attempt:
                 self._sleep(2.0**attempt)
-            self._wait_for_turn()
-            self._count_call()
+            with self._lock:
+                self._wait_for_turn()
+                self._count_call()
             try:
-                response = self._http.get(
-                    f"{BASE_URL}/{endpoint}", params={"crtfc_key": self._api_key, **params}
-                )
+                with self._http.stream(
+                    "GET",
+                    f"{BASE_URL}/{endpoint}",
+                    params={"crtfc_key": self._api_key, **params},
+                ) as response:
+                    if response.status_code >= 500 or response.status_code == 429:
+                        problem = f"HTTP {response.status_code}"
+                        logger.warning("%s 호출 실패 (%s), 시도 %d", endpoint, problem, attempt + 1)
+                        continue
+                    if response.status_code != 200:
+                        raise DartError(f"HTTP {response.status_code}", endpoint)
+                    content = read(response)
             except httpx.TransportError as error:
                 # 원래 예외에는 인증키가 든 요청이 붙어 있어 이름만 남긴다.
                 problem = type(error).__name__
                 logger.warning("%s 호출 실패 (%s), 시도 %d", endpoint, problem, attempt + 1)
                 continue
-            if response.status_code >= 500 or response.status_code == 429:
-                problem = f"HTTP {response.status_code}"
-                logger.warning("%s 호출 실패 (%s), 시도 %d", endpoint, problem, attempt + 1)
-                continue
-            if response.status_code != 200:
-                raise DartError(f"HTTP {response.status_code}", endpoint)
-            _raise_for_status(response.content)
-            return response.content
+            _raise_for_status(content)
+            return content
         raise DartError("연결", f"{endpoint}: {MAX_ATTEMPTS}번 시도했지만 실패 ({problem})")
 
     def _wait_for_turn(self) -> None:
@@ -307,9 +339,54 @@ def _check_rcept_no(rcept_no: str) -> None:
         raise ValueError(f"접수번호는 숫자 14자리여야 한다: {rcept_no!r}")
 
 
+def _read_notice(response: httpx.Response) -> bytes:
+    """압축 파일을 받는 대로 풀다가 정정신고서가 끝나면 그 앞부분만 돌려준다."""
+    buffer, text, name, flags = b"", b"", "", 0
+    inflater: zlib._Decompress | None = None
+    for chunk in response.iter_bytes():
+        buffer += chunk
+        while True:
+            if inflater is None:
+                if not buffer.startswith(b"PK"[: len(buffer)]):
+                    break  # 압축 파일이 아니면 오류 응답이다. 끝까지 받는다.
+                if len(buffer) < 30:
+                    break
+                if not buffer.startswith(b"PK\x03\x04"):
+                    raise DartNotFoundError("형식", "공시 본문에 정정신고서가 없다")
+                method = int.from_bytes(buffer[8:10], "little")
+                name_size, extra_size = (
+                    int.from_bytes(buffer[i : i + 2], "little") for i in (26, 28)
+                )
+                start = 30 + name_size + extra_size
+                if len(buffer) < start:
+                    break
+                if method != zipfile.ZIP_DEFLATED:
+                    raise DartError("형식", f"모르는 압축 방식이다: {method}")
+                flags = int.from_bytes(buffer[6:8], "little")
+                name = buffer[30 : 30 + name_size].decode("cp437")
+                buffer, inflater, text = buffer[start:], zlib.decompressobj(-zlib.MAX_WBITS), b""
+            data = inflater.decompress(buffer)
+            buffer = b""
+            # `접수번호_00760.xml`처럼 밑줄이 붙은 파일은 첨부된 감사보고서다.
+            if re.fullmatch(r"/?\d+\.xml", name):
+                text += data
+                if (end := text.find(b"</CORRECTION>")) >= 0:
+                    return text[: end + len(b"</CORRECTION>")]
+                if inflater.eof:
+                    raise DartNotFoundError("형식", "공시 본문에 정정신고서가 없다")
+            if not inflater.eof:
+                break
+            # 크기를 뒤에 적는 압축 파일은 자료 뒤에 서명과 크기 16바이트가 붙는다.
+            buffer = inflater.unused_data[16 if flags & 0x08 else 0 :]
+            inflater = None
+    if text:
+        raise DartError("형식", "정정신고서를 받다가 응답이 끊겼다")
+    return buffer
+
+
 def _raise_for_status(content: bytes) -> None:
     """정상 압축 파일이 아니면 JSON·XML 본문의 status를 확인한다."""
-    if content.startswith(b"PK"):
+    if content.startswith(b"PK") or b"</CORRECTION>" in content:
         return
     if content.lstrip().startswith(b"{"):
         try:
