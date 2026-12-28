@@ -33,6 +33,14 @@ uv run tieout verify <압축 파일> --body <본문 압축 파일>  # 자본변�
 | 검토 필요 | D등급. 또는 주석 금액이 본문과 다르지만 담은 범위가 다를 수 있다. 사람의 판단이 필요하다 |
 | 검증 불가 | 비교할 항목이 없거나 쓸 수 없다. 숨기지 않고 센다 |
 
+지적은 원인에 따라 세 묶음으로 나눈다. "오류"가 맨 위에 오고, 같은 원인은 기간끼리 묶는다. 검증 불가는 규칙과 이유별 개수만 보이고 `--all`로 모두 본다.
+
+| 묶음 | 원인 |
+|---|---|
+| 금액 의심 | 두 금액이 다르고 다른 원인을 찾지 못했다 |
+| XBRL 입력 문제 | 부호가 반대, 계산식을 잘못 선언, 항목 이름이나 열이 밀림, XBRL 값만 다름 |
+| 확인 필요 | 담은 범위나 표시 방식이 달라 생긴 차이일 수 있다. 일치해야 한다는 근거가 없는 D등급 규칙의 차이도 포함한다 |
+
 허용 오차는 [XBRL Calculations 1.1](https://www.xbrl.org/Specification/calculation-1.1/REC-2023-02-22/calculation-1.1-REC-2023-02-22.html)의 반올림 구간으로 계산한다. 백만원 단위 항목 2개를 더한 합계라면 ±1.5백만원이다.
 
 ## 규칙
@@ -72,6 +80,7 @@ uv run tieout verify <압축 파일> --body <본문 압축 파일>  # 자본변�
 | `worker/verifier/` | 규칙 엔진. 산술은 여기서만 한다 | 계산 관계, 표 간 연결, 공시 본문 대조, 주석 비교, 정보보호 비율 |
 | `taxonomies/` | 택사노미 버전별 매핑표와 옛 공시용 기본 계산 관계 | 9개 버전 |
 | `worker/normalize/` | 항목 이름 표준화([기록](docs/taxonomy-normalization.md)) | 동작 |
+| `worker/summary.py` | 지적을 원인과 기간으로 묶기 | 동작 |
 | `worker/harness/`, `worker/mcp_server/` | 하네스, MCP | 예정 |
 | `training/` | 오류 주입, 보상 함수, GRPO 시험 학습 | 준비됨, GPU 실행 전 |
 | `api/`, `web/`, `eval/` | Spring Boot, Next.js, 평가 | 예정 |

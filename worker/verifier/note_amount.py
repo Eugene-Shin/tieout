@@ -30,7 +30,7 @@ from worker.verifier.calculation import (
     amount_of,
     statement_facts,
 )
-from worker.verifier.finding import Evidence, Finding, Recalculation, Verdict
+from worker.verifier.finding import Cause, Evidence, Finding, Recalculation, Verdict
 from worker.verifier.interval import Interval, total
 from worker.verifier.rule import Rule
 
@@ -87,6 +87,8 @@ _SUBJECT_START = (
     r"(?:^|[^가-힣]|[당전]기[말중의]?|현재|중|발생한|인식한|인식된|(?:회사|당사|연결실체)의)"
 )
 _SUBJECT_END = r"(?:의?(?:상세|세부|구성|주요|변동)*(?:내역|내용|현황)|[^가-힣]*$)"
+
+_NOT_PRINTED = "XBRL 금액이 공시 원본의 재무제표에서 확인되지 않음"
 
 type _Names = tuple[str, ...]
 
@@ -516,7 +518,7 @@ def _doubt(
     """불일치라고 보기 어려운 이유. 없으면 빈 글자."""
     _, reported = item.amounts[amount.years_ago]
     if abs(reported.value) not in item.printed:
-        return "XBRL 금액이 공시 원본의 재무제표에서 확인되지 않음"
+        return _NOT_PRINTED
     if not _is_own(item, amount):
         return "다른 항목을 설명하는 주석이라 담은 범위가 다를 수 있음"
     if any(a.years_ago == amount.years_ago and _agrees(item, a) for a in amounts):
@@ -547,10 +549,11 @@ def _mismatch(
 ) -> Finding:
     if doubt:
         verdict, reason = Verdict.REVIEW, f"본문 금액과 다름. {doubt}"
+        cause = Cause.XBRL_VALUE if doubt == _NOT_PRINTED else Cause.COVERAGE
     else:
-        verdict = MISMATCH_VERDICT[rule.tier]
+        verdict, cause = MISMATCH_VERDICT[rule.tier], Cause.AMOUNT
         reason = "주석의 같은 자리가 다른 기간에는 본문과 맞는데 이 기간에는 다름"
-    return _finding(rule, scope, file, item, amount, verdict, reason)
+    return _finding(rule, scope, file, item, amount, verdict, reason, cause)
 
 
 def _finding(
@@ -561,6 +564,7 @@ def _finding(
     amount: _NoteAmount,
     verdict: Verdict = Verdict.CONSISTENT,
     reason: str = "본문 금액과 주석 금액이 허용 오차 안에서 맞음",
+    cause: Cause | None = None,
 ) -> Finding:
     period, reported = item.amounts[amount.years_ago]
     return Finding(
@@ -590,6 +594,7 @@ def _finding(
                 SourceLocation(file, amount.row.line, ""),
             ),
         ),
+        cause=cause,
     )
 
 

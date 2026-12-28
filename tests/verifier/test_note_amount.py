@@ -11,7 +11,7 @@ from worker.normalize.schema import normalize
 from worker.normalize.taxonomy import load_taxonomies
 from worker.parsing.notes import load_notes
 from worker.parsing.xbrl import load_report
-from worker.verifier.finding import Finding, Verdict
+from worker.verifier.finding import Cause, Finding, Verdict
 from worker.verifier.note_amount import DISCONTINUED, verify_note_amounts
 from worker.verifier.rule import Rule, load_rules
 
@@ -502,6 +502,7 @@ def test_statement_that_differs_from_xbrl_is_left_for_review(tmp_path: Path, rul
     assert (CURRENT, Verdict.REVIEW) in _verdicts(found)
     (reason,) = _doubts(found)
     assert "XBRL" in reason
+    assert [f.cause for f in found if f.cause] == [Cause.XBRL_VALUE]
 
 
 def test_difference_found_in_another_note_is_left_for_review(tmp_path: Path, rule: Rule) -> None:
@@ -511,6 +512,7 @@ def test_difference_found_in_another_note_is_left_for_review(tmp_path: Path, rul
     found = _verify(tmp_path, rule, INVENTORY_FACTS, *blocks)
     (reason,) = _doubts(found)
     assert "분류" in reason
+    assert [f.cause for f in found if f.cause] == [Cause.COVERAGE]
 
 
 def test_wording_that_belongs_to_another_item_is_not_used(tmp_path: Path, rule: Rule) -> None:

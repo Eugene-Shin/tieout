@@ -9,7 +9,7 @@ from tests.xbrl_builder import ROOT, SEPARATE, FactSpec, ReportSpec, build
 from worker.parsing.body import load_body
 from worker.parsing.xbrl import load_report
 from worker.verifier.cross_statement import verify_links
-from worker.verifier.finding import Finding, Verdict
+from worker.verifier.finding import Cause, Finding, Group, Verdict
 from worker.verifier.rule import Tier, load_rules
 
 COMPONENTS = {rule.id: rule for rule in load_rules(ROOT)}["equity-component-balance"]
@@ -47,6 +47,7 @@ def test_mismatch_printed_in_the_body_is_an_error(tmp_path: Path) -> None:
     )
     assert finding.verdict is Verdict.ERROR
     assert "공시 본문에서도 두 금액이 다름" in finding.reason
+    assert (finding.cause, finding.group) == (Cause.AMOUNT, Group.AMOUNT)
     xbrl_and_body = [(e.location.file[-5:], int(e.value)) for e in finding.evidence]
     assert xbrl_and_body == [(".xbrl", 1700), (".xbrl", 17000), ("1.xml", 1700), ("1.xml", 17000)]
     assert finding.evidence[2].label == f"자본변동표 {CLOSING} 자본금"
@@ -61,12 +62,14 @@ def test_matching_body_means_only_the_xbrl_is_wrong(tmp_path: Path) -> None:
     )
     assert finding.verdict is Verdict.POSSIBLE
     assert "XBRL 값만" in finding.reason
+    assert (finding.cause, finding.group) == (Cause.XBRL_VALUE, Group.XBRL)
 
 
 def test_body_is_required_to_confirm(tmp_path: Path) -> None:
     finding = _verify(tmp_path)
     assert finding.verdict is Verdict.POSSIBLE
     assert "대조하지 않음" in finding.reason
+    assert finding.cause is Cause.AMOUNT
 
 
 def test_body_amount_that_differs_from_xbrl_is_not_confirmed(tmp_path: Path) -> None:
@@ -97,6 +100,7 @@ def test_column_carrying_another_line_without_its_own_column(tmp_path: Path) -> 
     )
     assert finding.verdict is Verdict.POSSIBLE
     assert "기타자본구성요소" in finding.reason
+    assert (finding.cause, finding.group) == (Cause.LABEL, Group.XBRL)
 
 
 def test_shifted_columns_are_recognised_from_either_statement(tmp_path: Path) -> None:
@@ -217,6 +221,7 @@ def test_item_split_over_several_columns(
     )
     assert finding.verdict is Verdict.POSSIBLE
     assert "우선주자본금" in finding.reason
+    assert finding.cause is Cause.COVERAGE
 
 
 def test_difference_equal_to_a_line_shown_in_both_is_not_a_split(tmp_path: Path) -> None:
@@ -255,7 +260,9 @@ def test_explained_difference_stays_unconfirmed(tmp_path: Path) -> None:
         xbrl=("-17,000", "17,000"),
     )
     assert finding.verdict is Verdict.POSSIBLE
-    assert "부호" in finding.reason
+    assert finding.cause is Cause.SIGN
+    assert "공시 본문에도 부호가 반대로 적혀 있음" in finding.reason
+    assert "두 금액이 다름" not in finding.reason
 
 
 def test_lower_tier_is_not_raised_by_the_body(tmp_path: Path) -> None:
@@ -271,3 +278,4 @@ def test_lower_tier_is_not_raised_by_the_body(tmp_path: Path) -> None:
     (finding,) = (f for f in verify_links(report, rule, body) if f.recalculation)
     assert finding.verdict is Verdict.POSSIBLE
     assert "공시 본문에서도" in finding.reason
+    assert finding.cause is Cause.AMOUNT

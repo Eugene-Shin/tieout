@@ -13,7 +13,7 @@ from itertools import combinations
 from worker.parsing.body import BodyRow, BodyTable, FilingBody, Statement
 from worker.parsing.document import Cell
 from worker.parsing.model import Period, Precision, Scope, SourceLocation
-from worker.verifier.finding import Evidence, Finding, Verdict
+from worker.verifier.finding import Cause, Evidence, Finding, Verdict
 from worker.verifier.interval import Interval, sum_intervals, total
 from worker.verifier.rule import Link, Rule
 
@@ -100,7 +100,11 @@ def confirm_with_body(finding: Finding, rule: Rule, link: Link, body: FilingBody
         ),
     )
     if left.agrees_with(right):
-        return _doubt(finding, "공시 본문의 두 금액은 같음. XBRL 값만 잘못 입력된 것일 수 있음")
+        return _doubt(
+            finding,
+            "공시 본문의 두 금액은 같음. XBRL 값만 잘못 입력된 것일 수 있음",
+            Cause.XBRL_VALUE,
+        )
     if not (left.shows(result.reported) and right.shows(result.computed)):
         return _doubt(finding, "공시 본문의 두 금액도 다르지만 XBRL 값과 다름")
     if other := _misplaced(left, right):
@@ -108,21 +112,28 @@ def confirm_with_body(finding: Finding, rule: Rule, link: Link, body: FilingBody
             finding,
             f"공시 본문의 금액이 다른 재무제표의 {other} 금액과 같음. "
             "열이나 행의 이름이 잘못 붙은 것일 수 있음",
+            Cause.LABEL,
         )
     if parts := _split_columns(left, right):
         return _doubt(
             finding,
             f"차이가 자본변동표의 {parts} 금액과 같음. "
             "재무상태표의 한 줄을 여러 열로 나눈 것일 수 있음",
+            Cause.COVERAGE,
         )
     if _is_rounding(equity, block, left, right):
-        return _doubt(finding, "차이가 변동 내역의 반올림이 쌓인 범위 안임")
+        return _doubt(finding, "차이가 변동 내역의 반올림이 쌓인 범위 안임", Cause.COVERAGE)
+    if finding.cause is Cause.SIGN:
+        return _doubt(finding, "공시 본문에도 부호가 반대로 적혀 있음")
     return replace(finding, reason=f"{finding.reason}. 공시 본문에서도 두 금액이 다름")
 
 
-def _doubt(finding: Finding, reason: str) -> Finding:
+def _doubt(finding: Finding, reason: str, cause: Cause | None = None) -> Finding:
     verdict = Verdict.POSSIBLE if finding.verdict is Verdict.ERROR else finding.verdict
-    return replace(finding, verdict=verdict, reason=f"{finding.reason}. {reason}")
+    if cause is None or finding.cause is Cause.SIGN:
+        # 부호만 다른 것은 그 자체로 원인이 분명하다.
+        cause = finding.cause
+    return replace(finding, verdict=verdict, reason=f"{finding.reason}. {reason}", cause=cause)
 
 
 def _table(body: FilingBody, statement: Statement, scope: Scope) -> BodyTable:

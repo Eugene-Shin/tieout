@@ -14,7 +14,7 @@ from worker.parsing.model import (
     Scope,
     XbrlReport,
 )
-from worker.verifier.finding import Evidence, Finding, Recalculation, Verdict
+from worker.verifier.finding import Cause, Evidence, Finding, Recalculation, Verdict
 from worker.verifier.interval import Interval, sum_intervals, total
 from worker.verifier.rule import Rule, Tier
 
@@ -117,7 +117,9 @@ def _doubt_relation(findings: list[Finding]) -> list[Finding]:
         situation = "비교한 모든 기간에서 합계가 맞지 않음"
     reason = f"{situation}. 계산 관계가 잘못 선언된 것일 수 있음"
     return [
-        replace(f, verdict=Verdict.POSSIBLE, reason=reason) if f.verdict is Verdict.ERROR else f
+        replace(f, verdict=Verdict.POSSIBLE, reason=reason, cause=Cause.RELATION)
+        if f.verdict is Verdict.ERROR
+        else f
         for f in findings
     ]
 
@@ -172,6 +174,7 @@ def _verify_binding(
             *(_evidence(report, a.fact, item.weight, a.value) for item, a in present),
         ),
         missing=missing,
+        cause=None if consistent else Cause.SIGN if flipped else Cause.AMOUNT,
     )
 
 

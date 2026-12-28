@@ -17,7 +17,7 @@ from tests.xbrl_builder import (
 from worker.parsing.model import Scope
 from worker.parsing.xbrl import load_report
 from worker.verifier.calculation import verify_calculations
-from worker.verifier.finding import Finding, Verdict
+from worker.verifier.finding import Cause, Finding, Group, Verdict
 from worker.verifier.rule import Rule, Tier, load_rules
 
 ASSETS, CURRENT, NONCURRENT = (
@@ -112,6 +112,7 @@ def test_sign_only_mismatch_is_not_confirmed(
     (finding,) = _verify(tmp_path, rule, ReportSpec(facts, [RELATION], labels=labels))
     assert finding.verdict is Verdict.POSSIBLE
     assert finding.reason == f"부호를 바꾸면 합계가 맞음: {flipped}"
+    assert (finding.cause, finding.group) == (Cause.SIGN, Group.XBRL)
 
 
 def test_two_wrong_signs_are_not_confirmed(tmp_path: Path, rule: Rule) -> None:
@@ -207,6 +208,7 @@ def test_mismatch_in_the_only_period_is_not_confirmed(tmp_path: Path, rule: Rule
     assert found["2025-12-31"].verdict is Verdict.POSSIBLE
     assert "하나뿐" in found["2025-12-31"].reason
     assert "계산 관계가 잘못 선언된 것일 수 있음" in found["2025-12-31"].reason
+    assert (found["2025-12-31"].cause, found["2025-12-31"].group) == (Cause.RELATION, Group.XBRL)
     assert found["2025-12-31"].recalculation is not None
 
 
