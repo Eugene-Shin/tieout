@@ -21,12 +21,13 @@ from worker.parsing.model import XbrlReport
 from worker.parsing.notes import FilingNotes, load_notes
 from worker.parsing.statements import FilingStatements, load_statements
 from worker.parsing.xbrl import load_report
+from worker.verifier.applicability import not_applicable
 from worker.verifier.audited_amount import verify_audited_amounts
 from worker.verifier.calculation import verify_calculations
 from worker.verifier.cross_statement import verify_links
 from worker.verifier.finding import Finding
 from worker.verifier.note_amount import verify_note_amounts
-from worker.verifier.rule import Check, Rule, load_rules
+from worker.verifier.rule import Check, Report, Rule, load_rules
 from worker.verifier.source_amount import verify_source_amounts
 from worker.verifier.table import SumTables
 
@@ -105,6 +106,9 @@ def _read_source(path: Path | None) -> _Source:
 
 
 def _check(report: XbrlReport, source: _Source, rule: Rule) -> tuple[Finding, ...]:
+    is_xbrl_rule = Report.SECURITY not in rule.applies_to.reports
+    if is_xbrl_rule and (finding := not_applicable(report, rule)):
+        return (finding,)
     # 새 검증 방식을 더하고 여기에 연결하지 않으면 타입 검사가 실패한다.
     match rule.check:
         case Check.CALCULATION_LINKBASE:

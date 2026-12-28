@@ -184,7 +184,7 @@ def test_reads_document_metadata_in_korean(tmp_path: Path) -> None:
 
 
 def test_missing_document_metadata_is_none(tmp_path: Path) -> None:
-    metadata = load_report(build(tmp_path / "r.zip", _spec())).metadata
+    metadata = load_report(build(tmp_path / "r.zip", _spec(document={}))).metadata
     assert (metadata.report_type, metadata.market, metadata.period) == (None, None, None)
 
 

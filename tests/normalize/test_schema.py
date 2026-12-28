@@ -200,5 +200,5 @@ def test_total_assets_prefers_consolidated_at_period_end(
 
 
 def test_total_assets_needs_the_report_period(tmp_path: Path) -> None:
-    spec = ReportSpec(facts=[FactSpec("ifrs-full_Assets", "1")], relations=[])
+    spec = ReportSpec([FactSpec("ifrs-full_Assets", "1")], [], document={})
     assert total_assets(load_report(build(tmp_path / "r.zip", spec))) is None
