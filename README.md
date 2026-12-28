@@ -45,7 +45,7 @@ uv run tieout verify <압축 파일>             # 합계 검증. 오류가 있�
 
 | 경로 | 내용 | 상태 |
 |---|---|---|
-| `rules/` | 규칙 YAML | 5개 |
+| `rules/` | 규칙 YAML | 9개 |
 | `worker/collectors/` | OpenDART 수집기 | 동작 |
 | `worker/parsing/` | XBRL, KISA Excel 파서 | 본문 숫자와 계산 관계, 정보보호 공시 |
 | `worker/verifier/` | 규칙 엔진. 산술은 여기서만 한다 | 계산 관계, 정보보호 비율 |

@@ -24,7 +24,8 @@ COLUMNS = {
 }
 RULES = {rule.id: rule for rule in load_rules(ROOT) if rule.check in COLUMNS}
 INVESTMENT = RULES["kisa-investment-ratio"]
-OLD_INVESTMENT = RULES["kisa-investment-ratio-before-2025"]
+OLD_INVESTMENT = RULES["kisa-investment-ratio-2022"]
+UNSOURCED_INVESTMENT = RULES["kisa-investment-ratio-before-2019"]
 STAFF = RULES["kisa-staff-ratio"]
 
 
@@ -94,16 +95,16 @@ def test_tolerance_is_one_unit_of_the_last_reported_digit(
 
 
 def test_whole_numbers_are_read_loosely_only_before_the_one_decimal_guideline() -> None:
-    # 10.758%를 10이나 11로 적은 공시. 2025년부터는 소수점 첫째 자리까지 적어야 한다.
+    # 10.758%를 10이나 11로 적은 공시. 2023년부터는 소수점 첫째 자리까지 적어야 한다.
     assert _verify(OLD_INVESTMENT, "100000", "10758", "10").verdict is Verdict.CONSISTENT
     finding = _verify(INVESTMENT, "100000", "10758", "11")
     assert finding.verdict is Verdict.POSSIBLE
     assert "정수로" in finding.reason
     assert "정수로" not in _verify(INVESTMENT, "100000", "10758", "20").reason
-    assert _verify(OLD_INVESTMENT, "100000", "10758", "10.5").verdict is Verdict.REVIEW
+    assert _verify(OLD_INVESTMENT, "100000", "10758", "10.5").verdict is Verdict.POSSIBLE
 
 
-@pytest.mark.parametrize("year", [2016, 2024, 2025, 2026])
+@pytest.mark.parametrize("year", range(2016, 2028))
 @pytest.mark.parametrize("check", COLUMNS)
 def test_every_year_is_covered_by_exactly_one_rule(check: Check, year: int) -> None:
     findings = [
@@ -113,6 +114,10 @@ def test_every_year_is_covered_by_exactly_one_rule(check: Check, year: int) -> N
         for finding in verify_ratios([_disclosure(rule, "100", "10", "10", year)], rule)
     ]
     assert len(findings) == 1
+
+
+def test_years_without_a_confirmed_guideline_need_review() -> None:
+    assert _verify(UNSOURCED_INVESTMENT, "100", "10", "20").verdict is Verdict.REVIEW
 
 
 def test_small_headcounts_have_a_wider_range() -> None:

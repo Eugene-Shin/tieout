@@ -1,0 +1,9 @@
+{
+  "description": "비율이 맞는 공시",
+  "source": "합성 데이터",
+  "year": 2017,
+  "whole": 2000000000,
+  "part": 150000000,
+  "ratio": 7.5,
+  "expected": "일치"
+}
