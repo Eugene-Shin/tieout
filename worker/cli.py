@@ -11,10 +11,12 @@ from pathlib import Path
 from worker.collectors.opendart import DartError, OpenDartClient, ReportCode
 from worker.parsing.body import FilingBody, load_body
 from worker.parsing.model import XbrlReport
+from worker.parsing.notes import FilingNotes, load_notes
 from worker.parsing.xbrl import XbrlFormatError, load_report
 from worker.verifier.calculation import verify_calculations
 from worker.verifier.cross_statement import verify_links
 from worker.verifier.finding import Finding, Verdict
+from worker.verifier.note_amount import verify_note_amounts
 from worker.verifier.rule import Check, Rule, RuleError, load_rules
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -31,7 +33,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         report = load_report(args.file)
         if args.command == "relations":
             return _relations(report)
-        return _verify(report, load_body(args.body) if args.body else None, args.all)
+        body = load_body(args.body) if args.body else None
+        notes = load_notes(args.body) if args.body else None
+        return _verify(report, body, notes, args.all)
     except BrokenPipeError:
         # `| head`처럼 받는 쪽이 먼저 닫힌 경우. 종료할 때 다시 쓰려다 나는 오류도 막는다.
         os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
@@ -59,7 +63,9 @@ def _parser() -> argparse.ArgumentParser:
 
     verify = commands.add_parser("verify", help="합계와 표 간 연결을 검증한다")
     verify.add_argument("file", type=Path)
-    verify.add_argument("--body", type=Path, help="공시 본문 압축 파일. 있으면 불일치를 대조한다")
+    verify.add_argument(
+        "--body", type=Path, help="공시 본문 압축 파일. 있으면 불일치를 대조하고 주석 표를 읽는다"
+    )
     verify.add_argument("--all", action="store_true", help="일치한 항목도 출력한다")
     return parser
 
@@ -101,14 +107,22 @@ def _relations(report: XbrlReport) -> int:
     return 0
 
 
-def _check(report: XbrlReport, body: FilingBody | None, rule: Rule) -> tuple[Finding, ...]:
+def _check(
+    report: XbrlReport, body: FilingBody | None, notes: FilingNotes | None, rule: Rule
+) -> tuple[Finding, ...]:
+    if rule.check is Check.NOTE_AMOUNT:
+        return verify_note_amounts(report, rule, notes)
     if rule.check is Check.CROSS_STATEMENT:
         return verify_links(report, rule, body)
     return verify_calculations(report, rule)
 
 
-def _verify(report: XbrlReport, body: FilingBody | None, show_all: bool) -> int:
-    findings = [finding for rule in load_rules(ROOT) for finding in _check(report, body, rule)]
+def _verify(
+    report: XbrlReport, body: FilingBody | None, notes: FilingNotes | None, show_all: bool
+) -> int:
+    findings = [
+        finding for rule in load_rules(ROOT) for finding in _check(report, body, notes, rule)
+    ]
     for finding in findings:
         if show_all or finding.verdict is not Verdict.CONSISTENT:
             _print_finding(finding)
