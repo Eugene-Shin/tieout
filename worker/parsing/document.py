@@ -8,13 +8,17 @@ from pathlib import Path
 
 from lxml import etree
 
-from worker.parsing.model import Precision
+from worker.parsing.model import Precision, Scope
 
 # 압축 폭탄 방지. 대형 지주회사 사업보고서의 본문이 약 10MB다.
 MAX_MEMBER_BYTES = 200 * 1024 * 1024
 
 CELL_TAGS = ("TH", "TD", "TE", "TU")
 UNIT_EXPONENT = {"원": 0, "천원": 3, "백만원": 6}
+
+# 문서 종류 번호. 00760은 감사보고서(별도), 00761은 연결감사보고서다.
+_AUDIT_REPORT = re.compile(r"/?\d+_(00760|00761)\.xml")
+_AUDIT_SCOPES = {"00760": Scope.SEPARATE, "00761": Scope.CONSOLIDATED}
 
 _ENCODING = re.compile(rb'<\?xml[^>]*encoding="([^"]+)"')
 _NUMBER = r"(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?"
@@ -43,6 +47,21 @@ def read_document(path: Path) -> tuple[str, str]:
         if archive.getinfo(names[0]).file_size > MAX_MEMBER_BYTES:
             raise DocumentFormatError(f"공시 본문 파일이 너무 크다: {names[0]}")
         return names[0].removeprefix("/"), _decode(archive.read(names[0]))
+
+
+def read_audit_reports(path: Path) -> dict[Scope, tuple[str, str]]:
+    """같은 압축 파일에 첨부된 감사보고서의 파일 이름과 글자. 첨부하지 않은 공시도 있다."""
+    reports: dict[Scope, tuple[str, str]] = {}
+    with zipfile.ZipFile(path) as archive:
+        for name in archive.namelist():
+            if match := _AUDIT_REPORT.fullmatch(name):
+                if archive.getinfo(name).file_size > MAX_MEMBER_BYTES:
+                    raise DocumentFormatError(f"감사보고서 파일이 너무 크다: {name}")
+                reports[_AUDIT_SCOPES[match[1]]] = (
+                    name.removeprefix("/"),
+                    _decode(archive.read(name)),
+                )
+    return reports
 
 
 def _decode(content: bytes) -> str:
