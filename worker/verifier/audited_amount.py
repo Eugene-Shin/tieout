@@ -7,9 +7,10 @@
 
 from collections import Counter
 from collections.abc import Iterator
+from dataclasses import replace
 from decimal import Decimal
 
-from worker.parsing.audited import YEARS, AuditedStatements
+from worker.parsing.audited import YEARS, AuditedRow, AuditedStatements
 from worker.parsing.body import Statement
 from worker.parsing.statements import FilingStatements, PrintedRow
 from worker.verifier.audited_table import (
@@ -20,6 +21,7 @@ from worker.verifier.audited_table import (
     Year,
     compare,
     compared_tables,
+    pair_of,
     unverifiable,
 )
 from worker.verifier.coverage import with_coverage
@@ -55,6 +57,41 @@ def verify_audited_amounts(
         ]
         findings.extend(_folded(table, rows))
     return tuple(findings)
+
+
+def unlinked_rows(table: Table) -> tuple[int, ...]:
+    """감사보고서에서 같은 항목을 찾지 못한 본문 줄의 번호. 비교할 금액이 있는 줄만 센다."""
+    return tuple(
+        i
+        for i, row in enumerate(table.printed)
+        if i not in table.pairs and any(c.value for c in row.cells if c.years_ago < YEARS)
+    )
+
+
+def verify_linked(table: Table, index: int, audited: AuditedRow) -> tuple[Finding, ...]:
+    """모델이 이은 두 줄의 금액을 비교한다. 이은 것이 틀릴 수 있어 "오류"로 판정하지 않는다."""
+    row = table.printed[index]
+    pair = pair_of(row, audited)
+    linked = replace(
+        table,
+        pairs={**table.pairs, index: pair},
+        unpaired=[other for other in table.unpaired if other is not audited],
+        mismatch=Verdict.POSSIBLE if table.mismatch is Verdict.ERROR else table.mismatch,
+    )
+    years = pair.years.values()
+    if [year.relation for year in years].count(Relation.DIFFERENT) == YEARS:
+        reason = "당기와 전기 모두 달라 같은 항목인지 금액으로 확인되지 않음"
+        found = [
+            compare(linked, pair, year, Verdict.REVIEW, reason, Cause.COVERAGE) for year in years
+        ]
+    else:
+        found = list(_verify_row(linked, index, row))
+    if not found:
+        found = [unverifiable(linked, row, None, "두 줄에 함께 금액이 적힌 기간이 없음")]
+    return tuple(
+        replace(f, reason=f"모델이 이은 항목(감사보고서 {audited.label}). {f.reason}")
+        for f in found
+    )
 
 
 def _folded(table: Table, findings: list[Finding]) -> list[Finding]:

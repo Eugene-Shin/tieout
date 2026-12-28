@@ -10,7 +10,8 @@ from tests.xbrl_builder import ROOT
 from worker.parsing.audited import YEARS, load_audited
 from worker.parsing.model import Scope
 from worker.parsing.statements import load_statements
-from worker.verifier.audited_amount import verify_audited_amounts
+from worker.verifier.audited_amount import unlinked_rows, verify_audited_amounts, verify_linked
+from worker.verifier.audited_table import Table, compared_tables
 from worker.verifier.finding import Cause, Coverage, Finding, Verdict
 from worker.verifier.rule import Rule, load_rules
 
@@ -647,3 +648,48 @@ def test_lines_without_usable_amounts_are_not_joined(
 ) -> None:
     found = _verify(tmp_path, rule, [("기타채권", *amounts), CASH], [("미수금", "1,000", "900")])
     assert not any(f.coverage for f in found)
+
+
+def _linked(
+    tmp_path: Path, rule: Rule, printed: Row, report: Row
+) -> tuple[tuple[Finding, ...], tuple[int, ...]]:
+    """이름이 다른 두 줄을 모델이 이었을 때의 결과와, 코드가 잇지 못한 줄의 번호."""
+    row = Tagged(printed[0], "dart_1", printed[1:])
+    cash = Tagged(CASH[0], "dart_0", CASH[1:])
+    audit = audited("재무상태표", *((r[0], "", *r[1:]) for r in (CASH, report)))
+    path = build_filing(tmp_path / "f.zip", tagged("BS_S", cash, row), separate=[audit])
+    (table,) = compared_tables(rule, load_statements(path), load_audited(path))
+    assert isinstance(table, Table)
+    return verify_linked(table, 1, table.audited[1]), unlinked_rows(table)
+
+
+@pytest.mark.parametrize(
+    ("report", "expected"),
+    [
+        (("상품", "7,000", "6,100"), [OK, Verdict.POSSIBLE]),
+        (("상품", "7,100", "6,100"), [REVIEW, REVIEW]),
+        (("상품", "(7,000)", "6,100"), [OK, Verdict.POSSIBLE]),
+    ],
+)
+def test_a_row_the_model_linked_is_never_an_error(
+    tmp_path: Path, rule: Rule, report: Row, expected: list[Verdict]
+) -> None:
+    findings, unlinked = _linked(tmp_path, rule, ("재고자산", "7,000", "6,000"), report)
+    assert unlinked == (1,)
+    assert [f.verdict for f in findings] == expected
+    assert all("모델이 이은 항목(감사보고서 상품)" in f.reason for f in findings)
+
+
+def test_a_linked_row_without_a_shared_period_is_unverifiable(tmp_path: Path, rule: Rule) -> None:
+    group = tagged("BS_S", Tagged("재고자산", "dart_1", ["-", "7,000"]))
+    audit = audited(
+        "재무상태표",
+        ("상품", "", "-"),
+        ("현금", "", "5,000"),
+        header=("과 목", "주석", "제 25(당) 기"),
+    )
+    path = build_filing(tmp_path / "f.zip", group, separate=[audit])
+    (table,) = compared_tables(rule, load_statements(path), load_audited(path))
+    assert isinstance(table, Table)
+    (found,) = verify_linked(table, 0, table.audited[0])
+    assert (found.verdict, found.period) == (UNKNOWN, None)
