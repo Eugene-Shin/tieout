@@ -16,16 +16,17 @@ from lxml import etree
 from worker.parsing.document import (
     CELL_TAGS,
     UNIT_EXPONENT,
+    UNMARKED_SCOPE,
     Cell,
     DocumentFormatError,
     cell_text,
     read_cell,
     read_document,
     span,
+    statement_groups,
 )
 from worker.parsing.model import Precision, Scope
 
-_GROUP = re.compile(r'<TABLE-GROUP ACLASS="\{XBRL\}(BS|EF)_([CS])\d*".*?</TABLE-GROUP>', re.DOTALL)
 _UNIT = re.compile(r"\(\s*단위\s*:\s*([^)]*?)\s*\)")
 _AS_OF = re.compile(r"(.*\S)\s+(\d{4})\.(\d{2})\.(\d{2}) 현재")
 
@@ -38,7 +39,6 @@ class Statement(StrEnum):
 
 
 _STATEMENTS = {"BS": Statement.FINANCIAL_POSITION, "EF": Statement.CHANGES_IN_EQUITY}
-_SCOPES = {"C": Scope.CONSOLIDATED, "S": Scope.SEPARATE}
 
 type TableKey = tuple[Statement, Scope]
 
@@ -71,17 +71,23 @@ def load_body(path: Path) -> FilingBody:
     file, text = read_document(path)
     tables: dict[TableKey, BodyTable] = {}
     problems: dict[TableKey, str] = {}
-    for match in _GROUP.finditer(text):
-        key = (_STATEMENTS[match[1]], _SCOPES[match[2]])
+    for group in statement_groups(text):
+        if group.code not in _STATEMENTS:
+            continue
+        statement = _STATEMENTS[group.code]
+        if group.scope is None:
+            problems |= {(statement, scope): UNMARKED_SCOPE for scope in Scope}
+            continue
+        key = (statement, group.scope)
         if key in tables or key in problems:
-            tables.pop(key, None)
-            problems[key] = "같은 재무제표가 여러 번 나옴"
+            problems.setdefault(key, "같은 재무제표가 여러 번 나옴")
             continue
         try:
-            tables[key] = _read_group(match[0], key[0], text.count("\n", 0, match.start()))
+            tables[key] = _read_group(group.source, statement, group.lines_before)
         except ValueError as problem:
             problems[key] = str(problem)
-    return FilingBody(file, tables, problems)
+    readable = {key: table for key, table in tables.items() if key not in problems}
+    return FilingBody(file, readable, problems)
 
 
 def _read_group(source: str, statement: Statement, lines_before: int) -> BodyTable:

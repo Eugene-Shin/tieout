@@ -1,4 +1,5 @@
 import zipfile
+from dataclasses import replace
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
@@ -59,6 +60,29 @@ def test_header_cells_spanning_rows_and_columns(tmp_path: Path) -> None:
     group = table_group(table).replace(table.header, header)
     path = write_zip(tmp_path / "b.zip", {f"{RCEPT_NO}.xml": document(group)})
     assert load_body(path).tables[EF].columns == ("자본금", "이익잉여금", "비지배지분", "자본 합계")
+
+
+def test_unmarked_tables_are_consolidated_next_to_separate_ones(tmp_path: Path) -> None:
+    # 2022 사업연도까지는 연결 표를 `BS`, 별도 표를 `BS_S`로 적었다.
+    unmarked = replace(balance_sheet(("자산총계", "900", "800")), code="BS")
+    separate = balance_sheet(("자산총계", "700", "600"))
+    body = load_body(build_body(tmp_path / "b.zip", unmarked, separate))
+    values = {scope: table.rows[0].cells[0].value for (_, scope), table in body.tables.items()}
+    assert values == {Scope.CONSOLIDATED: Decimal(900), Scope.SEPARATE: Decimal(700)}
+
+
+@pytest.mark.parametrize("marked", ["BS_C", ""])
+def test_unmarked_table_is_not_guessed(tmp_path: Path, marked: str) -> None:
+    tables = [replace(balance_sheet(("자산총계", "900", "800")), code="BS")]
+    if marked:
+        # 연결 표가 따로 있으면 표시 없는 표가 무엇인지 알 수 없다.
+        tables += [balance_sheet(("자산총계", "1", "1"), scope=scope) for scope in "CS"]
+    body = load_body(build_body(tmp_path / "b.zip", *tables))
+    assert body.tables == {}
+    assert body.problems == dict.fromkeys(
+        [(Statement.FINANCIAL_POSITION, scope) for scope in Scope],
+        "표에 연결·별도 표시가 없음",
+    )
 
 
 @pytest.mark.parametrize(

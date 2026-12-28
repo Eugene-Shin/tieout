@@ -8,6 +8,7 @@ import pytest
 from tests.statements_builder import DURATION, INSTANT, Tagged, audited, build_filing, tagged
 from tests.xbrl_builder import ROOT
 from worker.parsing.audited import YEARS, load_audited
+from worker.parsing.model import Scope
 from worker.parsing.statements import load_statements
 from worker.verifier.audited_amount import verify_audited_amounts
 from worker.verifier.finding import Cause, Finding, Verdict
@@ -562,6 +563,17 @@ def test_statement_without_amounts_is_reported(tmp_path: Path, rule: Rule) -> No
     (finding,) = verify_audited_amounts(rule, load_statements(path), load_audited(path))
     assert finding.verdict is UNKNOWN
     assert finding.reason == "본문의 표에서 금액이 적힌 줄을 찾지 못함"
+
+
+def test_unreadable_statement_is_reported(tmp_path: Path, rule: Rule) -> None:
+    unmarked = tagged("BS", Tagged("자산", "", ("500", "9,000")))
+    # 자본변동표는 감사보고서와 비교하지 않으므로 남기지 않는다.
+    equity = tagged("EF", Tagged("기말", "a", ("500", "9,000")), terms=DURATION)
+    path = build_filing(tmp_path / "f.zip", unmarked, equity)
+    found = verify_audited_amounts(rule, load_statements(path), load_audited(path))
+    assert {f.scope for f in found} == set(Scope)
+    assert {f.verdict for f in found} == {UNKNOWN}
+    assert {f.reason for f in found} == {"재무상태표를 읽지 못함: 표에 연결·별도 표시가 없음"}
 
 
 def test_statement_missing_from_a_readable_report(tmp_path: Path, rule: Rule) -> None:

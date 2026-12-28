@@ -21,6 +21,7 @@ from worker.parsing.document import (
     cell_text,
     read_cell,
     read_document,
+    statement_groups,
 )
 from worker.parsing.model import Precision, Scope
 from worker.parsing.table import (
@@ -39,9 +40,7 @@ _BLOCK = re.compile(r"<TABLE[ >].*?</TABLE>|<P[ >].*?</P>", re.DOTALL)
 _TAGGED_NOTE = '<TABLE-GROUP ACLASS="{XBRL}NT_'
 
 # 재무상태표와 손익계산서. 금액 칸에 표준 항목 이름이, 첫 칸에 회사가 쓴 이름이 있다.
-_STATEMENT = re.compile(
-    r'<TABLE-GROUP ACLASS="\{XBRL\}(?:BS|IS|CIS)_([CS])\d*".*?</TABLE-GROUP>', re.DOTALL
-)
+_STATEMENT_CODES = frozenset({"BS", "IS", "CIS"})
 _STATEMENT_ROW = re.compile(r"<TR[ >].*?</TR>", re.DOTALL)
 
 _HEADING = re.compile(r"(\d{1,2})\s?\.\s*(?![\d.])(\S.*)")
@@ -166,13 +165,14 @@ def load_notes(path: Path) -> FilingNotes:
 def _printed_items(text: str) -> dict[tuple[Scope, str], PrintedItem]:
     labels: dict[tuple[Scope, str], set[str]] = defaultdict(set)
     amounts: dict[tuple[Scope, str], set[Decimal]] = defaultdict(set)
-    for group in _STATEMENT.finditer(text):
-        scope = Scope.CONSOLIDATED if group[1] == "C" else Scope.SEPARATE
+    for group in statement_groups(text):
+        if group.code not in _STATEMENT_CODES or group.scope is None:
+            continue
         try:
-            precision = read_unit([group[0]])
+            precision = read_unit([group.source])
         except DocumentFormatError:
             continue
-        for source in _STATEMENT_ROW.findall(group[0]):
+        for source in _STATEMENT_ROW.findall(group.source):
             try:
                 cells = list(parse_fragment(source).iterchildren(*CELL_TAGS))
             except etree.XMLSyntaxError:
@@ -180,8 +180,8 @@ def _printed_items(text: str) -> dict[tuple[Scope, str], PrintedItem]:
             for cell in cells[1:]:
                 value = read_cell(cell_text(cell), precision).value
                 if (concept := cell.get("ACODE")) and value is not None:
-                    labels[scope, concept].add(cell_text(cells[0]))
-                    amounts[scope, concept].add(abs(value))
+                    labels[group.scope, concept].add(cell_text(cells[0]))
+                    amounts[group.scope, concept].add(abs(value))
     return {key: PrintedItem(frozenset(labels[key]), frozenset(amounts[key])) for key in labels}
 
 

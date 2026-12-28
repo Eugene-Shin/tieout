@@ -2,6 +2,7 @@
 
 import re
 import zipfile
+from collections.abc import Iterator
 from dataclasses import dataclass
 from decimal import Decimal
 from pathlib import Path
@@ -20,6 +21,13 @@ UNIT_EXPONENT = {"원": 0, "천원": 3, "백만원": 6}
 _AUDIT_REPORT = re.compile(r"/?\d+_(00760|00761)\.xml")
 _AUDIT_SCOPES = {"00760": Scope.SEPARATE, "00761": Scope.CONSOLIDATED}
 
+# 재무제표 묶음. `{XBRL}BS_C`의 앞부분이 재무제표, C가 연결, S가 별도다. 뒤의 숫자는 표의 모양이다.
+_STATEMENT_GROUP = re.compile(
+    r'<TABLE-GROUP ACLASS="\{XBRL\}(BS|IS|CIS|EF|CF)(?:_([CS]))?\d*".*?</TABLE-GROUP>', re.DOTALL
+)
+_STATEMENT_SCOPES = {"C": Scope.CONSOLIDATED, "S": Scope.SEPARATE}
+UNMARKED_SCOPE = "표에 연결·별도 표시가 없음"
+
 _ENCODING = re.compile(rb'<\?xml[^>]*encoding="([^"]+)"')
 _NUMBER = r"(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?"
 _AMOUNT = re.compile(rf"(?P<sign>[-△]?)(?P<plain>{_NUMBER})|\((?P<negative>{_NUMBER})\)")
@@ -36,6 +44,17 @@ class Cell:
     value: Decimal | None
 
 
+@dataclass(frozen=True, slots=True)
+class StatementGroup:
+    """재무제표 표 하나를 담은 묶음의 원문."""
+
+    code: str
+    # 연결·별도를 알 수 없으면 None이다.
+    scope: Scope | None
+    source: str
+    lines_before: int
+
+
 def read_document(path: Path) -> tuple[str, str]:
     """OpenDART `document`로 받은 압축 파일에서 보고서 본문의 파일 이름과 글자를 돌려준다."""
     with zipfile.ZipFile(path) as archive:
@@ -47,6 +66,19 @@ def read_document(path: Path) -> tuple[str, str]:
         if archive.getinfo(names[0]).file_size > MAX_MEMBER_BYTES:
             raise DocumentFormatError(f"공시 본문 파일이 너무 크다: {names[0]}")
         return names[0].removeprefix("/"), _decode(archive.read(names[0]))
+
+
+def statement_groups(text: str) -> Iterator[StatementGroup]:
+    """본문의 재무제표 묶음을 나온 순서대로 돌려준다.
+
+    2022 사업연도까지는 연결 표에 표시가 없고(`{XBRL}BS`) 별도 표에만 `_S`가 있다. 그래서 `_S` 표가
+    함께 있고 `_C` 표는 없을 때만 표시 없는 표를 연결로 읽는다. 그 밖에는 추측하지 않는다.
+    """
+    matches = list(_STATEMENT_GROUP.finditer(text))
+    unmarked = Scope.CONSOLIDATED if {match[2] for match in matches} == {None, "S"} else None
+    for match in matches:
+        scope = _STATEMENT_SCOPES[match[2]] if match[2] else unmarked
+        yield StatementGroup(match[1], scope, match[0], text.count("\n", 0, match.start()))
 
 
 def read_audit_reports(path: Path) -> dict[Scope, tuple[str, str]]:
