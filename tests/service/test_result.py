@@ -4,6 +4,9 @@ from typing import Any
 
 from tests.harness.test_explain import text
 from tests.harness.test_link import CASH, RECEIVABLE, TRADE, body, picks
+from tests.harness.test_note_link import CASH as NOTE_CASH
+from tests.harness.test_note_link import GOODS, OTHER, STOCK, files
+from tests.harness.test_note_link import picks as note_picks
 from tests.harness.test_pipeline import Named, filing
 from tests.xbrl_builder import FactSpec, RelationSpec, ReportSpec, build
 from worker.harness.model import ModelError
@@ -74,6 +77,14 @@ def test_a_row_linked_by_the_model_replaces_what_could_not_be_verified(tmp_path:
     assert (linked["account"], linked["verdict"]) == (RECEIVABLE[0], "불일치 가능성")
     assert linked["link"] == {"target": TRADE[0], "text": "같은 채권이다."}
     assert [period["verdict"] for period in linked["periods"]] == ["불일치 가능성", "일치"]
+
+
+def test_an_account_linked_to_a_note_is_shown_with_the_name_in_the_note(tmp_path: Path) -> None:
+    file, source = files(tmp_path, [NOTE_CASH, STOCK, OTHER], GOODS)
+    asked = to_json(verify_filing(file, source, Trace(), Named(note_picks("C02"))), RULES)
+    (linked,) = [issue for issue in asked["issues"] if issue["link"]]
+    assert (linked["account"], linked["verdict"]) == ("상품", "불일치 가능성")
+    assert linked["link"]["target"] == "주석 0 팔 물건 / 당기말"
 
 
 def test_the_matrix_shows_main_accounts_and_every_account_with_an_issue(tmp_path: Path) -> None:
