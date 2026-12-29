@@ -5,7 +5,7 @@ import os
 import resource
 import sys
 import zipfile
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -15,9 +15,14 @@ from worker.harness.model import ChatModel, Endpoint, load_endpoints
 from worker.harness.pipeline import ROOT, Verification, verify_filing
 from worker.harness.trace import Trace
 from worker.parsing.document import DocumentFormatError
+from worker.parsing.kisa import KisaFormatError, SecurityDisclosure, load_disclosures
 from worker.parsing.xbrl import XbrlFormatError
-from worker.service.result import to_json
-from worker.verifier.rule import load_rules
+from worker.service.classify import Upload, UploadRefused, classify
+from worker.service.result import security_to_json, to_json
+from worker.verifier.certificate import verify_certificates
+from worker.verifier.finding import Finding
+from worker.verifier.ratio import verify_ratios
+from worker.verifier.rule import Check, Report, Rule, load_rules
 
 _MEMORY = 3 * 1024**3
 _CPU_SECONDS = 150
@@ -28,7 +33,9 @@ def main() -> int:
     _limit(with_model=arguments["model"] is not None)
     try:
         output = _verify(arguments)
-    except (XbrlFormatError, DocumentFormatError, zipfile.BadZipFile) as error:
+    except UploadRefused as error:
+        output = {"refused": str(error)}
+    except (XbrlFormatError, DocumentFormatError, KisaFormatError, zipfile.BadZipFile) as error:
         # 오류 문장에는 파일의 내용이 섞일 수 있어 종류만 돌려준다.
         output = {"unreadable": type(error).__name__}
     json.dump(output, sys.stdout, ensure_ascii=False)
@@ -45,9 +52,11 @@ def _limit(*, with_model: bool) -> None:
 
 
 def _verify(arguments: dict[str, Any]) -> dict[str, Any]:
+    if arguments["uploaded"]:
+        return _verify_upload(classify([Path(path) for path in arguments["uploaded"]]))
     name = arguments["model"]
     model = ChatModel(_endpoint(name)) if name else None
-    trace = Trace(private=arguments["private"])
+    trace = Trace()
     body = Path(arguments["body"]) if arguments["body"] else None
     found = verify_filing(Path(arguments["xbrl"]), body, trace, model)
     attempts = list(_attempts(found))
@@ -59,6 +68,26 @@ def _verify(arguments: dict[str, Any]) -> dict[str, Any]:
         "modelFailed": any(e.state is State.FAILED for e in found.explanations.values())
         or any(link.state is LinkState.FAILED for link in found.links),
     }
+
+
+def _verify_upload(upload: Upload) -> dict[str, Any]:
+    """아직 공시하지 않은 파일. 모델에 묻지 않고 기록도 남기지 않는다."""
+    rules = load_rules(ROOT)
+    if upload.xbrl:
+        found = verify_filing(upload.xbrl, upload.body, Trace(private=True))
+        result = to_json(found, rules)
+    else:
+        rows = load_disclosures(upload.security) if upload.security else ()
+        security = [rule for rule in rules if Report.SECURITY in rule.applies_to.reports]
+        findings = [finding for rule in security for finding in _verify_security(rows, rule)]
+        result = security_to_json(findings, rules)
+    return {"result": result, "traceId": "", "trace": "", "modelSeconds": 0, "modelFailed": False}
+
+
+def _verify_security(rows: Sequence[SecurityDisclosure], rule: Rule) -> tuple[Finding, ...]:
+    if rule.check in (Check.KISA_CERTIFICATE_LENGTH, Check.KISA_CERTIFICATE_YEAR):
+        return verify_certificates(rows, rule)
+    return verify_ratios(rows, rule)
 
 
 def _endpoint(name: str) -> Endpoint:

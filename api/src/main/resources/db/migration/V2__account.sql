@@ -1,7 +1,8 @@
 -- 계정. 이름과 이메일은 받지 않는다.
 CREATE TABLE account (
     id            uuid PRIMARY KEY,
-    -- 같은 로그인으로 만든 계정을 오늘 지웠으면 그 계정이 쓴 만큼 이어서 센다.
+    -- carried_on에 쓴 수 가운데 요청 기록(request)에 없는 것. 공시 전 파일의 검증과, 같은 로그인으로 만들어
+    -- 그날 지운 계정이 쓴 것이다.
     carried_on    date NOT NULL,
     carried       integer NOT NULL,
     carried_model integer NOT NULL,

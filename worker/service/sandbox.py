@@ -25,6 +25,8 @@ _MODEL_PASSED = ("TIEOUT_MODEL_URL", "TIEOUT_MODEL_KEY", "SSL_CERT_FILE", "HTTPS
 class Reason(StrEnum):
     # 알고 있는 형식이 아니거나 필요한 표가 없다.
     UNREADABLE = "UNREADABLE"
+    # 올린 파일의 종류나 수가 맞지 않는다. 까닭은 화면에 그대로 보여 준다.
+    REFUSED = "REFUSED"
     # 시간이나 메모리를 넘겼거나 프로그램이 멈췄다.
     CRASHED = "CRASHED"
 
@@ -35,14 +37,18 @@ class VerificationFailed(Exception):
     def __init__(self, reason: Reason, detail: str) -> None:
         super().__init__(f"{reason}: {detail}")
         self.reason = reason
+        self.detail = detail
 
 
 @dataclass(frozen=True, slots=True)
 class Job:
-    xbrl: Path
+    """받은 공시(xbrl, body)이거나 공시 전에 올린 파일(uploaded)이다."""
+
+    xbrl: Path | None = None
     body: Path | None = None
     model: str | None = None
-    private: bool = False
+    # 무슨 파일인지 모른다. 여는 것부터 따로 띄운 프로세스에서 한다.
+    uploaded: tuple[Path, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -59,10 +65,10 @@ class Outcome:
 def verify(job: Job) -> Outcome:
     names = _PASSED + (_MODEL_PASSED if job.model else ())
     arguments = {
-        "xbrl": str(job.xbrl),
+        "xbrl": str(job.xbrl) if job.xbrl else None,
         "body": str(job.body) if job.body else None,
         "model": job.model,
-        "private": job.private,
+        "uploaded": [str(path) for path in job.uploaded],
     }
     try:
         done = subprocess.run(
@@ -80,6 +86,8 @@ def verify(job: Job) -> Outcome:
         # 오류 출력에는 파일의 내용이 섞일 수 있어 종료 코드만 남긴다.
         raise VerificationFailed(Reason.CRASHED, f"종료 코드 {done.returncode}")
     output = json.loads(done.stdout)
+    if "refused" in output:
+        raise VerificationFailed(Reason.REFUSED, output["refused"])
     if "unreadable" in output:
         raise VerificationFailed(Reason.UNREADABLE, output["unreadable"])
     return Outcome(

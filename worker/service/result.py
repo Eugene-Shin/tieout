@@ -12,7 +12,7 @@ from worker.harness.pipeline import Verification
 from worker.parsing.model import Period, Scope
 from worker.summary import Issue, issues, unverified
 from worker.verifier.finding import Evidence, Finding, Verdict
-from worker.verifier.rule import Check, Rule
+from worker.verifier.rule import Check, Report, Rule
 
 SCHEMA = 1
 
@@ -24,6 +24,14 @@ _COLUMNS = {
     Check.AUDITED_AMOUNT: "audited",
     Check.NOTE_AMOUNT: "note",
     Check.SOURCE_AMOUNT: "xbrl",
+}
+# 계산을 어떻게 보여 줄지. 적지 않은 것은 두 금액의 비교(pair)다.
+_KINDS = {
+    Check.CALCULATION_LINKBASE: "sum",
+    Check.KISA_INVESTMENT_RATIO: "ratio",
+    Check.KISA_STAFF_RATIO: "ratio",
+    Check.KISA_CERTIFICATE_LENGTH: "days",
+    Check.KISA_CERTIFICATE_YEAR: "days",
 }
 # 대조표의 주요 계정. 회사마다 쓰는 항목이 달라 후보를 함께 적는다.
 _ACCOUNTS: tuple[tuple[str, tuple[str, ...]], ...] = (
@@ -76,15 +84,42 @@ def to_json(verification: Verification, rules: Sequence[Rule], *, model: str | N
     checks = {rule.id: rule.check for rule in rules}
     found = issues(findings)
     ids = {finding: number for number, issue in enumerate(found, 1) for finding in issue}
-    counts = Counter(finding.verdict for finding in findings)
     metadata = verification.normalized.report.metadata
-    return {
-        "schema": SCHEMA,
+    return _result(findings, found, rules, verification.explanations) | {
         "report": metadata.report_type,
         "period": _period(metadata.period),
         "taxonomy": verification.normalized.version,
         "bodyProblem": verification.body_problem,
         "model": model,
+        "links": [_link(link) for link in verification.links if link.state is LinkState.LINKED],
+        "matrix": _matrix(findings, checks, ids),
+    }
+
+
+def security_to_json(findings: Sequence[Finding], rules: Sequence[Rule]) -> Json:
+    """정보보호 공시 엑셀의 결과. 한 파일에 여러 회사가 있을 수 있어 줄마다 따로 적는다."""
+    found = [(finding,) for finding in findings if finding.group]
+    return _result(findings, found, rules, {}) | {
+        "report": Report.SECURITY,
+        "period": None,
+        "taxonomy": None,
+        "bodyProblem": "",
+        "model": None,
+        "links": [],
+        "matrix": None,
+    }
+
+
+def _result(
+    findings: Sequence[Finding],
+    found: Sequence[Issue],
+    rules: Sequence[Rule],
+    explanations: Mapping[Finding, Explanation],
+) -> Json:
+    checks = {rule.id: rule.check for rule in rules}
+    counts = Counter(finding.verdict for finding in findings)
+    return {
+        "schema": SCHEMA,
         "rules": [{"id": rule.id, "version": rule.version} for rule in rules],
         "counts": {
             "consistent": counts[Verdict.CONSISTENT],
@@ -92,9 +127,7 @@ def to_json(verification: Verification, rules: Sequence[Rule], *, model: str | N
             "errors": sum(issue[0].verdict is Verdict.ERROR for issue in found),
             "unverifiable": counts[Verdict.NOT_VERIFIABLE],
         },
-        "issues": _issues(found, findings, checks, verification.explanations),
-        "links": [_link(link) for link in verification.links if link.state is LinkState.LINKED],
-        "matrix": _matrix(findings, checks, ids),
+        "issues": _issues(found, findings, checks, explanations),
         "consistent": _consistent(findings),
         "unverifiable": _unverifiable(findings),
     }
@@ -140,7 +173,7 @@ def _issue(
         "statement": first.statement.split("|")[0].strip(),
         "scope": first.scope,
         "rule": first.rule_id,
-        "kind": "sum" if checks[first.rule_id] is Check.CALCULATION_LINKBASE else "pair",
+        "kind": _KINDS.get(checks[first.rule_id], "pair"),
         "periods": [_finding(finding) for finding in (*issue, *others)],
         "coverage": {"note": coverage.note, "lines": _lines(coverage.evidence)}
         if coverage
@@ -150,8 +183,12 @@ def _issue(
 
 
 def _same_row(finding: Finding) -> Hashable:
-    line = finding.evidence[0].location.line if finding.evidence else 0
-    return finding.rule_id, finding.statement, finding.total_concept or line
+    first = finding.evidence[0] if finding.evidence else None
+    line = first.location.line if first else 0
+    # 정보보호 공시는 회사마다 한 줄이고 항목 이름이 모두 같다. 인증은 한 줄에 여럿 적고
+    # 이름도 같을 수 있어 기간까지 적힌 이름으로 가린다.
+    row = (line, first and first.label) if finding.period is None else finding.total_concept or line
+    return finding.rule_id, finding.statement, row
 
 
 def _finding(finding: Finding) -> Json:
