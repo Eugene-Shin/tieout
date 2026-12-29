@@ -456,7 +456,7 @@ print((d.datetime.fromisoformat(sys.argv[1]) - d.timedelta(hours=float(sys.argv[
   [[ -d $final ]] || final=$RUNS/main/adapter
   evaluate eval-final "$length" --adapter "$final" || return
   compare compare-final "$length" --adapter "$final" || return
-  # 모델이 고른 범위 차이 묶음 전체 측정(학습에 쓰지 않음, 유진 요청 12-29). 본 학습을 늦추지
+  # 모델이 고른 범위 차이 묶음 전체 측정(학습에 쓰지 않음). 본 학습을 늦추지
   # 않도록 마지막에 한다.
   if [[ -f $COVERAGE ]]; then
     gpu_stage coverage 24h bash training/local/measure_coverage.sh $COVERAGE result/coverage

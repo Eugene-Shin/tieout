@@ -56,12 +56,12 @@ uv run python -m training.datasets.build --sample sample-300.json --raw xbrl/ \
 
 ## 장비
 
-| | 빌린 GPU | 학교 서버 |
+| | 96GB 2장 | 48GB 4장 |
 |---|---|---|
 | 구성 | RTX PRO 6000 96GB 2장 | RTX A6000 48GB 4장 |
 | 나누는 법 | 생성 1장, 학습 1장 | 생성 2장, 학습 2장 |
-| 드라이버 | 580 이상인 서버를 골라 빌림 | **580 이상으로 올려야 함** |
-| 디스크 | 200GB | **약 150GB 필요, 지금 한도는 50GB** |
+| 드라이버 | 580 이상 | 580 이상 |
+| 디스크 | 200GB | 약 150GB |
 | 메모리 대역폭 | [1,792GB/s](https://www.nvidia.com/en-gb/products/workstations/professional-desktop-gpus/rtx-pro-6000/) | [768GB/s](https://www.nvidia.com/content/dam/en-zz/Solutions/products/workstations/nvidia-rtx-a6000-datasheet.pdf) |
 | 시간 (추정) | 3~6시간 | 6~15시간 |
 | 비용 (추정) | 14~32달러, 한 번 다시 하면 27~65달러 | 없음 |
@@ -96,19 +96,12 @@ RTX PRO 5000 Blackwell 48GB가 한 장 있는 Windows(WSL2) 컴퓨터를 쓸 수
 
 ### 드라이버
 
-- CUDA 13은 드라이버 [580 이상](https://docs.nvidia.com/deploy/cuda-compatibility/620/minor-version-compatibility.html)이 필요하다. 학교 안내의 "CUDA 12.2"가 `nvidia-smi`에 나온 값이면 드라이버가 535 계열일 가능성이 크고, 그대로는 이 버전들이 돌지 않는다. 실제 버전은 확인하지 못했다.
+- CUDA 13은 드라이버 [580 이상](https://docs.nvidia.com/deploy/cuda-compatibility/620/minor-version-compatibility.html)이 필요하다. `nvidia-smi`에 CUDA 12.2가 나오는 서버는 드라이버가 535 계열일 가능성이 크고, 그대로는 이 버전들이 돌지 않는다.
 - 드라이버를 못 올리면 남는 길은 둘이고 둘 다 확인되지 않았다. (1) CUDA 12.9용 배포본이 있는 마지막 버전인 [vLLM 0.32.0](https://docs.vllm.ai/en/latest/getting_started/installation/gpu/)으로 환경을 따로 만든다. (2) NVIDIA의 [호환 라이브러리](https://docs.nvidia.com/deploy/cuda-compatibility/latest/forward-compatibility.html)를 쓴다. 이 방법은 데이터센터 GPU와 일부 RTX 서버 제품만 지원하고, 문서에 A6000은 나오지 않는다.
 
 ### 3일씩 나눠 쓰기
 
 문제없다. 추정 시간이 3일 안이고, 10단계마다 어댑터와 옵티마이저를 저장하며 같은 명령으로 이어 한다. 작은 모델로 저장과 이어 하기를 확인했다.
-
-### 학교에 물어볼 것
-
-1. `nvidia-smi`의 드라이버 버전과, 580 이상으로 올릴 수 있는지
-2. 저장공간을 150GB로 늘리거나 임시 디스크를 쓸 수 있는지 (모델 52GB, 설치 환경 약 10GB, 여유분)
-3. A6000 4장을 같은 기간에 신청할 수 있는지
-4. 서버에서 huggingface.co와 pypi.org에 접속되는지
 
 ## 비용의 근거
 
@@ -122,7 +115,7 @@ GPU 가격은 2026-12-27 자 [RunPod](https://www.runpod.io/pricing)이다. 세�
 
 - A100 2장이 가장 싸고 대역폭도 비슷하다. 다만 학습 쪽 여유가 가중치를 빼고 28GB라 응답이 길 때 모자랄 수 있어 RTX PRO 6000을 권한다. H200 한 장은 두 벌을 올리면 40GB가 안 남는다.
 - 시간은 잰 값이 아니라 추정이다. 응답 평균 2,500토큰, 생성 초당 1,500~4,000토큰, 학습 초당 1,000~3,000토큰, 가중치 전달 단계마다 10~30초, 준비와 내려받기 1~1.5시간으로 잡았다.
-- 학교 서버의 시간은 메모리 대역폭 차이(약 2.3배)로 늘려 잡았다.
+- 48GB 4장의 시간은 메모리 대역폭 차이(약 2.3배)로 늘려 잡았다.
 
 ## 실행
 
