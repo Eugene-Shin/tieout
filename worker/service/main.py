@@ -1,0 +1,248 @@
+"""대기열에서 검증 요청을 꺼내 처리하는 워커. `python -m worker.service.main`으로 띄운다.
+
+코드 검증과 모델 단계를 다른 스레드가 맡는다. GPU가 늦게 켜져도 코드 검증이 밀리지 않는다.
+"""
+
+import hashlib
+import logging
+import os
+import signal
+import sys
+import threading
+import time
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from datetime import UTC, date, datetime
+from functools import partial
+from pathlib import Path
+from uuid import UUID
+
+import psycopg
+
+from worker.collectors.opendart import KST, DartError, OpenDartClient
+from worker.harness.pipeline import ROOT
+from worker.service import sandbox
+from worker.service.catalog import to_catalog
+from worker.service.filing import Dart, FetchFailed, fetch, find
+from worker.service.sandbox import Job, Outcome, Reason, VerificationFailed
+from worker.service.store import LEASE_SECONDS, MAX_ATTEMPTS, Request, Store
+from worker.verifier.rule import load_rules
+
+logger = logging.getLogger("worker.service")
+
+_POLL_SECONDS = 1.0
+_RECONNECT_SECONDS = 5.0
+_DAY = 24 * 3600.0
+_KEPT_DAYS = 7
+_CRASHED = "검증을 끝내지 못했습니다. 잠시 뒤 다시 시도해 주세요."
+_UNREADABLE = "원본 파일의 재무제표를 읽지 못했습니다."
+_MODEL_FAILED = "AI 분석을 끝내지 못했습니다. 코드로 검증한 결과만 보여 드립니다."
+
+
+class Worker:
+    """요청 하나를 처리한다."""
+
+    def __init__(
+        self,
+        store: Store,
+        dart: Dart,
+        engine: str,
+        model: str | None,
+        *,
+        verify: Callable[[Job], Outcome] = sandbox.verify,
+        traces: Path | None = None,
+        today: Callable[[], date] = lambda: datetime.now(UTC).astimezone(KST).date(),
+    ) -> None:
+        self._store = store
+        self._dart = dart
+        self._engine = engine
+        self._model = model
+        self._verify = verify
+        self._traces = traces
+        self._today = today
+
+    def run_one(self, stage: str) -> bool:
+        """기다리는 요청이 없으면 False."""
+        request = self._store.claim(stage)
+        if request is None:
+            return False
+        handle = self._code if stage == "CODE" else self._ask_model
+        try:
+            if request.attempts > MAX_ATTEMPTS:
+                raise VerificationFailed(Reason.CRASHED, "여러 번 멈춤")
+            with self._extending(request):
+                handle(request)
+        except psycopg.OperationalError:
+            raise
+        except FetchFailed as error:
+            if error.again and request.attempts < MAX_ATTEMPTS:
+                self._store.retry(request)
+            else:
+                self._give_up(stage, request, str(error))
+        except VerificationFailed as error:
+            logger.warning("%s %s: %s", request.id, stage, error)
+            message = _UNREADABLE if error.reason is Reason.UNREADABLE else _CRASHED
+            self._give_up(stage, request, message)
+        except Exception as error:
+            # 원래 메시지에는 공시의 내용이나 요청 주소가 섞일 수 있어 종류만 남긴다.
+            logger.error("%s %s: %s", request.id, stage, type(error).__name__)
+            self._give_up(stage, request, _CRASHED)
+        return True
+
+    @contextmanager
+    def _extending(self, request: Request) -> Iterator[None]:
+        """오래 걸려도 다른 워커가 가져가지 않게 맡은 시간을 늘린다."""
+        done = threading.Event()
+
+        def extend() -> None:
+            while not done.wait(LEASE_SECONDS / 3):
+                self._store.extend(request)
+
+        thread = threading.Thread(target=extend, daemon=True)
+        thread.start()
+        try:
+            yield
+        finally:
+            done.set()
+            thread.join()
+
+    def _give_up(self, stage: str, request: Request, message: str) -> None:
+        if stage == "CODE":
+            self._store.fail(request, message)
+        else:
+            self._store.finish_model(request, None, 0, _MODEL_FAILED)
+
+    def _code(self, request: Request) -> None:
+        rcept_no, title = request.rcept_no, None
+        if rcept_no is None:
+            if request.corp_code is None or request.year is None or request.report is None:
+                raise ValueError("찾을 공시를 알 수 없다")
+            filing = find(
+                self._dart, request.corp_code, request.year, request.report, self._today()
+            )
+            rcept_no, title = filing.rcept_no, filing.report_name
+        model = self._model if request.with_model else None
+        if model and (done := self._store.saved(rcept_no, self._engine, model)):
+            self._store.finish(request, rcept_no, done)
+            return
+        verification = self._store.saved(rcept_no, self._engine, None)
+        if verification is None:
+            fetched = fetch(self._dart, rcept_no, title)
+            self._store.step(request, "VERIFY")
+            outcome = self._verify(Job(fetched.xbrl, fetched.body))
+            title = fetched.title
+            if "(" not in title and (period := outcome.result["period"]):
+                ended = date.fromisoformat(period.rpartition("~")[2])
+                title = f"{title} ({ended:%Y.%m})"
+            self._store.save_filing(rcept_no, fetched.company, title)
+            verification = self._save(rcept_no, None, outcome)
+        if model:
+            self._store.hand_over(request, rcept_no, verification)
+        else:
+            self._store.finish(request, rcept_no, verification)
+
+    def _ask_model(self, request: Request) -> None:
+        if request.rcept_no is None or self._model is None:
+            raise ValueError("모델 단계를 할 수 없다")
+        if done := self._store.saved(request.rcept_no, self._engine, self._model):
+            self._store.finish(request, request.rcept_no, done)
+            return
+        # 코드 검증에서 받아 둔 파일을 다시 쓴다.
+        fetched = fetch(self._dart, request.rcept_no)
+        outcome = self._verify(Job(fetched.xbrl, fetched.body, self._model))
+        if outcome.model_failed:
+            # 일부만 물은 결과를 저장하면 다음 사람도 그 결과를 보게 된다.
+            self._store.finish_model(request, None, outcome.model_seconds, _MODEL_FAILED)
+            return
+        saved = self._save(request.rcept_no, self._model, outcome)
+        self._store.finish_model(request, saved, outcome.model_seconds, None)
+
+    def _save(self, rcept_no: str, model: str | None, outcome: Outcome) -> UUID:
+        # 결과의 id가 곧 기록 파일의 이름이다.
+        if self._traces:
+            self._traces.mkdir(parents=True, exist_ok=True)
+            (self._traces / f"{UUID(outcome.trace_id)}.json").write_text(
+                outcome.trace, encoding="utf-8"
+            )
+        return self._store.save(
+            UUID(outcome.trace_id), rcept_no, self._engine, model, outcome.result
+        )
+
+
+def engine_digest(root: Path = ROOT) -> str:
+    """규칙, 택사노미, 검증 코드가 하나라도 바뀌면 달라지는 값. 바뀌면 저장된 결과를 쓰지 않는다."""
+    digest = hashlib.sha256()
+    worker = root / "worker"
+    paths = [worker / "summary.py", worker / "service" / "result.py"]
+    folders = [worker / name for name in ("parsing", "normalize", "verifier", "harness")]
+    for folder in (root / "rules", root / "taxonomies", *folders):
+        paths += [p for p in folder.rglob("*") if p.suffix in (".py", ".yaml", ".json")]
+    for path in sorted(paths):
+        digest.update(str(path.relative_to(root)).encode() + b"\0")
+        digest.update(hashlib.sha256(path.read_bytes()).digest())
+    return digest.hexdigest()[:16]
+
+
+def main() -> int:
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    # 비어 있으면 PGHOST 같은 PostgreSQL의 환경 변수를 쓴다.
+    dsn = os.environ.get("TIEOUT_DB_DSN", "")
+    cache = Path(os.environ["TIEOUT_CACHE_DIR"])
+    traces = Path(folder) if (folder := os.environ.get("TIEOUT_TRACE_DIR")) else None
+    model = os.environ.get("TIEOUT_MODEL") or None
+    dart = OpenDartClient(os.environ["OPENDART_API_KEY"], cache)
+    engine = engine_digest()
+    stop = threading.Event()
+    for number in (signal.SIGTERM, signal.SIGINT):
+        signal.signal(number, lambda *_: stop.set())
+
+    def serve(stage: str) -> None:
+        with Store(dsn) as store:
+            worker = Worker(store, dart, engine, model, traces=traces)
+            while not stop.is_set():
+                if not worker.run_one(stage):
+                    stop.wait(_POLL_SECONDS)
+
+    def refresh() -> None:
+        with Store(dsn) as store:
+            store.save_rules(to_catalog(load_rules(ROOT)))
+            while not stop.is_set():
+                try:
+                    store.replace_companies(dart.corp_codes())
+                    wait = _DAY
+                except DartError as error:
+                    logger.warning("회사 목록을 받지 못함: %s", error)
+                    wait = _DAY / 24
+                delete_old(cache, time.time() - _KEPT_DAYS * _DAY)
+                stop.wait(wait)
+
+    stages = ["CODE"] * int(os.environ.get("TIEOUT_CODE_WORKERS", "2"))
+    jobs = [partial(serve, stage) for stage in (*stages, *(["MODEL"] if model else []))]
+    threads = [threading.Thread(target=_keep_running, args=(job, stop)) for job in (*jobs, refresh)]
+    for thread in threads:
+        thread.start()
+    logger.info("워커 시작: 엔진 %s, 모델 %s", engine, model or "없음")
+    for thread in threads:
+        thread.join()
+    return 0
+
+
+def _keep_running(job: Callable[[], None], stop: threading.Event) -> None:
+    """DB 연결이 끊기면 다시 잇는다."""
+    while not stop.is_set():
+        try:
+            job()
+        except psycopg.Error as error:
+            logger.warning("DB 오류, 다시 연결: %s", type(error).__name__)
+            stop.wait(_RECONNECT_SECONDS)
+
+
+def delete_old(cache: Path, before: float) -> None:
+    """받아 둔 공시 원본을 오래되면 지운다. 다시 필요하면 다시 받는다."""
+    for path in cache.rglob("*"):
+        if path.is_file() and path.stat().st_mtime < before:
+            path.unlink(missing_ok=True)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

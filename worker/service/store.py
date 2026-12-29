@@ -1,0 +1,180 @@
+"""대기열과 결과가 있는 PostgreSQL. 표는 API(api/src/main/resources/db/migration)가 만든다."""
+
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass
+from typing import Any
+from uuid import UUID
+
+import psycopg
+from psycopg.rows import class_row
+from psycopg.types.json import Jsonb
+
+from worker.collectors.opendart import Corp
+
+# 이 시간 동안 연장하지 않으면 워커가 죽은 것으로 보고 다른 워커가 다시 꺼낸다.
+LEASE_SECONDS = 60
+MAX_ATTEMPTS = 3
+
+
+@dataclass(frozen=True, slots=True)
+class Request:
+    id: UUID
+    company: str | None
+    corp_code: str | None
+    year: int | None
+    report: str | None
+    rcept_no: str | None
+    with_model: bool
+    verification_id: UUID | None
+    attempts: int
+
+
+class Store:
+    """스레드마다 하나씩 쓴다."""
+
+    def __init__(self, dsn: str) -> None:
+        self._db = psycopg.connect(dsn, autocommit=True)
+
+    def __enter__(self) -> "Store":
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self._db.close()
+
+    # ── 대기열 ────────────────────────────────────────────
+
+    def claim(self, stage: str) -> Request | None:
+        """기다리는 요청 하나를 맡는다. 맡은 워커가 죽은 요청도 다시 맡는다."""
+        with self._db.cursor(row_factory=class_row(Request)) as cursor:
+            return cursor.execute(
+                """
+                UPDATE request SET state = 'RUNNING', attempts = attempts + 1,
+                    step = CASE stage WHEN 'CODE' THEN 'FETCH' ELSE 'MODEL' END,
+                    lease_until = now() + make_interval(secs => %s)
+                WHERE id = (
+                    SELECT id FROM request
+                    WHERE stage = %s
+                      AND (state = 'QUEUED' OR state = 'RUNNING' AND lease_until < now())
+                    ORDER BY turn, created_at
+                    FOR UPDATE SKIP LOCKED LIMIT 1)
+                RETURNING id, company, corp_code, year, report, rcept_no, with_model,
+                    verification_id, attempts
+                """,
+                (LEASE_SECONDS, stage),
+            ).fetchone()
+
+    def extend(self, request: Request) -> None:
+        self._update(request, "lease_until = now() + make_interval(secs => %s)", LEASE_SECONDS)
+
+    def step(self, request: Request, step: str) -> None:
+        self._update(request, "step = %s", step)
+
+    def retry(self, request: Request) -> None:
+        self._update(request, "state = 'QUEUED', lease_until = NULL")
+
+    def fail(self, request: Request, message: str) -> None:
+        self._update(request, "state = 'FAILED', failure = %s, finished_at = now()", message)
+
+    def finish(self, request: Request, rcept_no: str, verification: UUID) -> None:
+        self._update(
+            request,
+            "state = 'DONE', rcept_no = %s, verification_id = %s, finished_at = now()",
+            rcept_no,
+            verification,
+        )
+
+    def hand_over(self, request: Request, rcept_no: str, verification: UUID) -> None:
+        """코드 검증 결과를 먼저 보여 주고 모델 단계의 대기열로 넘긴다."""
+        self._update(
+            request,
+            "stage = 'MODEL', state = 'QUEUED', attempts = 0, lease_until = NULL, "
+            "rcept_no = %s, verification_id = %s",
+            rcept_no,
+            verification,
+        )
+
+    def finish_model(
+        self, request: Request, verification: UUID | None, seconds: float, failure: str | None
+    ) -> None:
+        """verification이 None이면 코드 검증 결과를 그대로 둔다."""
+        self._update(
+            request,
+            "state = 'DONE', verification_id = coalesce(%s, verification_id), model_used = true, "
+            "model_seconds = %s, model_failure = %s, finished_at = now()",
+            verification,
+            seconds,
+            failure,
+        )
+
+    def _update(self, request: Request, changes: str, *values: object) -> None:
+        # 시간을 넘겨 다른 워커가 맡은 요청은 건드리지 않는다. changes는 이 파일의 글자뿐이다.
+        self._db.execute(
+            f"UPDATE request SET {changes} "  # noqa: S608
+            "WHERE id = %s AND state = 'RUNNING' AND attempts = %s",
+            (*values, request.id, request.attempts),
+        )
+
+    # ── 결과 ──────────────────────────────────────────────
+
+    def saved(self, rcept_no: str, engine: str, model: str | None) -> UUID | None:
+        row = self._db.execute(
+            "SELECT id FROM verification "
+            "WHERE rcept_no = %s AND engine = %s AND model IS NOT DISTINCT FROM %s",
+            (rcept_no, engine, model),
+        ).fetchone()
+        return row[0] if row else None
+
+    def save(
+        self,
+        verification: UUID,
+        rcept_no: str,
+        engine: str,
+        model: str | None,
+        result: Mapping[str, Any],
+    ) -> UUID:
+        """다른 워커가 같은 공시를 먼저 저장했으면 그 결과를 쓴다."""
+        counts = result["counts"]
+        self._db.execute(
+            "INSERT INTO verification "
+            "(id, rcept_no, engine, model, issues, errors, unverifiable, result) "
+            "VALUES (%s, %s, %s, %s, %s, %s, %s, %s) ON CONFLICT DO NOTHING",
+            (
+                verification,
+                rcept_no,
+                engine,
+                model,
+                counts["issues"],
+                counts["errors"],
+                counts["unverifiable"],
+                Jsonb(result),
+            ),
+        )
+        saved = self.saved(rcept_no, engine, model)
+        if saved is None:
+            raise RuntimeError("저장한 결과를 찾을 수 없다")
+        return saved
+
+    def save_filing(self, rcept_no: str, company: str, title: str) -> None:
+        self._db.execute(
+            "INSERT INTO filing (rcept_no, company, title) VALUES (%s, %s, %s) "
+            "ON CONFLICT (rcept_no) DO UPDATE "
+            "SET company = excluded.company, title = excluded.title",
+            (rcept_no, company, title),
+        )
+
+    # ── 워커가 채우는 표 ──────────────────────────────────
+
+    def save_rules(self, rules: Sequence[Mapping[str, Any]]) -> None:
+        self._db.execute(
+            "INSERT INTO rule_catalog (rules) VALUES (%s) "
+            "ON CONFLICT (only_row) DO UPDATE SET rules = excluded.rules, updated_at = now()",
+            (Jsonb(rules),),
+        )
+
+    def replace_companies(self, corps: Iterable[Corp]) -> None:
+        listed = [(corp.corp_code, corp.name, corp.stock_code) for corp in corps if corp.stock_code]
+        with self._db.transaction(), self._db.cursor() as cursor:
+            cursor.execute("DELETE FROM company")
+            with cursor.copy("COPY company (corp_code, name, stock_code) FROM STDIN") as copy:
+                for row in listed:
+                    copy.write_row(row)
