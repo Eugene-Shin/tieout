@@ -1,6 +1,10 @@
+import threading
+from concurrent.futures import ThreadPoolExecutor
+
 import pytest
 
-from worker.harness.model import Endpoint, ModelError, Reply
+from worker.harness.model import BusyError, Endpoint, ModelError, Reply
+from worker.harness.pace import Meter, Pace
 from worker.harness.patience import OUT_OF_TIME, OVER_LIMIT, PatientModel, question_key
 
 ENDPOINT = Endpoint(name="시험", url="http://model.test", model="m", max_tokens=10)
@@ -52,26 +56,113 @@ def test_corrections_do_not_count_as_questions() -> None:
         model.ask(asked("나"))
 
 
-def test_it_rests_for_the_tokens_it_used_and_stops_in_time() -> None:
+def test_it_stops_in_time() -> None:
+    now = [0.0]
+    model = PatientModel(
+        Server(),
+        ENDPOINT,
+        known={question_key(ENDPOINT, asked("아는 것")): Reply("답", True, "m", {}, 1)},
+        keep=lambda *_: None,
+        seconds=20,
+        clock=lambda: now[0],
+    )
+    model.ask(asked("가"))
+    now[0] = 20
+    with pytest.raises(ModelError, match=OUT_OF_TIME):
+        model.ask(asked("다"))
+    assert model.ask(asked("아는 것")).content == "답"
+
+
+def test_questions_asked_at_once_are_not_asked_again() -> None:
+    together = threading.Barrier(3, timeout=10)
+    server, kept = Server(), list[str]()
+
+    class Slow:
+        def ask(self, messages: list[dict[str, str]]) -> Reply:
+            # 셋이 함께 와야 지나간다.
+            together.wait()
+            return server.ask(messages)
+
+    model = PatientModel(Slow(), ENDPOINT, known={}, keep=lambda key, _: kept.append(key), most=3)
+    model.ask_all([asked(text) for text in ("가", "나", "다")], at_once=3)
+    assert sorted(server.texts) == ["가", "나", "다"]
+    assert len(kept) == 3
+    assert model.ask(asked("나")).seconds == 2
+    assert len(server.texts) == 3
+    with pytest.raises(ModelError, match=OVER_LIMIT):
+        model.ask(asked("라"))
+
+
+def test_a_silent_server_is_not_asked_the_rest() -> None:
+    class Silent(Server):
+        def ask(self, messages: list[dict[str, str]]) -> Reply:
+            super().ask(messages)
+            raise BusyError("HTTP 503")
+
+    server = Silent()
+    model = PatientModel(server, ENDPOINT, known={}, keep=lambda *_: None)
+    model.ask_all([asked(text) for text in ("가", "나", "다")], at_once=1)
+    with pytest.raises(ModelError, match="503"):
+        model.ask(asked("나"))
+    assert server.texts == ["가"]
+
+
+def test_requests_wait_so_the_tokens_of_a_minute_stay_under_the_limit() -> None:
     now, rests = [0.0], []
 
     def sleep(seconds: float) -> None:
         rests.append(seconds)
         now[0] += seconds
 
-    model = PatientModel(
-        Server(),
-        ENDPOINT,
-        known={question_key(ENDPOINT, asked("아는 것")): Reply("답", True, "m", {}, 1)},
-        keep=lambda *_: None,
-        tokens_per_minute=4000,
-        seconds=20,
-        clock=lambda: now[0],
-        sleep=sleep,
-    )
-    model.ask(asked("가"))
-    model.ask(asked("나"))
-    assert rests == [15, 15]
-    with pytest.raises(ModelError, match=OUT_OF_TIME):
-        model.ask(asked("다"))
-    assert model.ask(asked("아는 것")).content == "답"
+    pace = Pace(6000, clock=lambda: now[0], sleep=sleep)
+    pace.wait(1500)
+    pace.wait(1500)
+    assert rests == [0, 15]
+    # 실제로는 1,000개였다.
+    pace.settle(1500, 1000)
+    pace.wait(1500)
+    assert rests[2] == pytest.approx(10)
+    # 끝날 때 쉬어 두면 바로 이어 묻는 다른 프로세스도 한도를 넘지 않는다.
+    pace.rest()
+    assert rests[3] == pytest.approx(15)
+
+
+def test_many_threads_share_one_pace() -> None:
+    lock, rests = threading.Lock(), list[float]()
+
+    def sleep(seconds: float) -> None:
+        with lock:
+            rests.append(round(seconds))
+
+    pace = Pace(6000, clock=lambda: 0.0, sleep=sleep)
+    with ThreadPoolExecutor(8) as pool:
+        list(pool.map(pace.wait, [1000] * 8))
+    assert sorted(rests) == [10 * n for n in range(8)]
+
+
+def test_a_question_without_an_answer_does_not_stop_the_others() -> None:
+    class Picky(Server):
+        def ask(self, messages: list[dict[str, str]]) -> Reply:
+            reply = super().ask(messages)
+            if messages[0]["content"] == "가":
+                raise ModelError("HTTP 400")
+            return reply
+
+    server = Picky()
+    model = PatientModel(server, ENDPOINT, known={}, keep=lambda *_: None)
+    model.ask_all([asked("가"), asked("나")], at_once=1)
+    assert model.ask(asked("나")).content == "답"
+    with pytest.raises(ModelError, match="400"):
+        model.ask(asked("가"))
+    assert server.texts == ["가", "나"]
+
+
+def test_overlapping_answers_are_counted_once() -> None:
+    now = [10.0]
+    meter = Meter(lambda: now[0])
+    meter.add(5)  # 5~10
+    now[0] = 12
+    meter.add(10)  # 2~12
+    now[0] = 30
+    meter.add(3)  # 27~30
+    assert meter.seconds == 13

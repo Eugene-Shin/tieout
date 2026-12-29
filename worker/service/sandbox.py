@@ -19,7 +19,7 @@ from typing import Any
 
 # 실제 공시는 몇 초 안에 끝난다. 2,000쪽이 넘는 공시도 1분을 넘지 않았다.
 CODE_TIMEOUT = 180
-# 모델에 줄을 하나씩 물어 오래 걸린다. 이 시간이 지나면 새로 묻지 않고 돌아온다.
+# 모델의 답은 오래 걸린다. 이 시간이 지나면 새로 묻지 않고 돌아온다.
 MODEL_SECONDS = 600
 # 묻고 있던 답까지 기다리는 시간. 이것도 넘기면 멈춘다. 그때까지의 답은 이미 넘겨받았다.
 MODEL_TIMEOUT = MODEL_SECONDS + 1800
@@ -30,6 +30,7 @@ _MODEL_PASSED = (
     "TIEOUT_MODEL_KEY",
     "TIEOUT_MODEL_QUESTIONS",
     "TIEOUT_MODEL_TOKENS_PER_MINUTE",
+    "TIEOUT_MODEL_AT_ONCE",
     "SSL_CERT_FILE",
     "HTTPS_PROXY",
 )

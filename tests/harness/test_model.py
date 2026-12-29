@@ -12,6 +12,7 @@ from worker.harness.model import (
     ModelError,
     load_endpoints,
 )
+from worker.harness.pace import Pace
 
 ENDPOINT = Endpoint(
     name="시험",
@@ -99,6 +100,24 @@ def test_a_model_that_never_thinks_gives_no_answer() -> None:
     endpoint = ENDPOINT.model_copy(update={"think_token": "<|think|>\n"})
     with pytest.raises(ModelError, match="생각하지 않은 답"):
         chat(lambda _: httpx.Response(200, json={**BODY, "usage": usage}), endpoint).ask(ASKED)
+
+
+def test_refused_requests_count_against_the_minute() -> None:
+    sent, now, starts = list[httpx.Request](), [0.0], list[float]()
+
+    def sleep(seconds: float) -> None:
+        now[0] += seconds
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        sent.append(request)
+        starts.append(now[0])
+        return httpx.Response(503) if len(sent) < 3 else httpx.Response(200, json=BODY)
+
+    http = httpx.Client(transport=httpx.MockTransport(handler))
+    pace = Pace(60, clock=lambda: now[0], sleep=sleep)
+    # 100글자를 75토큰으로 어림한다. 1초에 하나씩이라 75초마다 보낸다.
+    ChatModel(ENDPOINT, http, sleep, pace=pace).ask([{"role": "user", "content": "가" * 100}])
+    assert starts == [0, 75, 150]
 
 
 def test_the_key_comes_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:

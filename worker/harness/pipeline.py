@@ -15,6 +15,7 @@ from worker.harness.explain import Attempt, Explanation, Model, State, explain
 from worker.harness.link import Link, LinkState, link_rows
 from worker.harness.model import Endpoint, ModelError, Reply
 from worker.harness.note_link import link_notes
+from worker.harness.patience import Collector
 from worker.harness.trace import Trace
 from worker.normalize.schema import Normalized, normalize
 from worker.normalize.taxonomy import load_taxonomies
@@ -95,11 +96,11 @@ def verify_filing(
     trace: Trace,
     model: NamedModel | None = None,
     audits: Sequence[Path] = (),
-    expect: Callable[[int], None] | None = None,
+    prepare: Callable[[list[list[dict[str, str]]]], None] | None = None,
 ) -> Verification:
     """file은 XBRL이고 없으면 본문만으로 검증한다. audits는 본문과 따로 받은 감사보고서다.
 
-    expect에는 묻기 전에 모델에 물을 질문의 수를 알린다.
+    prepare에는 묻기 전에 모델에 물을 질문을 모두 알린다. 함께 물어 두면 model이 그 답을 쓴다.
     """
     started = time.monotonic()
     if file is not None:
@@ -124,10 +125,10 @@ def verify_filing(
     if model is not None:
         # 제출 전 파일은 회사 밖으로 보내지 않는다.
         used: Model = _Blocked() if trace.private and model.endpoint.external else model
-        if expect is not None:
-            # 답하지 않는 모델에 물으면 물을 것이 모두 답을 받지 못한 채 남는다.
-            silent, unlinked = _ask(normalized.report, source, rules, findings, _Blocked())
-            expect(len(unanswered(silent, [link for _, link in unlinked])))
+        if prepare is not None and used is model:
+            collector = Collector()
+            _ask(normalized.report, source, rules, findings, collector)
+            prepare(collector.asked)
         explanations, links = _ask(normalized.report, source, rules, findings, used)
         for finding, explanation in _once(explanations).items():
             _record_explanation(trace, model.endpoint, finding, explanation)

@@ -5,15 +5,15 @@ import os
 import resource
 import sys
 import zipfile
-from collections.abc import Iterator, Sequence
+from collections.abc import Sequence
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
-from worker.harness.explain import Attempt
 from worker.harness.model import DAILY_LIMIT, ChatModel, Endpoint, Reply, load_endpoints
+from worker.harness.pace import Pace
 from worker.harness.patience import OVER_LIMIT, Collector, PatientModel, question_key
-from worker.harness.pipeline import ROOT, Gap, Verification, unanswered, verify_filing
+from worker.harness.pipeline import ROOT, Gap, unanswered, verify_filing
 from worker.harness.trace import Trace
 from worker.parsing.document import DocumentFormatError
 from worker.parsing.kisa import KisaFormatError, SecurityDisclosure, load_disclosures
@@ -31,6 +31,10 @@ _MEMORY = 3 * 1024**3
 _CPU_SECONDS = 150
 # 공시 하나에 모델에 묻는 질문의 수. 0이면 모두 묻는다.
 MOST_QUESTIONS = int(os.environ.get("TIEOUT_MODEL_QUESTIONS") or 100)
+# 함께 묻는 질문의 수.
+AT_ONCE = int(os.environ.get("TIEOUT_MODEL_AT_ONCE") or 1)
+# 모델 서버의 분당 입력 토큰 한도. 0이면 제한하지 않는다.
+TOKENS_PER_MINUTE = int(os.environ.get("TIEOUT_MODEL_TOKENS_PER_MINUTE") or 0)
 
 # 파일에 적힌 보고서를 받으려면 켜야 하는 설정(filing.open_reports).
 _SETTINGS = {Report.HALF: {"HALF"}, Report.QUARTER: {"Q1", "Q3"}}
@@ -64,23 +68,23 @@ def _verify(arguments: dict[str, Any]) -> dict[str, Any]:
         upload = classify([Path(path) for path in arguments["uploaded"]])
         return _verify_upload(upload, arguments["model"], _known(arguments))
     name = arguments["model"]
-    model = _model(name, arguments) if name else None
-    trace = Trace()
+    xbrl = Path(arguments["xbrl"])
     body = Path(arguments["body"]) if arguments["body"] else None
-    found = verify_filing(
-        Path(arguments["xbrl"]),
-        body,
-        trace,
-        model,
-        expect=lambda questions: _say({"questions": min(questions, MOST_QUESTIONS or questions)}),
-    )
-    attempts = list(_attempts(found))
+    trace = Trace()
+    if name:
+        pace = Pace(TOKENS_PER_MINUTE)
+        questions = _Questions(ChatModel(endpoint_of(name), pace=pace), arguments)
+        model = questions.model
+        found = verify_filing(xbrl, body, trace, model, prepare=questions.ask_all)
+        pace.rest()
+    else:
+        found, model = verify_filing(xbrl, body, trace), None
     failures = set(unanswered(found.explanations, found.links)) - {OVER_LIMIT}
     return {
         "result": to_json(found, load_rules(ROOT), model=name),
         "traceId": trace.id,
         "trace": trace.dumps(),
-        "modelSeconds": sum(attempt.reply.seconds for attempt in attempts),
+        "modelSeconds": model.seconds if model else 0,
         "modelFailed": bool(failures),
         "modelLimited": DAILY_LIMIT in failures,
     }
@@ -140,22 +144,35 @@ def _verify_security(rows: Sequence[SecurityDisclosure], rule: Rule) -> tuple[Fi
     return verify_ratios(rows, rule)
 
 
-def _model(name: str, arguments: dict[str, Any]) -> PatientModel:
-    endpoint = endpoint_of(name)
+class _Questions:
+    """공시 하나의 질문을 함께 묻고, 받는 답마다 소식을 낸다."""
 
-    def keep(key: str, reply: Reply) -> None:
-        _say({"asked": model.questions, "key": key, "reply": asdict(reply)})
+    def __init__(self, chat: ChatModel, arguments: dict[str, Any]) -> None:
+        self._known = _known(arguments)
+        self._waiting: set[str] = set()
+        self._asked = 0
+        self.model = PatientModel(
+            chat,
+            chat.endpoint,
+            known=self._known,
+            keep=self._keep,
+            most=MOST_QUESTIONS,
+            seconds=arguments["seconds"],
+        )
 
-    model = PatientModel(
-        ChatModel(endpoint),
-        endpoint,
-        known=_known(arguments),
-        keep=keep,
-        most=MOST_QUESTIONS,
-        tokens_per_minute=int(os.environ.get("TIEOUT_MODEL_TOKENS_PER_MINUTE") or 0),
-        seconds=arguments["seconds"],
-    )
-    return model
+    def ask_all(self, asked: list[list[dict[str, str]]]) -> None:
+        unique = {question_key(self.model.endpoint, question): question for question in asked}
+        # 상한을 넘은 것은 묻지 않는다. 앞의 것일수록 결과를 많이 바꾼다.
+        questions = dict(list(unique.items())[: MOST_QUESTIONS or None])
+        _say({"questions": len(questions)})
+        self._waiting = questions.keys() - self._known.keys()
+        self._asked = len(questions) - len(self._waiting)
+        self.model.ask_all(list(questions.values()), AT_ONCE)
+
+    def _keep(self, key: str, reply: Reply) -> None:
+        # 고쳐 달라고 되물은 것은 새 질문으로 세지 않는다.
+        self._asked += key in self._waiting
+        _say({"asked": self._asked, "key": key, "reply": asdict(reply)})
 
 
 def _known(arguments: dict[str, Any]) -> dict[str, Reply]:
@@ -175,15 +192,6 @@ def endpoint_of(name: str) -> Endpoint:
     if os.environ.get("TIEOUT_MODEL_KEY"):
         endpoint = endpoint.model_copy(update={"key_env": "TIEOUT_MODEL_KEY"})
     return endpoint
-
-
-def _attempts(found: Verification) -> Iterator[Attempt]:
-    # 같은 줄의 당기와 전기는 한 번 물은 답을 함께 쓴다.
-    unique = {id(e): e for e in found.explanations.values()}
-    for explanation in unique.values():
-        yield from explanation.attempts
-    for link in found.links:
-        yield from link.attempts
 
 
 if __name__ == "__main__":

@@ -12,10 +12,13 @@ import httpx
 import yaml
 from pydantic import BaseModel, ConfigDict
 
+from worker.harness.pace import Pace
+
 DAILY_LIMIT = "모델 서버의 하루 한도를 모두 씀"
 # 물을 것을 모으기만 했다(patience.Collector). 답을 받아 다시 하면 이어진다.
 COLLECTED = "물을 질문으로 모아 둠"
 STOPPED = "그만둔 질문"
+_UNTHOUGHT = "생각하지 않은 답"
 MODELS_FILE = Path(__file__).with_name("models.yaml")
 # 다시 묻기 전에 기다리는 시간은 두 배씩 늘려 여기까지. 붐비는 서버는 곧바로 거절한다.
 _LONGEST_WAIT = 20.0
@@ -25,6 +28,8 @@ _RETRY_AFTER = re.compile(r'(?:retry in |"retryDelay":\s*")([\d.]+)s')
 # Gemini의 OpenAI 호환 주소는 생각한 글을 답 앞에 붙여 보내기도 한다. 답이 아니라 떼어 낸다.
 _THOUGHT = re.compile(r"\A\s*<thought>.*?(?:</thought>|\Z)", re.DOTALL)
 _PER_DAY = re.compile(r"PerDay|per day")
+# 보내기 전에 어림하는 한 글자의 토큰 수. 실제 질문 26개는 0.57~0.72였다(2026-12-29).
+_TOKENS_PER_LETTER = 0.75
 # 생각이 길면 답 하나에 몇 분이 걸린다.
 _TIMEOUT = httpx.Timeout(600, connect=15)
 
@@ -33,7 +38,11 @@ class ModelError(Exception):
     """모델에서 답을 받지 못했다. 메시지에 보낸 내용을 담지 않는다."""
 
 
-class DailyLimitError(ModelError):
+class BusyError(ModelError):
+    """여러 번 물어도 모델 서버가 받지 않았다. 다른 질문도 마찬가지다."""
+
+
+class DailyLimitError(BusyError):
     """모델 서버의 하루 한도를 모두 썼다. 기다려도 오늘은 풀리지 않는다."""
 
 
@@ -89,9 +98,11 @@ class ChatModel:
         http: httpx.Client | None = None,
         sleep: Callable[[float], None] = time.sleep,
         is_wanted: Callable[[], bool] = lambda: True,
+        pace: Pace | None = None,
     ) -> None:
-        """is_wanted가 False이면 다시 묻기를 그만둔다."""
+        """is_wanted가 False이면 다시 묻기를 그만둔다. 여러 스레드가 함께 물어도 된다."""
         self.endpoint = endpoint
+        self.pace = pace or Pace(0)
         self._is_wanted = is_wanted
         self._http = http or httpx.Client(timeout=_TIMEOUT)
         self._sleep = sleep
@@ -114,12 +125,14 @@ class ChatModel:
             "max_tokens": self.endpoint.max_tokens,
             **self.endpoint.options,
         }
+        tokens = round(sum(len(m["content"]) for m in messages) * _TOKENS_PER_LETTER)
         problem = ""
         wait = 0.0
         for attempt in range(self.endpoint.max_attempts):
             if attempt:
                 self._sleep(max(min(5.0 * 2**attempt, _LONGEST_WAIT), min(wait, _LONGEST_TOLD)))
                 wait = 0.0
+            self.pace.wait(tokens)
             if not self._is_wanted():
                 raise ModelError(STOPPED)
             started = time.monotonic()
@@ -140,14 +153,17 @@ class ChatModel:
                 # 서버가 보낸 글에는 질문이 되풀이될 수 있어 상태 코드만 남긴다.
                 raise ModelError(f"HTTP {response.status_code}")
             reply = self._read(response, time.monotonic() - started)
+            if reply is not None and (used := reply.usage.get("prompt_tokens")):
+                self.pace.settle(tokens, used)
             if reply is not None and self.endpoint.think_token and not _has_thought(reply.usage):
-                problem = "생각하지 않은 답"
+                problem = _UNTHOUGHT
                 continue
             if reply is not None:
                 return reply
             # 업체 쪽 오류는 HTTP 200에 error만 담겨 오기도 한다.
             problem = "답이 없는 응답"
-        raise ModelError(f"{self.endpoint.max_attempts}번 실패 ({problem})")
+        failed = f"{self.endpoint.max_attempts}번 실패 ({problem})"
+        raise ModelError(failed) if problem == _UNTHOUGHT else BusyError(failed)
 
     def _read(self, response: httpx.Response, seconds: float) -> Reply | None:
         try:
