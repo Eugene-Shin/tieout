@@ -23,6 +23,9 @@
   max_attempts: 40
   options:
     reasoning_effort: high
+  # reasoning_effort만으로는 생각하지 않고 답할 때가 있다(2026-12-29, 여섯 번 중 네 번).
+  # Gemma 4의 생각 켜는 글자를 직접 붙인다. vLLM은 enable_thinking이면 알아서 붙인다.
+  think_token: "<|think|>\n"
 
 # 직접 띄운 vLLM. 학습한 모델은 LoRA를 병합해 여기에 올린다. 생각과 답을 나눠 받아야 한다.
 # vllm serve <모델> --served-model-name tieout --reasoning-parser gemma4

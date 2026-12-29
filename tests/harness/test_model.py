@@ -54,6 +54,53 @@ def test_the_request_carries_the_endpoint_options() -> None:
     assert "authorization" not in seen[0].headers
 
 
+def test_the_system_message_starts_with_the_think_token() -> None:
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, json={**BODY, "usage": {"total_tokens": 9}})
+
+    asked = [{"role": "system", "content": "지시"}, *ASKED]
+    endpoint = ENDPOINT.model_copy(update={"think_token": "<|think|>\n"})
+    chat(handler, endpoint).ask(asked)
+    assert json.loads(seen[0].content)["messages"] == [
+        {"role": "system", "content": "<|think|>\n지시"},
+        *ASKED,
+    ]
+    assert asked[0]["content"] == "지시"
+
+
+@pytest.mark.parametrize(
+    ("usage", "thought"),
+    [
+        # Gemini는 생각한 토큰을 합계에만 넣는다.
+        ({"prompt_tokens": 3, "completion_tokens": 5, "total_tokens": 90}, True),
+        ({"prompt_tokens": 3, "completion_tokens": 5, "total_tokens": 8}, False),
+        ({}, False),
+    ],
+)
+def test_an_answer_without_thinking_is_asked_again(usage: dict[str, int], thought: bool) -> None:
+    asked: list[httpx.Request] = []
+    good = {"prompt_tokens": 3, "completion_tokens": 5, "total_tokens": 100}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        asked.append(request)
+        return httpx.Response(200, json={**BODY, "usage": usage if len(asked) == 1 else good})
+
+    endpoint = ENDPOINT.model_copy(update={"think_token": "<|think|>\n"})
+    reply = chat(handler, endpoint).ask(ASKED)
+    assert len(asked) == (1 if thought else 2)
+    assert reply.usage["total_tokens"] > 8
+
+
+def test_a_model_that_never_thinks_gives_no_answer() -> None:
+    usage = {"prompt_tokens": 3, "completion_tokens": 5, "total_tokens": 8}
+    endpoint = ENDPOINT.model_copy(update={"think_token": "<|think|>\n"})
+    with pytest.raises(ModelError, match="생각하지 않은 답"):
+        chat(lambda _: httpx.Response(200, json={**BODY, "usage": usage}), endpoint).ask(ASKED)
+
+
 def test_the_key_comes_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     endpoint = ENDPOINT.model_copy(update={"key_env": "TEST_MODEL_KEY"})
     monkeypatch.delenv("TEST_MODEL_KEY", raising=False)
