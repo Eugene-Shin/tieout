@@ -1,5 +1,5 @@
 id: equity-component-balance
-version: 9
+version: 10
 description: 자본변동표에 실린 자본 구성요소의 기말 장부금액은 재무상태표의 같은 항목과 같아야 한다.
 # XBRL만으로는 태깅 오류와 실제 불일치를 구분할 수 없다. 그래서 body_labels로 공시 본문과 대조해
 # 본문에서도 두 금액이 다를 때만 "오류"로 확정한다. 본문이 없으면 "불일치 가능성"이다.

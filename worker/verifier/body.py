@@ -23,6 +23,9 @@ _OPENING_ROW = re.compile(r"\d{4}\.\d{2}\.\d{2} \(기초")
 # 주석 번호와 (결손금) 같은 괄호, 앞에 붙은 번호, 합계 표시는 같은 항목인지 가리는 데 쓰지 않는다.
 _DECORATION = re.compile(r"\([^)]*\)|\s|^(?:[ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩ]+|[IVX]+|\d+)\.|^연결|(?:합계|총계|소계)$")
 
+# 이미 공시한 기간의 금액을 나중에 고쳐 적었다고 밝히는 변동 내역의 이름.
+_RESTATEMENT = re.compile(r"소급|재작성|회계정책|오류의?수정")
+
 # 많이 더할수록 우연히 맞을 위험이 커진다.
 _MAX_SPLIT_COLUMNS = 3
 
@@ -119,6 +122,13 @@ def confirm_with_body(finding: Finding, rule: Rule, link: Link, body: FilingBody
             finding,
             f"차이가 자본변동표의 {parts} 금액과 같음. "
             "재무상태표의 한 줄을 여러 열로 나눈 것일 수 있음",
+            Cause.COVERAGE,
+        )
+    if row := _restatement(equity, block, left, right):
+        return _doubt(
+            finding,
+            f"차이가 자본변동표의 뒤 기간에 적힌 {row.label} 금액과 같음. "
+            "재무상태표만 소급 적용한 금액으로 다시 적은 것일 수 있음",
             Cause.COVERAGE,
         )
     if _is_rounding(equity, block, left, right):
@@ -251,13 +261,38 @@ def _values_of(name: str, amounts: Iterable[_Printed]) -> set[Decimal]:
     return {amount.value for amount in amounts if amount.name == name}
 
 
+def _restatement(
+    table: BodyTable, block: list[BodyRow], left: _Side, right: _Side
+) -> BodyRow | None:
+    """뒤 기간에 적힌 소급 적용이나 재작성 금액이 차이와 같으면 그 행.
+
+    앞 기간의 조정은 비교한 기말 잔액에 이미 들어 있다.
+    """
+    column = _column(table, block[-1], left)
+    gap = sum_intervals(
+        (right.interval(right.amount), left.interval(left.amount).scaled(Decimal(-1)))
+    )
+    for row in table.rows:
+        value = row.cells[column].value
+        name = "".join(row.label.split())
+        restated = row.line > block[-1].line and _RESTATEMENT.search(name)
+        if restated and value and Interval.of(value, table.precision).overlaps(gap):
+            return row
+    return None
+
+
+def _column(table: BodyTable, closing: BodyRow, side: _Side) -> int:
+    """비교한 기말 잔액이 있는 열."""
+    return next(
+        i
+        for i, cell in enumerate(closing.cells)
+        if side.amount.label == f"{closing.label} {table.columns[i]}" and cell.value is not None
+    )
+
+
 def _is_rounding(table: BodyTable, block: list[BodyRow], left: _Side, right: _Side) -> bool:
     """기말 잔액을 반올림한 변동 내역의 합으로 적으면 행마다 반 단위까지 어긋날 수 있다."""
-    column = next(
-        i
-        for i, cell in enumerate(block[-1].cells)
-        if left.amount.label == f"{block[-1].label} {table.columns[i]}" and cell.value is not None
-    )
+    column = _column(table, block[-1], left)
     movements = sum(1 for row in block[:-1] if row.cells[column].value)
     half_unit = left.interval(left.amount).half_width
     allowed = total((half_unit * movements, right.interval(right.amount).half_width))
