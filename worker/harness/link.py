@@ -32,7 +32,7 @@ class LinkState(StrEnum):
 
 @dataclass(frozen=True, slots=True)
 class Link:
-    """짝을 찾지 못한 본문 줄 하나를 모델에 물은 결과."""
+    """짝을 찾지 못한 본문 줄이나 주석 표의 한 자리를 모델에 물은 결과."""
 
     statement: Statement
     scope: Scope
@@ -43,7 +43,7 @@ class Link:
     candidates: int
     # 잇지 못한 까닭. 공시의 내용은 담지 않는다.
     reason: str = ""
-    # 모델이 고른 감사보고서 줄의 이름과 표에서의 번호.
+    # 모델이 고른 줄의 이름과 표에서의 번호.
     target: str = ""
     target_index: int | None = None
     # 모델이 쓴 문장. 확인하지 않는다.
@@ -109,6 +109,16 @@ def _ask(table: Table, index: int, model: Model, failure: str) -> Link:
         candidates=tuple(named[j] for j in offered),
     )
 
+    answered, number = ask_link(link, question, model)
+    if number is None:
+        return answered
+    j = offered[number]
+    return replace(answered, target=table.audited[j].label, target_index=j)
+
+
+def ask_link(link: Link, question: Question, model: Model) -> tuple[Link, int | None]:
+    """모델에 묻고 상태를 채운다. 후보를 골랐으면 몇 번째 후보인지도 돌려준다."""
+
     def check(content: str) -> tuple[MappingAnswer | None, tuple[str, ...]]:
         answer = parse(question, content)
         return answer, () if answer else (_PROBLEM,)
@@ -117,10 +127,9 @@ def _ask(table: Table, index: int, model: Model, failure: str) -> Link:
     if answer is None:
         reason = failure or f"모델의 답이 {len(attempts)}번 모두 확인을 통과하지 못함"
         state = LinkState.FAILED if failure else LinkState.UNCONFIRMED
-        return replace(link, state=state, reason=reason, attempts=attempts)
+        return replace(link, state=state, reason=reason, attempts=attempts), None
     answered = replace(link, text=answer.explanation, attempts=attempts)
     if answer.match is None:
-        return replace(answered, state=LinkState.NONE)
-    j = offered[question.candidate_ids.index(answer.match)]
-    label = table.audited[j].label
-    return replace(answered, state=LinkState.LINKED, target=label, target_index=j)
+        return replace(answered, state=LinkState.NONE), None
+    number = question.candidate_ids.index(answer.match)
+    return replace(answered, state=LinkState.LINKED), number

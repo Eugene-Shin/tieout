@@ -14,6 +14,7 @@ from worker.harness.coverage import CoverageExplainer
 from worker.harness.explain import Attempt, Explanation, Model, explain
 from worker.harness.link import Link, link_rows
 from worker.harness.model import Endpoint, ModelError, Reply
+from worker.harness.note_link import link_notes
 from worker.harness.trace import Trace
 from worker.normalize.schema import Normalized, normalize
 from worker.normalize.taxonomy import load_taxonomies
@@ -83,7 +84,7 @@ class Verification:
     findings: tuple[Finding, ...]
     # 모델에 원인이나 줄 묶음을 물을 지적만 있다. 판정은 findings의 것이고 여기서 바뀌지 않는다.
     explanations: Mapping[Finding, Explanation] = field(default_factory=dict)
-    # 코드가 감사보고서에서 짝을 찾지 못한 줄을 모델에 물은 결과. findings에는 넣지 않는다.
+    # 코드가 감사보고서나 주석에서 짝을 찾지 못한 줄을 모델에 물은 결과. findings에는 넣지 않는다.
     links: tuple[Link, ...] = ()
     gaps: tuple[Gap, ...] = ()
 
@@ -132,6 +133,10 @@ def verify_filing(
         for link in link_rows(audited, source.statements, source.audited, asked):
             links.append(link)
             _record_link(trace, model.endpoint, audited, link)
+        (noted,) = (rule for rule in rules if rule.check is Check.NOTE_AMOUNT)
+        for link in link_notes(noted, normalized.report, source.statements, source.notes, asked):
+            links.append(link)
+            _record_link(trace, model.endpoint, noted, link)
     return Verification(
         normalized,
         source.problem,
