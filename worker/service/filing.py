@@ -34,6 +34,7 @@ _CODES = {
 _TITLE_PERIOD = re.compile(r"\((\d{4})\.(\d{2})\)")
 _DOCUMENT_NAME = re.compile(r'<DOCUMENT-NAME ACODE="(\d+)"[^>]*>([^<]*)')
 _COMPANY_NAME = re.compile(r"<COMPANY-NAME[^>]*>([^<]*)")
+_LEGAL_FORM = re.compile(r"\(주\)|㈜|주식회사")
 
 
 def open_reports() -> list[str]:
@@ -127,8 +128,8 @@ def fetch(dart: Dart, rcept_no: str, title: str | None = None) -> Fetched:
             continue
         except DartError as error:
             raise _failed(error, missing) from None
-        name = company[1].strip() if company else "-"
-        return Fetched(rcept_no, name, title or document[2].strip(), xbrl, body)
+        name = _LEGAL_FORM.sub("", company[1]).strip() if company else ""
+        return Fetched(rcept_no, name or "-", title or document[2].strip(), xbrl, body)
     raise FetchFailed(missing)
 
 

@@ -1,0 +1,35 @@
+import { describe, expect, it } from "vitest";
+import { type CatalogRule, family, ruleRows, ruleText } from "./rules";
+
+const rule = (id: string, over: Partial<CatalogRule> = {}): CatalogRule => ({
+  id,
+  tier: "C",
+  highest: "불일치 가능성",
+  source: { document: "가이드라인", clause: "10쪽", url: "https://example.com" },
+  validFrom: "2023-01-01",
+  validTo: null,
+  reports: ["정보보호 공시"],
+  ...over,
+});
+
+describe("규칙 목록", () => {
+  it("기준이 바뀐 해마다 나눈 규칙은 한 줄로 보이고, 지금 등급으로 적용한 기간을 적는다", () => {
+    const rows = ruleRows([
+      rule("kisa-staff-ratio-before-2019", { tier: "D", validFrom: "2016-01-01", validTo: "2018-12-31" }),
+      rule("kisa-staff-ratio"),
+      rule("kisa-staff-ratio-2019", { validFrom: "2019-01-01", validTo: "2022-12-31" }),
+    ]);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ name: "정보보호 인력 비율", tier: "C", years: "2019년 ~ 현재" });
+  });
+
+  it("등급 순서로 놓는다", () => {
+    const rows = ruleRows([rule("note-unit"), rule("closing-cash-balance", { tier: "B" })]);
+    expect(rows.map((r) => r.tier)).toEqual(["B", "C"]);
+  });
+
+  it("모르는 규칙도 이름 대신 id로 보인다", () => {
+    expect(family("new-rule")).toBe("new-rule");
+    expect(ruleText("new-rule").name).toBe("new-rule");
+  });
+});

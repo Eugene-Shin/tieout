@@ -1,0 +1,85 @@
+import { ANONYMOUS, expect, MEMBER, problem, RESULT, test, verification } from "./api";
+
+const JOB = `/api/verifications/${verification().id}`;
+
+test("회사 이름을 골라 검증을 요청한다", async ({ page, api }) => {
+  api
+    .on("GET /api/companies", () => [{ corpCode: "00000001", name: "예시전자", stockCode: "000001" }])
+    .on("POST /api/verifications", () => ({ id: verification().id }))
+    .on(`GET ${JOB}`, () => verification())
+    .on(`GET ${JOB}/result`, () => RESULT);
+  await page.goto("/");
+  await page.getByRole("combobox", { name: "회사명" }).fill("예시");
+  await page.getByRole("option", { name: /예시전자/ }).click();
+  await page.getByRole("button", { name: "검증하기" }).click();
+  await expect(page).toHaveURL(/\/results\//);
+  expect(api.sent[0]!.body).toMatchObject({ company: "예시전자", corpCode: "00000001", report: "ANNUAL", withModel: false });
+});
+
+test("비워 두고 누르면 예시를 연다", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "검증하기" }).click();
+  await expect(page).toHaveURL(/\/example/);
+});
+
+test("접수번호가 짧으면 보내지 않고, 서버가 거절하면 이유를 보인다", async ({ page, api }) => {
+  api.on("POST /api/verifications", () => problem(429, "오늘 검증할 수 있는 건수를 모두 썼습니다."));
+  await page.goto("/");
+  await page.getByRole("button", { name: "접수번호" }).click();
+  await page.getByRole("textbox", { name: "접수번호" }).fill("2026");
+  await page.getByRole("button", { name: "검증하기" }).click();
+  await expect(page.getByText("접수번호 14자리를 입력해 주세요.")).toBeVisible();
+  expect(api.sent).toEqual([]);
+  await page.getByRole("textbox", { name: "접수번호" }).fill("20260318000001");
+  await page.getByRole("button", { name: "검증하기" }).click();
+  await expect(page.getByText("오늘 검증할 수 있는 건수를 모두 썼습니다.")).toBeVisible();
+});
+
+test("여러 건은 로그인한 뒤에 이어서 등록한다", async ({ page, api }) => {
+  api.on("POST /api/verifications/batch", () => undefined).on("GET /api/verifications", () => ({ items: [], total: 0, size: 20 }));
+  await page.goto("/?tab=many");
+  await page.getByLabel("회사명 (한 줄에 하나)").fill("예시전자\n예시화학\n예시전자\n");
+  await page.getByRole("button", { name: "2건 검증하기" }).click();
+  await expect(page.getByText("여러 건을 검증하려면 로그인이 필요합니다.")).toBeVisible();
+  expect(api.sent).toEqual([]);
+  api.session(MEMBER);
+  await page.goto("/list");
+  await expect.poll(() => api.sent.length).toBe(1);
+  expect(api.sent[0]!.body).toMatchObject({ targets: [{ company: "예시전자" }, { company: "예시화학" }] });
+});
+
+test("공시 전 파일은 결과를 보여 주고 새로 고치면 남기지 않는다", async ({ page, api }) => {
+  api.on("POST /api/uploads", () => RESULT);
+  await page.goto("/");
+  await page.getByRole("button", { name: "공시 전 파일" }).click();
+  await page.locator("input[type=file]").setInputFiles({ name: "xbrl.zip", mimeType: "application/zip", buffer: Buffer.from("PK") });
+  await page.getByRole("button", { name: "검증하기" }).click();
+  await expect(page).toHaveURL(/\/file/);
+  await expect(page.getByText(/파일은 삭제했습니다/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "AI 분석하기" })).toHaveCount(0);
+  expect(await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }]))).not.toContain("지적");
+  await page.reload();
+  await expect(page).toHaveURL(/\/$/);
+});
+
+test("읽지 못한 파일은 검증 불가와 이유를 보인다", async ({ page, api }) => {
+  api.on("POST /api/uploads", () => problem(422, "XBRL 파일을 읽을 수 없습니다."));
+  await page.goto("/");
+  await page.getByRole("button", { name: "공시 전 파일" }).click();
+  await page.locator("input[type=file]").setInputFiles({ name: "xbrl.zip", mimeType: "application/zip", buffer: Buffer.from("PK") });
+  await page.getByRole("button", { name: "검증하기" }).click();
+  await expect(page.locator("p[role=alert]")).toHaveText("검증 불가 XBRL 파일을 읽을 수 없습니다.");
+});
+
+test("서버에 닿지 않아도 예시는 열린다", async ({ page, api }) => {
+  api.on("GET /api/session", () => problem(503, "점검 중입니다."));
+  await page.goto("/");
+  await page.getByRole("link", { name: /으라차차전자/ }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("으라차차전자");
+});
+
+test("규칙마다 근거 문서를 보인다", async ({ page, api }) => {
+  api.session(ANONYMOUS);
+  await page.goto("/rules");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("규칙");
+});
