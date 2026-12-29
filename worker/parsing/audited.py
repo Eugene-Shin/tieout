@@ -37,7 +37,8 @@ _CURRENT = re.compile(r"\(당\)|당기")
 _PRIOR = re.compile(r"\(전\)|전기")
 _TERM = re.compile(r"제(\d+)")
 _NOT_COMPARED = re.compile(r"기초|[당전]\)?기?초|감사받지|검토받지")
-_PER_SHARE = re.compile(r"주당")
+# `지배주주당기순이익`과 `소유주당기순이익`은 주주의 당기순이익이라 주당이익이 아니다.
+_PER_SHARE = re.compile(r"주당(?!기)|(?<!지배주)(?<!기업주)(?<!회사주)(?<!소유)주당기")
 
 
 @dataclass(frozen=True, slots=True)
