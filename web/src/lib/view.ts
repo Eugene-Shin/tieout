@@ -433,3 +433,21 @@ export function modelProgress(
   const done = item.state === "RUNNING" && item.modelQuestions ? ` 질문 ${item.modelQuestions}개 중 ${item.modelAsked ?? 0}개 완료${left ? `, ${left} 남음` : ""}.` : "";
   return `AI 분석 중.${done} AI 서버가 붐비면 더 걸릴 수 있으며, ${closing}.`;
 }
+
+/** 다른 이름으로 적혀 있을 수 있어 AI가 찾아볼 계정과목. */
+export interface Unmatched {
+  place: string;
+  /** 앞의 몇 개. 나머지는 검증 불가 탭에 있다. */
+  names: string[];
+  count: number;
+}
+
+/** 까닭은 규칙 엔진(audited_amount.py, note_amount.py)이 적는 글과 같아야 한다. */
+export function unmatchedOf(result: Result): Unmatched | null {
+  const reasons = { 감사보고서: "감사보고서에서 같은 항목을 찾지 못함", 주석: "같은 금액이 실린 주석 표를 찾지 못함" };
+  for (const [place, reason] of Object.entries(reasons)) {
+    const row = result.unverifiable.find((found) => found.reason === reason);
+    if (row) return { place, names: row.items.slice(0, 3), count: row.count };
+  }
+  return null;
+}

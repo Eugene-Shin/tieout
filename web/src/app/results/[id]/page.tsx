@@ -35,7 +35,6 @@ export default function Page() {
     note,
     canAnalyze: !running && !shown.model,
     analysisFailed: Boolean(item.modelFailure),
-    showAd: true,
   };
   return <ResultView result={shown} info={info} />;
 }

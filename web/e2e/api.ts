@@ -109,6 +109,15 @@ export const RESULT = sample;
 /** AI 분석을 하지 않은 결과. */
 export const CODE_RESULT = { ...sample, model: null };
 
+/** 코드가 감사보고서에서 짝을 찾지 못한 계정과목이 있는 결과. */
+export const UNMATCHED_RESULT = {
+  ...CODE_RESULT,
+  unverifiable: [
+    { rule: "audited-statement-amount", reason: "감사보고서에서 같은 항목을 찾지 못함", count: 5, items: ["무형자산", "대여금", "보증금", "선급금", "미수금"] },
+    ...sample.unverifiable,
+  ],
+};
+
 /** 화면에 오류가 나거나 옆으로 넘치면 실패한다. */
 export const test = base.extend<{ api: FakeApi }>({
   api: [

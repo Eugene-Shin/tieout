@@ -10,7 +10,7 @@ const MAX_BYTES = 30 * 1024 * 1024;
 const MAX_TOTAL = 60 * 1024 * 1024;
 
 /** 공시 전 파일을 올린다. children은 맨 위의 설명, options는 버튼 위의 선택. */
-export function FileForm({ path, onDone, options, children }: { path: string; onDone: (result: Result, files: globalThis.File[]) => void; options?: ReactNode; children: ReactNode }) {
+export function FileForm({ path, offersModel = false, onDone, options, children }: { path: string; offersModel?: boolean; onDone: (result: Result, files: globalThis.File[]) => void; options?: ReactNode; children: ReactNode }) {
   const [files, setFiles] = useState<globalThis.File[]>([]);
   const [over, setOver] = useState(false);
   const [problem, setProblem] = useState("");
@@ -64,7 +64,7 @@ export function FileForm({ path, onDone, options, children }: { path: string; on
         <dt>지원 형식</dt>
         <dd>XBRL 압축 파일(zip), DART 편집기 파일(dsd), 정보보호 공시(xlsx). 사업보고서와 감사보고서를 함께 올리면 두 문서의 금액도 비교.</dd>
         <dt>검증 방식</dt>
-        <dd>규칙과 계산으로만 검증. AI 분석 제외.</dd>
+        <dd>{offersModel && session?.draftAnalysis ? "규칙과 계산으로 검증. AI 분석은 결과 화면에서 따로 동의할 때만." : "규칙과 계산으로만 검증. AI 분석 제외."}</dd>
         <dt>검증 결과</dt>
         <dd>목록에 저장하지 않음. 필요하면 결과 화면에서 내려받기.</dd>
       </dl>

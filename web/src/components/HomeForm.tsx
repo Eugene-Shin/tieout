@@ -43,7 +43,7 @@ export function HomeForm({ thisYear, counts }: { thisYear: number; counts: { iss
         <OngoingFile />
         {tab === "one" && <One thisYear={thisYear} counts={counts} />}
         {tab === "many" && <Many thisYear={thisYear} />}
-        {tab === "file" && <FileForm path="/api/uploads" onDone={(result, files) => {
+        {tab === "file" && <FileForm path="/api/uploads" offersModel onDone={(result, files) => {
           keepUploaded({ result, files });
           router.push("/file");
         }}>
