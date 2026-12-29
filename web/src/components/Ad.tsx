@@ -5,24 +5,12 @@ import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { useSession } from "./SessionProvider";
 
-/** 로그인하지 않은 사람에게 AI 분석을 알린다. */
-export function Ad({ onStart }: { onStart?: () => void }) {
+/** 로그인하지 않은 사람에게 AI 분석을 알린다. 닫은 것을 기억하지 않아 화면에 새로 들어오면 다시 보인다. */
+export function Ad({ onStart, onClose }: { onStart?: () => void; onClose?: () => void }) {
   const { session } = useSession();
   const path = usePathname();
   const [open, setOpen] = useState(true);
-  if (!session || session.logins || !session.modelReady || session.providers.length === 0) return null;
-  if (!open) {
-    return (
-      <div className="wrap">
-        <button type="button" className="ad-open" onClick={() => setOpen(true)}>
-          AI 분석 안내 보기
-          <svg width="14" height="9" viewBox="0 0 16 9" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-            <path d="M1 1l7 7 7-7" />
-          </svg>
-        </button>
-      </div>
-    );
-  }
+  if (!session || session.logins || !session.modelReady || session.providers.length === 0 || !open) return null;
   return (
     <div className="wrap">
       <aside className="ad" aria-label="AI 분석 안내">
@@ -64,7 +52,7 @@ export function Ad({ onStart }: { onStart?: () => void }) {
         <Link href={`/login?next=${encodeURIComponent(path)}`} className="ad-go" onClick={onStart}>
           로그인하고 AI 분석 받기
         </Link>
-        <button type="button" className="ad-close" aria-label="광고 닫기" onClick={() => setOpen(false)}>
+        <button type="button" className="ad-close" aria-label="광고 닫기" onClick={() => { setOpen(false); onClose?.(); }}>
           <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
             <path d="M2 2l12 12M14 2L2 14" />
           </svg>
