@@ -18,7 +18,7 @@ CODE_TIMEOUT = 180
 # 모델에 줄을 하나씩 물어 오래 걸린다. 묻는 줄이 많은 공시는 한 시간 안에 끝나지 않을 수 있다.
 MODEL_TIMEOUT = 3600
 # 자식 프로세스에 넘기는 환경 변수. 나머지는 넘기지 않는다.
-_PASSED = ("PATH", "LANG", "LC_ALL", "TZ")
+_PASSED = ("PATH", "LANG", "LC_ALL", "TZ", "TIEOUT_REPORTS")
 _MODEL_PASSED = ("TIEOUT_MODEL_URL", "TIEOUT_MODEL_KEY", "SSL_CERT_FILE", "HTTPS_PROXY")
 
 

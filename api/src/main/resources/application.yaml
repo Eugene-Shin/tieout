@@ -55,6 +55,8 @@ management:
         include: health
 
 tieout:
+  # 받는 보고서: ANNUAL, HALF, Q1, Q3. 반기와 분기는 오탐을 확인한 뒤에 연다. 워커의 값과 같아야 한다.
+  reports: ${TIEOUT_REPORTS:ANNUAL}
   # 하루 한도. 하루는 한국 시각 0시에 바뀐다.
   # 로그인하지 않은 사람은 브라우저와 주소(IPv6는 /64)로 함께 센다.
   anonymous-daily: ${TIEOUT_ANONYMOUS_DAILY:20}

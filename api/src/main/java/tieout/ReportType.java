@@ -1,4 +1,4 @@
-package tieout.verification;
+package tieout;
 
 /** 정기보고서의 종류. 워커의 worker/service/filing.py와 이름이 같아야 한다. */
 public enum ReportType {
@@ -13,7 +13,7 @@ public enum ReportType {
         this.title = title;
     }
 
-    String title() {
+    public String title() {
         return title;
     }
 }

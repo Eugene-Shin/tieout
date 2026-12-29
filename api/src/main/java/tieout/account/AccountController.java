@@ -3,6 +3,7 @@ package tieout.account;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -14,7 +15,9 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import tieout.Limits;
 import tieout.Problem;
+import tieout.ReportType;
 import tieout.account.Accounts.Login;
 import tieout.usage.AccountUsage;
 import tieout.usage.ModelBudget;
@@ -31,10 +34,11 @@ class AccountController {
     private final VisitorUsage visitors;
     private final AccountUsage usage;
     private final ModelBudget budget;
+    private final Limits limits;
     private final FindByIndexNameSessionRepository<? extends Session> sessions;
 
     AccountController(Accounts accounts, LoginSettings settings, LoginHandler handler, Unlinker unlinker,
-            VisitorUsage visitors, AccountUsage usage, ModelBudget budget,
+            VisitorUsage visitors, AccountUsage usage, ModelBudget budget, Limits limits,
             FindByIndexNameSessionRepository<? extends Session> sessions) {
         this.accounts = accounts;
         this.settings = settings;
@@ -43,6 +47,7 @@ class AccountController {
         this.visitors = visitors;
         this.usage = usage;
         this.budget = budget;
+        this.limits = limits;
         this.sessions = sessions;
     }
 
@@ -53,11 +58,12 @@ class AccountController {
      * @param providers 쓸 수 있는 로그인 서비스
      * @param pending 새 계정을 만들지 연결할지 아직 고르지 않은 로그인
      * @param modelReady 지금 AI 분석을 받을 수 있는지
+     * @param reports 지금 받는 보고서
      * @param code 오늘 남은 검증
      * @param model 오늘 남은 AI 분석. 로그인하지 않았으면 null
      */
     record SessionView(List<Login> logins, List<Provider> providers, Provider pending, boolean modelReady,
-            Usage code, Usage model) {
+            Set<ReportType> reports, Usage code, Usage model) {
     }
 
     /** 로그인 서비스에 연결 해제를 알리지 못한 것들. */
@@ -68,9 +74,10 @@ class AccountController {
     SessionView session(@AuthenticationPrincipal UUID account, HttpServletRequest request) {
         Provider pending = LoginAttempt.pending(request).map(Identity::provider).orElse(null);
         return account == null
-                ? new SessionView(null, settings.providers(), pending, budget.isOpen(), visitors.of(request), null)
+                ? new SessionView(null, settings.providers(), pending, budget.isOpen(), limits.reports(),
+                        visitors.of(request), null)
                 : new SessionView(accounts.logins(account), settings.providers(), null, budget.isOpen(),
-                        usage.code(account), usage.model(account));
+                        limits.reports(), usage.code(account), usage.model(account));
     }
 
     /** 처음 보는 로그인으로 새 계정을 만든다. */

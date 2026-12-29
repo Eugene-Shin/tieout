@@ -1,5 +1,6 @@
 """요청한 공시를 찾아 OpenDART에서 받는다."""
 
+import os
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass
@@ -17,6 +18,12 @@ from worker.collectors.opendart import (
 from worker.parsing.document import DocumentFormatError, read_document
 
 _DETAIL = {"ANNUAL": "A001", "HALF": "A002", "Q1": "A003", "Q3": "A003"}
+_TITLES = {
+    "ANNUAL": "사업보고서",
+    "HALF": "반기보고서",
+    "Q1": "1분기보고서",
+    "Q3": "3분기보고서",
+}
 # 본문에 적힌 보고서 종류. 1분기와 3분기는 같은 번호를 쓰는 공시가 있어 둘 다 받아 본다.
 _CODES = {
     "11011": (ReportCode.ANNUAL,),
@@ -27,6 +34,15 @@ _CODES = {
 _TITLE_PERIOD = re.compile(r"\((\d{4})\.(\d{2})\)")
 _DOCUMENT_NAME = re.compile(r'<DOCUMENT-NAME ACODE="(\d+)"[^>]*>([^<]*)')
 _COMPANY_NAME = re.compile(r"<COMPANY-NAME[^>]*>([^<]*)")
+
+
+def open_reports() -> list[str]:
+    """지금 받는 보고서. 반기와 분기는 오탐을 확인한 뒤에 연다. API 서버의 설정과 같아야 한다."""
+    return os.environ.get("TIEOUT_REPORTS", "ANNUAL").split(",")
+
+
+def not_open() -> str:
+    return f"지금은 {', '.join(_TITLES[name] for name in open_reports())}만 검증할 수 있습니다."
 
 
 class FetchFailed(Exception):
@@ -101,8 +117,8 @@ def fetch(dart: Dart, rcept_no: str, title: str | None = None) -> Fetched:
         raise FetchFailed("공시 원문을 읽지 못했습니다.") from None
     document, company = _DOCUMENT_NAME.search(text), _COMPANY_NAME.search(text)
     codes = _CODES.get(document[1]) if document else None
-    if document is None or codes is None:
-        raise FetchFailed("사업보고서, 반기보고서, 분기보고서만 검증할 수 있습니다.")
+    if document is None or codes is None or codes[0].name not in open_reports():
+        raise FetchFailed(not_open())
     missing = "재무제표 원본(XBRL)이 없는 공시입니다."
     for code in codes:
         try:

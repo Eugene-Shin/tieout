@@ -7,6 +7,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tieout.Limits;
 import tieout.Problem;
+import tieout.ReportType;
 import tieout.company.Companies;
 import tieout.company.Companies.Company;
 import tieout.usage.AccountUsage;
@@ -99,6 +100,11 @@ class VerificationService {
     private Company company(Target target) {
         if (target.rceptNo() != null) {
             return null;
+        }
+        if (!limits.reports().contains(target.report())) {
+            throw new Problem(HttpStatus.UNPROCESSABLE_CONTENT, "지금은 "
+                    + String.join(", ", limits.reports().stream().sorted().map(ReportType::title).toList())
+                    + "만 검증할 수 있습니다.");
         }
         List<Company> found = target.corpCode() == null
                 ? companies.named(target.company())
