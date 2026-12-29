@@ -59,3 +59,14 @@ def test_repository_mappings_load() -> None:
     assert reference.definition_differs == frozenset()
     old = taxonomies["2019-10-01"]
     assert old.renamed["dart_OtherCurrentAssets"] == "ifrs-full_OtherCurrentAssets"
+
+
+def test_december_2026_mapping_only_adds_items() -> None:
+    taxonomies = {t.version: t for t in load_taxonomies(ROOT)}
+    new, before = taxonomies["2026-12-01"], taxonomies["2026-01-31"]
+    assert new.namespaces["http://dart.fss.or.kr/taxonomy/2026-12-01/ifrs/dart"] == "dart"
+    assert (new.renamed, new.definition_differs) == (before.renamed, before.definition_differs)
+    added = new.not_in_reference - before.not_in_reference
+    assert before.not_in_reference <= new.not_in_reference
+    assert len(added) == 8
+    assert "dart_OfficiallyAssessedLandPriceWhenEntityAppliesCostModel" in added

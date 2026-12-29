@@ -26,6 +26,10 @@ BASE_URL = "https://dart.fss.or.kr/Resource/Taxonomy/ifrs"
 # 버전마다 이름공간이 다른 스키마와 표준 접두어. 새 버전은 여기에 더한다.
 _IFRS_2010 = {"ifrs-cor_2010-04-30.xsd": "ifrs-full"}
 _IFRS_2021 = {"full_ifrs/full_ifrs-cor_2021-03-24.xsd": "ifrs-full"}
+_IFRS_2024 = {
+    "full_ifrs/full_ifrs-cor_2024-03-27.xsd": "ifrs-full",
+    "deprecated/full_ifrs-depr_2024-03-27.xsd": "ifrs-full",
+}
 IFRS_SCHEMAS: dict[str, dict[str, str]] = {
     "2012-01-27": _IFRS_2010,
     "2013-02-01": _IFRS_2010,
@@ -35,10 +39,8 @@ IFRS_SCHEMAS: dict[str, dict[str, str]] = {
     "2019-10-01": {"full_ifrs-cor_2019-03-27.xsd": "ifrs-full"},
     "2022-12-01": _IFRS_2021,
     "2024-06-30": _IFRS_2021,
-    "2026-01-31": {
-        "full_ifrs/full_ifrs-cor_2024-03-27.xsd": "ifrs-full",
-        "deprecated/full_ifrs-depr_2024-03-27.xsd": "ifrs-full",
-    },
+    "2026-01-31": _IFRS_2024,
+    "2026-12-01": _IFRS_2024,
 }
 REFERENCE_LABELS = "labels/lab_full_ifrs-en_2021-03-24.xml"
 
