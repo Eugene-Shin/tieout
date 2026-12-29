@@ -13,4 +13,14 @@
     <Class name="tieout.account.LoginHandler"/>
     <Bug pattern="UNVALIDATED_REDIRECT"/>
   </Match>
+  <!-- 옮겨 갈 주소는 우리 화면이거나 앱의 설명 문서에 적힌 것과 같은지 확인한 값이다(ConnectConfig.check). -->
+  <Match>
+    <Class name="tieout.connect.ConnectReplies"/>
+    <Bug pattern="UNVALIDATED_REDIRECT"/>
+  </Match>
+  <!-- 이미 DB에서 찾은 해시 가운데 어느 것인지 고를 뿐이라 걸린 시간으로 알아낼 것이 없다. -->
+  <Match>
+    <Class name="tieout.connect.HashedAuthorizations"/>
+    <Bug pattern="UNSAFE_HASH_EQUALS"/>
+  </Match>
 </FindBugsFilter>

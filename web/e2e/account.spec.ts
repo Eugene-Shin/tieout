@@ -76,3 +76,74 @@ test("계정 삭제는 한 번 더 묻고, 실패하면 이유를 보인다", as
   await expect(page.getByText("삭제하지 못했습니다.")).toBeVisible();
   expect(api.sent).toEqual([{ method: "DELETE", path: "/api/account", body: null, csrf: "csrf-token" }]);
 });
+
+test("앱을 연결할지 물을 때 앱의 주소와 돌아갈 곳을 보인다", async ({ page, api }) => {
+  let sent = "";
+  await page.route("**/oauth2/authorize", (route) => {
+    sent = route.request().postData() ?? "";
+    return route.fulfill({ status: 302, headers: { Location: "http://localhost:3999/callback?code=x" } });
+  });
+  await page.route("http://localhost:3999/**", (route) => route.fulfill({ contentType: "text/html; charset=utf-8", body: "<p>돌아옴" }));
+  const app = { clientId: "https://app.example.com/a.json", name: "예시 앱", appHost: "app.example.com" };
+  api.session(MEMBER).on("GET /api/connect", (request) => {
+    expect(new URL(request.url()).searchParams.get("state")).toBe("a+b=");
+    return { ...app, redirectHost: "localhost", local: true, scopes: ["read", "verify"] };
+  });
+  const response = await page.goto("/connect?client_id=x&scope=verify&state=a%2Bb%3D");
+  // 다른 사이트가 이 화면을 끼워 넣고 누르게 할 수 없다.
+  expect(response?.headers()["content-security-policy"]).toContain("frame-ancestors 'none'");
+  await expect(page.getByText("app.example.com의 앱이 내 계정에")).toBeVisible();
+  await expect(page.getByText("이 컴퓨터 (localhost)")).toBeVisible();
+  await expect(page.getByText("다른 프로그램이 이 앱인 척할 수 있습니다.")).toBeVisible();
+  await page.getByRole("checkbox", { name: /검증 실행/ }).uncheck();
+  await page.getByRole("button", { name: "연결 허용" }).click();
+  await expect(page.getByText("돌아옴")).toBeVisible();
+  expect([...new URLSearchParams(sent)]).toEqual([
+    ["client_id", app.clientId],
+    ["state", "a+b="],
+    ["scope", "read"],
+  ]);
+});
+
+test("앱 연결을 취소하면 권한 없이 답한다", async ({ page, api }) => {
+  let sent = "";
+  await page.route("**/oauth2/authorize", (route) => {
+    sent = route.request().postData() ?? "";
+    return route.fulfill({ contentType: "text/html; charset=utf-8", body: "<p>취소됨" });
+  });
+  api.session(MEMBER).on("GET /api/connect", () => ({ clientId: "https://a.example/x", name: "앱", appHost: "a.example", redirectHost: "a.example", local: false, scopes: ["read", "verify"] }));
+  await page.goto("/connect?state=s");
+  await page.getByRole("button", { name: "취소" }).click();
+  await expect(page.getByText("취소됨")).toBeVisible();
+  expect(new URLSearchParams(sent).has("scope")).toBe(false);
+});
+
+test("연결할 수 없는 앱이면 이유를 보인다", async ({ page }) => {
+  await page.goto("/connect?error=app");
+  await expect(page.getByText("앱의 정보를 확인할 수 없어 연결하지 않았습니다.")).toBeVisible();
+  await expect(page.getByRole("button")).toHaveCount(0);
+});
+
+test("앱을 연결하러 와서 로그인하면 연결로 돌아간다", async ({ page, api }) => {
+  await page.route("**/oauth2/authorize?**", (route) => route.fulfill({ contentType: "text/html; charset=utf-8", body: "<p>이어서 연결" }));
+  await page.goto("/login?next=%2Foauth2%2Fauthorize%3Fclient_id%3Dx");
+  await expect(page.getByText("앱을 연결하려면 로그인이 필요합니다.")).toBeVisible();
+  api.session(MEMBER);
+  await page.reload();
+  await expect(page.getByText("이어서 연결")).toBeVisible();
+});
+
+test("계정에서 연결된 앱을 해제한다", async ({ page, api }) => {
+  const app = { id: "https://app.example.com/a.json", name: "예시 앱", host: "app.example.com", connectedAt: "2026-12-29T00:00:00Z" };
+  api
+    .session(MEMBER)
+    .on("GET /api/account/apps", () => [app])
+    .on("DELETE /api/account/apps", (request) => {
+      expect(new URL(request.url()).searchParams.get("id")).toBe(app.id);
+      api.on("GET /api/account/apps", () => []);
+    });
+  await page.goto("/account");
+  await expect(page.getByText("http://localhost:3100/mcp")).toBeVisible();
+  await page.getByRole("button", { name: "app.example.com 연결 해제" }).click();
+  await expect(page.getByText("예시 앱")).toHaveCount(0);
+});

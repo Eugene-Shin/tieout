@@ -4,7 +4,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useSession } from "@/components/SessionProvider";
 import { loginHref, PROVIDER_NAMES } from "@/components/SocialButton";
-import { call, messageOf, type Provider } from "@/lib/api";
+import { type App, call, messageOf, type Provider } from "@/lib/api";
+import { useGet } from "@/lib/useGet";
 
 const LOGIN_ERRORS: Record<string, string> = {
   taken: "다른 Tieout 계정에 연결된 로그인입니다.",
@@ -19,6 +20,7 @@ export default function Page() {
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const logins = session?.logins;
+  const apps = useGet<App[]>(logins ? "/api/account/apps" : null);
   useEffect(() => {
     if (session && !session.logins) router.replace("/login?next=/account");
   }, [session, router]);
@@ -41,6 +43,11 @@ export default function Page() {
         setMessage(`Tieout에서는 해제했습니다. ${PROVIDER_NAMES[provider]}의 연결은 ${PROVIDER_NAMES[provider]} 설정에서 직접 끊어 주세요.`);
       }
       refresh();
+    });
+  const removeApp = (id: string) =>
+    run(async () => {
+      await call<void>(`/api/account/apps?id=${encodeURIComponent(id)}`, { method: "DELETE" });
+      apps.reload();
     });
   // 남은 화면에 앞사람의 내용이 없게 새로 연다.
   // eslint-disable-next-line @next/next/no-location-assign-relative-destination
@@ -102,6 +109,23 @@ export default function Page() {
                 </div>
               ),
           )}
+          <h2 className="setting-title">연결된 앱</h2>
+          {apps.error && <p className="problem">{apps.error.message}</p>}
+          {apps.data?.map((app) => (
+            <div key={app.id} className="setting">
+              <span>
+                {app.host}
+                <small>{app.name}</small>
+              </span>
+              <button type="button" className="button" disabled={busy} aria-label={`${app.host} 연결 해제`} onClick={() => removeApp(app.id)}>
+                해제
+              </button>
+            </div>
+          ))}
+          <p className="app-address">
+            MCP를 지원하는 AI 앱에 아래 주소를 추가하면 대화에서 공시를 검증할 수 있습니다.
+            <code>{location.origin}/mcp</code>
+          </p>
           <h2 className="setting-title">계정 삭제</h2>
           {confirming ? (
             <div className="confirm">

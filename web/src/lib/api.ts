@@ -21,6 +21,14 @@ export interface Session {
   model: Usage | null;
 }
 
+/** 내 계정에 연결한 앱. name은 앱이 스스로 적은 이름이다. */
+export interface App {
+  id: string;
+  name: string;
+  host: string;
+  connectedAt: string;
+}
+
 export interface Company {
   corpCode: string;
   name: string;
