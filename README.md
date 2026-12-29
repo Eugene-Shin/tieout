@@ -104,4 +104,5 @@ XBRL 금액이 공시 원본과 다른 공시는 두 단계로 찾는다. XBRL�
 | `web/` | Next.js 화면([설명](web/README.md)) | 동작 |
 | `worker/service/` | 대기열의 검증 요청을 처리하는 워커, 공시 전 파일 검증 | 동작 |
 | `api/` | Spring Boot 백엔드와 MCP 서버([설명](api/README.md)) | 동작 |
+| `compose.yaml`, `deploy/` | 서버 한 대에 모두 띄우는 설정([설명](docs/service.md)) | 동작 |
 | `eval/` | 평가 | 준비됨 |
