@@ -1,0 +1,143 @@
+# AWS에 배포한다. 저절로 돌지 않고 사람이 고를 때만 돈다. 쓰는 법은 docs/deploy.md.
+name: deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: 할 일
+        type: choice
+        options: [plan, apply, release, start, stop, destroy]
+        default: plan
+      version:
+        description: release에서 되돌릴 커밋 해시(40자). 비우면 main의 최신
+        type: string
+        default: ""
+      confirm:
+        description: destroy는 서버와 백업을 모두 지운다. tieout이라고 적어야 돈다
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+  id-token: write
+
+# 두 배포가 겹치지 않게 한다. 도는 것은 끊지 않는다.
+concurrency:
+  group: deploy
+
+env:
+  AWS_REGION: ap-southeast-2
+
+jobs:
+  terraform:
+    if: github.ref == 'refs/heads/main' && contains(fromJSON('["plan", "apply", "destroy"]'), inputs.action)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: infra/aws
+    env:
+      TF_IN_AUTOMATION: "1"
+      TF_INPUT: "0"
+      TF_VAR_domain: ${{ vars.TIEOUT_DOMAIN }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.17.3
+          terraform_wrapper: false
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          mask-aws-account-id: true
+      - run: terraform init -lockfile=readonly -backend-config="bucket=tieout-state-$(aws sts get-caller-identity --query Account --output text)"
+      - if: inputs.action != 'destroy'
+        run: terraform plan -out=tfplan
+      - if: inputs.action == 'apply'
+        run: terraform apply tfplan
+      # 지우지 못하게 막아 둔 것을 먼저 푼다.
+      - if: inputs.action == 'destroy' && inputs.confirm == 'tieout'
+        run: |
+          terraform apply -auto-approve -var protected=false
+          terraform destroy -auto-approve -var protected=false
+
+  release:
+    if: github.ref == 'refs/heads/main' && inputs.action == 'release'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      VERSION: ${{ inputs.version || github.sha }}
+    steps:
+      - run: '[[ "$VERSION" =~ ^[0-9a-f]{40}$ ]]'
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.VERSION }}
+          fetch-depth: 0
+          persist-credentials: false
+      # main에 병합된 적이 있는 커밋만 올린다.
+      - run: git merge-base --is-ancestor "$VERSION" origin/main
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          mask-aws-account-id: true
+      - name: 이미지와 배포 파일 올리기
+        run: |
+          account=$(aws sts get-caller-identity --query Account --output text)
+          registry="$account.dkr.ecr.$AWS_REGION.amazonaws.com"
+          aws ecr get-login-password | docker login --username AWS --password-stdin "$registry"
+          push() { # 이름, docker build에 줄 값. 이미 있는 버전은 다시 짓지 않는다.
+            image="$registry/tieout/$1:$VERSION"
+            shift
+            docker manifest inspect "$image" > /dev/null 2>&1 && return
+            docker build -t "$image" "$@"
+            docker push -q "$image"
+          }
+          push api api
+          push web web
+          push worker -f worker/Dockerfile .
+          git archive "$VERSION" compose.yaml deploy infra/server | gzip |
+            aws s3 cp --only-show-errors - "s3://tieout-data-$account/releases/$VERSION.tar.gz"
+      - name: 서버에서 띄우기
+        env:
+          PRIVATE: ${{ github.event.repository.private }}
+        run: |
+          server=$(aws ec2 describe-instances --filters Name=tag:Project,Values=tieout Name=instance-state-name,Values=running \
+            --query 'Reservations[].Instances[].InstanceId' --output text)
+          [ -n "$server" ] || { echo "켜진 서버가 없다. start를 먼저 돌린다." >&2; exit 1; }
+          command=$(aws ssm send-command --document-name tieout-deploy --instance-ids "$server" \
+            --parameters "Version=$VERSION" --query Command.CommandId --output text)
+          for _ in $(seq 250); do
+            sleep 10
+            status=$(aws ssm get-command-invocation --command-id "$command" --instance-id "$server" --query Status --output text)
+            case "$status" in Pending | InProgress | Delayed) ;; *) break ;; esac
+          done
+          # 공개 저장소의 실행 기록은 누구나 본다. 그때는 서버의 기록이 섞인 출력을 싣지 않는다.
+          output='[StandardOutputContent, StandardErrorContent]'
+          [ "$PRIVATE" = true ] || output=StandardOutputContent
+          aws ssm get-command-invocation --command-id "$command" --instance-id "$server" --query "$output" --output text
+          [ "$status" = Success ]
+
+  # 서버를 켜고 끈다. 꺼진 동안에는 디스크와 고정 IP 값만 든다.
+  power:
+    if: github.ref == 'refs/heads/main' && contains(fromJSON('["start", "stop"]'), inputs.action)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          mask-aws-account-id: true
+      - env:
+          ACTION: ${{ inputs.action }}
+        run: |
+          server=$(aws ec2 describe-instances --filters Name=tag:Project,Values=tieout \
+            Name=instance-state-name,Values=running,stopped --query 'Reservations[].Instances[].InstanceId' --output text)
+          aws ec2 "$ACTION-instances" --instance-ids "$server" > /dev/null
+          if [ "$ACTION" = start ]; then state=running; else state=stopped; fi
+          aws ec2 wait "instance-$state" --instance-ids "$server"

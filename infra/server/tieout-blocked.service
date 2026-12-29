@@ -1,0 +1,10 @@
+[Unit]
+Description=Tieout blocked country list
+After=docker.service network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/tieout/current
+ExecStart=/bin/sh infra/server/blocked.sh
+# caddy reload는 목록이 길어 메모리 한도를 넘기도 한다. 1초쯤 끊기지만 다시 켠다.
+ExecStart=/bin/sh -c '. infra/server/lib.sh; compose restart proxy'

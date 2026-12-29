@@ -1,0 +1,9 @@
+[Unit]
+Description=Tieout blocked country list every Monday at 03:10 KST
+
+[Timer]
+OnCalendar=Mon *-*-* 03:10:00 Asia/Seoul
+Persistent=true
+
+[Install]
+WantedBy=timers.target

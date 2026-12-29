@@ -1,0 +1,47 @@
+# 공개 전 배포용. deploy/Caddyfile과 다른 점은 세 가지다.
+# 1. 사이트 비밀번호를 아는 사람만 들어온다.
+# 2. MCP와 앱 연결 주소를 열지 않는다. 보안 점검이 끝난 뒤에 연다.
+# 3. 유럽경제지역·스위스·영국에서는 비밀번호를 묻기 전에 막는다(blocked.sh). 인증서를 받는 요청은 막지 않는다.
+{
+	order respond before basic_auth
+	servers {
+		timeouts {
+			read_header 10s
+			read_body 2m
+		}
+	}
+}
+
+{$TIEOUT_DOMAIN} {
+	header Strict-Transport-Security "max-age=31536000"
+	header X-Robots-Tag "noindex"
+	import /etc/caddy/blocked/ranges.caddy
+	respond @blocked "This service is not available in the EEA, Switzerland or the UK." 451
+	basic_auth {
+		tieout {$TIEOUT_SITE_HASH}
+	}
+	@upload path /api/uploads /api/analyses /api/drafts/*
+	request_body @upload {
+		max_size 62MiB
+	}
+	@small not path /api/uploads /api/analyses /api/drafts/*
+	request_body @small {
+		max_size 1MB
+	}
+	@closed path /mcp /mcp/* /oauth2/authorize /oauth2/token /oauth2/revoke /.well-known/oauth-* /connect /connect/* /api/connect
+	handle @closed {
+		respond 404
+	}
+	@api path /api/* /oauth2/* /login/oauth2/*
+	handle @api {
+		reverse_proxy api:8080 {
+			header_up -Authorization
+		}
+	}
+	handle {
+		encode
+		reverse_proxy web:3000 {
+			header_up -Authorization
+		}
+	}
+}

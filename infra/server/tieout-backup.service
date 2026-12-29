@@ -1,0 +1,7 @@
+[Unit]
+Description=Tieout DB backup
+After=docker.service snapd.service
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh /opt/tieout/current/infra/server/backup.sh

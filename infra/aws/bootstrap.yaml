@@ -1,0 +1,345 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Tieout deployment foundation. Create once in the console before the first Terraform run.
+  Terraform state bucket, keyless GitHub Actions login, budget alert.
+
+# 테라폼이 상태를 둘 곳과 로그인할 권한은 테라폼이 스스로 만들 수 없어 여기서 한 번 만든다.
+# 비밀 값은 넣지 않는다. 쓰는 법은 docs/deploy.md.
+
+Parameters:
+  AlertEmail:
+    Type: String
+    NoEcho: true
+    AllowedPattern: "[^@ ]+@[^@ ]+"
+    Description: Email that receives cost alerts
+  MonthlyBudgetUsd:
+    Type: Number
+    Default: 95
+    Description: Alerts when monthly usage goes over this, credits included
+  CreditsUsd:
+    Type: Number
+    Default: 200
+    Description: Free Tier credits you received. Alerts when 50, 25 and 10 percent are left
+  # 이름을 바꾼 저장소가 같은 이름으로 남의 것이 되어도 열리지 않게 번호까지 맞춘다.
+  GitHubSubject:
+    Type: String
+    Default: repo:Eugene-Shin@97740420/tieout@1514909241:ref:refs/heads/main
+    Description: Only workflows on this branch can sign in
+
+Resources:
+  StateBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Sub tieout-state-${AWS::AccountId}
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: {SSEAlgorithm: AES256}
+      VersioningConfiguration: {Status: Enabled}
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules: [{ObjectOwnership: BucketOwnerEnforced}]
+      LifecycleConfiguration:
+        Rules:
+          - Id: old-state
+            Status: Enabled
+            NoncurrentVersionExpiration: {NoncurrentDays: 90}
+
+  StateBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref StateBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: HttpsOnly
+            Effect: Deny
+            Principal: "*"
+            Action: s3:*
+            Resource: [!GetAtt StateBucket.Arn, !Sub "${StateBucket.Arn}/*"]
+            Condition: {Bool: {aws:SecureTransport: "false"}}
+
+  GitHub:
+    Type: AWS::IAM::OIDCProvider
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList: [sts.amazonaws.com]
+
+  # 서버가 가질 수 있는 권한의 끝. 배포 역할이 서버 역할에 무엇을 붙여도 이보다 넓어지지 않는다.
+  ServerBoundary:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      ManagedPolicyName: tieout-server-boundary
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: SessionManager
+            Effect: Allow
+            Action:
+              - ssm:UpdateInstanceInformation
+              - ssm:ListAssociations
+              - ssm:ListInstanceAssociations
+              - ssm:GetDocument
+              - ssm:DescribeDocument
+              - ssm:UpdateInstanceAssociationStatus
+              - ssmmessages:*
+              - ec2messages:*
+            Resource: "*"
+          - Sid: Settings
+            Effect: Allow
+            Action: [ssm:GetParametersByPath]
+            Resource: !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/tieout/*
+          - Sid: DecryptSettings
+            Effect: Allow
+            Action: [kms:Decrypt]
+            Resource: !Sub arn:aws:kms:${AWS::Region}:${AWS::AccountId}:key/*
+            Condition:
+              StringEquals: {kms:ViaService: !Sub "ssm.${AWS::Region}.amazonaws.com"}
+          - Sid: Images
+            Effect: Allow
+            Action: [ecr:BatchGetImage, ecr:GetDownloadUrlForLayer, ecr:BatchCheckLayerAvailability]
+            Resource: !Sub arn:aws:ecr:${AWS::Region}:${AWS::AccountId}:repository/tieout/*
+          - Sid: ImageLogin
+            Effect: Allow
+            Action: [ecr:GetAuthorizationToken]
+            Resource: "*"
+          - Sid: ReleasesAndBackups
+            Effect: Allow
+            Action: [s3:GetObject, s3:PutObject]
+            Resource: !Sub arn:aws:s3:::tieout-data-${AWS::AccountId}/*
+          - Sid: ListBackups
+            Effect: Allow
+            Action: [s3:ListBucket]
+            Resource: !Sub arn:aws:s3:::tieout-data-${AWS::AccountId}
+
+  DeployRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: tieout-deploy
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: {Federated: !Ref GitHub}
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                token.actions.githubusercontent.com:sub: !Ref GitHubSubject
+      Policies:
+        - PolicyName: deploy
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: State
+                Effect: Allow
+                Action: [s3:GetObject, s3:PutObject, s3:DeleteObject]
+                Resource: !Sub "${StateBucket.Arn}/tieout/*"
+              - Sid: ListState
+                Effect: Allow
+                Action: [s3:ListBucket]
+                Resource: !GetAtt StateBucket.Arn
+              - Sid: Network
+                Effect: Allow
+                Action:
+                  - ec2:Describe*
+                  - ec2:CreateTags
+                  - ec2:DeleteTags
+                  - ec2:CreateVpc
+                  - ec2:DeleteVpc
+                  - ec2:ModifyVpcAttribute
+                  - ec2:CreateSubnet
+                  - ec2:DeleteSubnet
+                  - ec2:ModifySubnetAttribute
+                  - ec2:CreateInternetGateway
+                  - ec2:DeleteInternetGateway
+                  - ec2:AttachInternetGateway
+                  - ec2:DetachInternetGateway
+                  - ec2:CreateRouteTable
+                  - ec2:DeleteRouteTable
+                  - ec2:CreateRoute
+                  - ec2:DeleteRoute
+                  - ec2:ReplaceRoute
+                  - ec2:AssociateRouteTable
+                  - ec2:DisassociateRouteTable
+                  - ec2:CreateSecurityGroup
+                  - ec2:DeleteSecurityGroup
+                  - ec2:AuthorizeSecurityGroupIngress
+                  - ec2:AuthorizeSecurityGroupEgress
+                  - ec2:RevokeSecurityGroupIngress
+                  - ec2:RevokeSecurityGroupEgress
+                  - ec2:AllocateAddress
+                  - ec2:ReleaseAddress
+                  - ec2:AssociateAddress
+                  - ec2:DisassociateAddress
+                  - ec2:RunInstances
+                  - ec2:TerminateInstances
+                  - ec2:StartInstances
+                  - ec2:StopInstances
+                  - ec2:ModifyInstanceAttribute
+                  - ec2:ModifyInstanceMetadataOptions
+                  - ec2:ModifyVolume
+                  - ec2:DeleteVolume
+                Resource: "*"
+                Condition:
+                  StringEquals: {aws:RequestedRegion: !Ref AWS::Region}
+              # 실수로 비싼 서버를 만들지 못하게 한다. 무료 플랜에서 되는 4GB 서버만 둔다.
+              - Sid: SmallServersOnly
+                Effect: Deny
+                Action: [ec2:RunInstances]
+                Resource: !Sub arn:aws:ec2:*:${AWS::AccountId}:instance/*
+                Condition:
+                  StringNotEquals: {ec2:InstanceType: [c7i-flex.large]}
+              - Sid: ServerRole
+                Effect: Allow
+                Action: [iam:CreateRole, iam:PutRolePolicy, iam:DeleteRolePolicy]
+                Resource: !Sub arn:aws:iam::${AWS::AccountId}:role/tieout-server
+                Condition:
+                  StringEquals: {iam:PermissionsBoundary: !Ref ServerBoundary}
+              - Sid: ServerRoleRest
+                Effect: Allow
+                Action:
+                  - iam:GetRole
+                  - iam:DeleteRole
+                  - iam:UpdateAssumeRolePolicy
+                  - iam:TagRole
+                  - iam:UntagRole
+                  - iam:GetRolePolicy
+                  - iam:ListRolePolicies
+                  - iam:ListAttachedRolePolicies
+                  - iam:ListInstanceProfilesForRole
+                  - iam:CreateInstanceProfile
+                  - iam:GetInstanceProfile
+                  - iam:DeleteInstanceProfile
+                  - iam:AddRoleToInstanceProfile
+                  - iam:RemoveRoleFromInstanceProfile
+                  - iam:TagInstanceProfile
+                  - iam:UntagInstanceProfile
+                Resource:
+                  - !Sub arn:aws:iam::${AWS::AccountId}:role/tieout-server
+                  - !Sub arn:aws:iam::${AWS::AccountId}:instance-profile/tieout-server
+              - Sid: PassServerRole
+                Effect: Allow
+                Action: [iam:PassRole]
+                Resource: !Sub arn:aws:iam::${AWS::AccountId}:role/tieout-server
+                Condition:
+                  StringEquals: {iam:PassedToService: ec2.amazonaws.com}
+              - Sid: DataBucket
+                Effect: Allow
+                Action:
+                  - s3:CreateBucket
+                  - s3:DeleteBucket
+                  - s3:DeleteBucketPolicy
+                  - s3:Get*
+                  - s3:List*
+                  - s3:Put*
+                  - s3:DeleteObject
+                  - s3:DeleteObjectVersion
+                Resource:
+                  - !Sub arn:aws:s3:::tieout-data-${AWS::AccountId}
+                  - !Sub arn:aws:s3:::tieout-data-${AWS::AccountId}/*
+              - Sid: Images
+                Effect: Allow
+                Action: [ecr:*]
+                Resource: !Sub arn:aws:ecr:${AWS::Region}:${AWS::AccountId}:repository/tieout/*
+              - Sid: ImageLogin
+                Effect: Allow
+                Action: [ecr:GetAuthorizationToken]
+                Resource: "*"
+              - Sid: DeployCommandDocument
+                Effect: Allow
+                Action:
+                  - ssm:CreateDocument
+                  - ssm:DeleteDocument
+                  - ssm:DescribeDocument
+                  - ssm:DescribeDocumentPermission
+                  - ssm:GetDocument
+                  - ssm:UpdateDocument
+                  - ssm:UpdateDocumentDefaultVersion
+                  - ssm:AddTagsToResource
+                  - ssm:RemoveTagsFromResource
+                  - ssm:ListTagsForResource
+                  - ssm:SendCommand
+                Resource: !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:document/tieout-*
+              - Sid: DeployToServer
+                Effect: Allow
+                Action: [ssm:SendCommand]
+                Resource: !Sub arn:aws:ec2:${AWS::Region}:${AWS::AccountId}:instance/*
+                Condition:
+                  StringEquals: {ssm:resourceTag/Project: tieout}
+              - Sid: ReadCommandResult
+                Effect: Allow
+                Action: [ssm:GetCommandInvocation, ssm:DescribeInstanceInformation]
+                Resource: "*"
+              # 비밀 값(/tieout/secret)에는 권한이 없다. 도메인 같은 공개 값만 쓴다.
+              - Sid: PublicSettings
+                Effect: Allow
+                Action:
+                  - ssm:PutParameter
+                  - ssm:DeleteParameter
+                  - ssm:GetParameter
+                  - ssm:GetParameters
+                  - ssm:AddTagsToResource
+                  - ssm:RemoveTagsFromResource
+                  - ssm:ListTagsForResource
+                Resource: !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/tieout/config/*
+              - Sid: ListParameters
+                Effect: Allow
+                Action: [ssm:DescribeParameters]
+                Resource: "*"
+
+  # 크레딧으로 내는 금액까지 세어, 크레딧이 바닥나기 전에 알린다. 새해 1월 1일부터 다시 센다.
+  CreditBudget:
+    Type: AWS::Budgets::Budget
+    Properties:
+      Budget:
+        BudgetName: tieout-credits
+        BudgetType: COST
+        TimeUnit: ANNUALLY
+        BudgetLimit: {Amount: !Ref CreditsUsd, Unit: USD}
+        CostTypes: {IncludeCredit: false, IncludeRefund: false}
+      NotificationsWithSubscribers:
+        - Notification: {NotificationType: ACTUAL, ComparisonOperator: GREATER_THAN, Threshold: 50}
+          Subscribers: [{SubscriptionType: EMAIL, Address: !Ref AlertEmail}]
+        - Notification: {NotificationType: ACTUAL, ComparisonOperator: GREATER_THAN, Threshold: 75}
+          Subscribers: [{SubscriptionType: EMAIL, Address: !Ref AlertEmail}]
+        - Notification: {NotificationType: ACTUAL, ComparisonOperator: GREATER_THAN, Threshold: 90}
+          Subscribers: [{SubscriptionType: EMAIL, Address: !Ref AlertEmail}]
+
+  # 크레딧을 쓰는지와 상관없이 한 달 사용액이 예상을 넘으면 알린다.
+  MonthlyBudget:
+    Type: AWS::Budgets::Budget
+    Properties:
+      Budget:
+        BudgetName: tieout-monthly
+        BudgetType: COST
+        TimeUnit: MONTHLY
+        BudgetLimit: {Amount: !Ref MonthlyBudgetUsd, Unit: USD}
+        CostTypes: {IncludeCredit: false, IncludeRefund: false}
+      NotificationsWithSubscribers:
+        - Notification: {NotificationType: ACTUAL, ComparisonOperator: GREATER_THAN, Threshold: 100}
+          Subscribers: [{SubscriptionType: EMAIL, Address: !Ref AlertEmail}]
+
+  # 크레딧을 빼고도 낼 돈이 생기면, 곧 카드로 청구되기 시작하면 알린다.
+  ChargeBudget:
+    Type: AWS::Budgets::Budget
+    Properties:
+      Budget:
+        BudgetName: tieout-charged
+        BudgetType: COST
+        TimeUnit: MONTHLY
+        BudgetLimit: {Amount: 1, Unit: USD}
+      NotificationsWithSubscribers:
+        - Notification: {NotificationType: ACTUAL, ComparisonOperator: GREATER_THAN, Threshold: 100}
+          Subscribers: [{SubscriptionType: EMAIL, Address: !Ref AlertEmail}]
+
+Outputs:
+  DeployRoleArn:
+    Description: Put this in the GitHub repository variable AWS_ROLE_ARN
+    Value: !GetAtt DeployRole.Arn
