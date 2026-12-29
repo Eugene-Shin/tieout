@@ -85,17 +85,10 @@ def test_balance_keeps_none_examples_that_are_not_too_many() -> None:
     assert balance(chosen, tasks) == chosen
 
 
-def test_per_problem_can_differ_by_role(tmp_path: Path) -> None:
+def test_balance_none_is_read_from_the_config(tmp_path: Path) -> None:
     config = tmp_path / "sft.yaml"
-    config.write_text(
-        "model: m\noutput_dir: o\nlora: {}\nsft: {}\nper_problem_by_role: {항목 매핑: 1}\n"
-        "balance_none: true\n",
-        encoding="utf-8",
-    )
-    loaded = load_config(config)
-    assert loaded.per_problem_for(Role.MAPPING) == 1
-    assert loaded.per_problem_for(Role.CAUSE) == 2
-    assert loaded.balance_none
+    config.write_text("model: m\noutput_dir: o\nlora: {}\nsft: {}\nbalance_none: true\n", "utf-8")
+    assert load_config(config).balance_none
 
 
 needs_trl = pytest.mark.skipif(find_spec("trl") is None, reason="학습 도구가 없다")

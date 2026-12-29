@@ -46,17 +46,12 @@ class SftConfig(BaseModel):
     roles: dict[Role, RoleFiles] | None = None
     output_dir: Path
     per_problem: int = 2
-    # 역할마다 문제당 예시 수를 따로 둘 때. 없는 역할은 per_problem.
-    per_problem_by_role: dict[Role, int] = {}
     # 매핑에서 "해당 없음" 예시를 종류별 "해당 없음" 문제 비율까지만 남긴다(balance).
     balance_none: bool = False
     experts_4bit: bool = False
     gpu_memory_fraction: float | None = None
     lora: dict[str, Any]
     sft: dict[str, Any]
-
-    def per_problem_for(self, role: Role) -> int:
-        return self.per_problem_by_role.get(role, self.per_problem)
 
     def role_files(self) -> dict[Role, RoleFiles]:
         if self.roles:
@@ -172,7 +167,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         if shared := {t.corp_code for t in train} & {t.corp_code for t in evaluation}:
             raise ValueError(f"학습과 평가에 같은 회사가 있다: {sorted(shared)}")
         rows = [row for path in paths.answers for row in read_rows(path)]
-        found = choose(train, rows, config.per_problem_for(role))
+        found = choose(train, rows, config.per_problem)
         chosen += balance(found, train) if config.balance_none else found
     if not chosen:
         raise ValueError("정답으로 확인된 답이 하나도 없다")
