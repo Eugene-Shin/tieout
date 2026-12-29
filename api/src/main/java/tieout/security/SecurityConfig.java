@@ -23,16 +23,18 @@ class SecurityConfig {
                 .authorizeHttpRequests(requests -> requests
                         .requestMatchers(HttpMethod.GET, "/actuator/health", "/api/session", "/api/companies",
                                 "/api/rules", "/api/verifications/{id}", "/api/verifications/{id}/result",
-                                "/api/filings/{rceptNo}", "/api/filings/{rceptNo}/result")
+                                "/api/filings/{rceptNo}", "/api/filings/{rceptNo}/result",
+                                "/.well-known/oauth-protected-resource", "/.well-known/oauth-protected-resource/mcp")
                         .permitAll()
                         // 새 계정은 로그인 서비스를 다녀온 세션에서만 만들어진다(AccountController).
                         .requestMatchers(HttpMethod.POST, "/api/verifications", "/api/uploads", "/api/account")
                         .permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/verifications")
+                        .requestMatchers(HttpMethod.GET, "/api/verifications", "/api/connect", "/api/account/apps")
                         .hasRole(AccountAuthentication.ROLE)
                         .requestMatchers(HttpMethod.POST, "/api/verifications/batch")
                         .hasRole(AccountAuthentication.ROLE)
-                        .requestMatchers(HttpMethod.DELETE, "/api/account", "/api/account/logins/{provider}")
+                        .requestMatchers(HttpMethod.DELETE, "/api/account", "/api/account/logins/{provider}",
+                                "/api/account/apps")
                         .hasRole(AccountAuthentication.ROLE)
                         .requestMatchers("/error")
                         .permitAll()

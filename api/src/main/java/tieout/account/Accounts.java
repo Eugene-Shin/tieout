@@ -7,6 +7,7 @@ import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
+import tieout.connect.Connections;
 import tieout.usage.AccountUsage;
 import tieout.usage.AccountUsage.Used;
 
@@ -17,11 +18,13 @@ class Accounts {
     private final JdbcClient jdbc;
     private final Secrets secrets;
     private final AccountUsage usage;
+    private final Connections connections;
 
-    Accounts(JdbcClient jdbc, Secrets secrets, AccountUsage usage) {
+    Accounts(JdbcClient jdbc, Secrets secrets, AccountUsage usage, Connections connections) {
         this.jdbc = jdbc;
         this.secrets = secrets;
         this.usage = usage;
+        this.connections = connections;
     }
 
     record Login(Provider provider, Instant createdAt) {
@@ -113,6 +116,7 @@ class Accounts {
                 .param("account", account)
                 .query(Removed.class)
                 .list();
+        connections.removeAll(account);
         jdbc.sql("DELETE FROM account WHERE id = :account").param("account", account).update();
         return removed;
     }

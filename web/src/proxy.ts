@@ -12,7 +12,8 @@ export function proxy(request: NextRequest) {
     "font-src 'self'",
     "object-src 'none'",
     "base-uri 'none'",
-    "form-action 'self'",
+    // 앱 연결을 허용하면 그 앱의 주소로 돌아간다. 브라우저는 폼이 옮겨 가는 곳까지 여기서 막는다.
+    `form-action 'self'${request.nextUrl.pathname === "/connect" ? " https: http://localhost:* http://127.0.0.1:*" : ""}`,
     "frame-ancestors 'none'",
   ].join("; ");
   const headers = new Headers(request.headers);
@@ -27,5 +28,5 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!api/|oauth2/|login/oauth2/|_next/static|_next/image|icon.svg).*)"],
+  matcher: ["/((?!api/|oauth2/|login/oauth2/|mcp$|\\.well-known/|_next/static|_next/image|icon.svg).*)"],
 };

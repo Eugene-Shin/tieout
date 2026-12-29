@@ -8,7 +8,7 @@ const config: NextConfig = {
   poweredByHeader: false,
   async rewrites() {
     if (!api) return [];
-    return ["/api/:path*", "/oauth2/:path*", "/login/oauth2/:path*"].map((source) => ({
+    return ["/api/:path*", "/oauth2/:path*", "/login/oauth2/:path*", "/mcp", "/.well-known/:path*"].map((source) => ({
       source,
       destination: api + source,
     }));

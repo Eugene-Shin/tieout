@@ -314,6 +314,19 @@ a.item:hover { background: #f3f6f6; }
 .social-kakao { background: #fee500; color: rgb(0 0 0 / .85); }
 .social-google { background: #fff; color: #1f1f1f; box-shadow: inset 0 0 0 1px #747775; }
 .last { margin-top: 16px; color: var(--muted); font-size: 14px; text-align: center; }
+.asking div { padding: 12px 0; border-bottom: 1px solid var(--line); word-break: keep-all; overflow-wrap: anywhere; }
+.asking dt { color: var(--muted); font-size: 14px; }
+.asking dd { margin: 0; font-size: 17px; font-weight: 650; }
+.asking-note { margin: 18px 0; font-size: 15px; word-break: keep-all; }
+.scopes { margin: 18px 0 0; padding: 0; border: 0; }
+.scopes legend { padding: 0; font-size: 16px; font-weight: 750; }
+.scopes label { display: flex; align-items: center; gap: 14px; min-height: 64px; border-bottom: 1px solid var(--line); font-size: 16px; word-break: keep-all; cursor: pointer; }
+.scopes input { flex: none; width: 22px; height: 22px; accent-color: var(--ink); }
+.scopes small { display: block; color: var(--muted); font-size: 14px; }
+.login form .primary { margin-top: 18px; }
+.login form .button { width: 100%; margin-top: 10px; }
+.app-address { padding: 16px 0; font-size: 15px; word-break: keep-all; }
+.app-address code { display: block; margin-top: 6px; font-weight: 600; overflow-wrap: anywhere; user-select: all; }
 .account { max-width: 640px; }
 .setting-title { margin-top: 22px; padding-bottom: 10px; border-bottom: 1.5px solid var(--ink); font-size: 16px; font-weight: 750; }
 .setting-title ~ .setting-title { margin-top: 36px; }

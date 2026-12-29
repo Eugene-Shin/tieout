@@ -26,8 +26,8 @@ record LoginAttempt(String next, boolean connect, UUID account) implements Seria
     private static final String PENDING_KEY = "login.pending";
     private static final Duration PENDING_KEPT = Duration.ofMinutes(10);
 
-    /** 우리 화면의 경로만. //나 /\로 시작하면 브라우저가 다른 사이트로 읽는다. */
-    private static final Pattern PATH = Pattern.compile("/(?![/\\\\])[^\\\\\\p{Cntrl}]{0,300}");
+    /** 우리 화면의 경로만. 앱을 연결하러 왔으면 그 요청이 통째로 붙어 길다. //나 /\로 시작하면 브라우저가 다른 사이트로 읽는다. */
+    private static final Pattern PATH = Pattern.compile("/(?![/\\\\])[^\\\\\\p{Cntrl}]{0,2000}");
 
     /** 처음 보는 로그인. 새 계정을 만들지, 쓰던 계정에 연결할지 고를 때까지 둔다. */
     private record Pending(Identity identity, Instant expires) implements Serializable {

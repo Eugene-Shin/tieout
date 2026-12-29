@@ -18,9 +18,12 @@ export default function Page() {
   const [problem, setProblem] = useState(query.get("error") ? "로그인하지 못했습니다. 다시 시도해 주세요." : "");
   const [creating, setCreating] = useState(false);
   const signedIn = Boolean(session?.logins);
+  // 앱을 연결하러 왔으면 화면이 아니라 인가 서버로 돌아간다.
+  const connecting = next.startsWith("/oauth2/authorize?");
   useEffect(() => {
-    if (signedIn) router.replace(next);
-  }, [signedIn, next, router]);
+    if (signedIn && connecting) location.replace(next);
+    else if (signedIn) router.replace(next);
+  }, [signedIn, connecting, next, router]);
 
   const create = async () => {
     setCreating(true);
@@ -33,12 +36,17 @@ export default function Page() {
     refresh();
   };
 
+  const why = connecting
+    ? "앱을 연결하려면 로그인이 필요합니다."
+    : intent === "batch"
+      ? "여러 건을 검증하려면 로그인이 필요합니다."
+      : "로그인하면 검증 결과가 목록에 저장됩니다.";
   const pending = session?.pending;
   const providers = (session?.providers ?? []).filter((provider) => provider !== pending);
   return (
     <main className="wrap login">
       <h1>로그인</h1>
-      <p className="why">{intent === "batch" ? "여러 건을 검증하려면 로그인이 필요합니다." : "로그인하면 검증 결과가 목록에 저장됩니다."}</p>
+      <p className="why">{why}</p>
       <div className="receipt">
         <div className="slot" />
         <div className="tape">

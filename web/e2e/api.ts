@@ -110,7 +110,7 @@ export const test = base.extend<{ api: FakeApi }>({
         // 서버가 거절한 요청은 브라우저가 따로 적는다.
         if (message.type() === "error" && !message.text().startsWith("Failed to load resource")) errors.push(message.text());
       });
-      const api = new FakeApi().session(ANONYMOUS);
+      const api = new FakeApi().session(ANONYMOUS).on("GET /api/account/apps", () => []);
       await api.attach(page);
       await use(api);
       const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);

@@ -1,0 +1,109 @@
+"use client";
+
+import { useSearchParams } from "next/navigation";
+import { useGet } from "@/lib/useGet";
+
+type Scope = "read" | "verify";
+
+const SCOPE_NAMES: Record<Scope, { name: string; note: string }> = {
+  read: { name: "결과 보기", note: "내 검증 목록과 검증 결과" },
+  verify: { name: "검증 실행", note: "공시 검증과 AI 분석 요청. 내 하루 이용량에서 차감됩니다." },
+};
+
+interface Asking {
+  clientId: string;
+  /** 앱이 스스로 적은 이름. 믿을 수 있는 것은 주소의 호스트뿐이다. */
+  name: string;
+  appHost: string;
+  redirectHost: string;
+  /** 이용자의 컴퓨터에서 도는 앱. */
+  local: boolean;
+  scopes: Scope[];
+}
+
+const ERRORS: Record<string, string> = {
+  app: "앱의 정보를 확인할 수 없어 연결하지 않았습니다.",
+  request: "연결 요청이 올바르지 않거나 이미 끝났습니다. 앱에서 다시 연결해 주세요.",
+};
+
+/** 다른 앱이 내 계정으로 검증을 요청해도 되는지 묻는다. 답은 인가 서버가 폼으로 받는다. */
+export default function Page() {
+  const query = useSearchParams();
+  const state = query.get("state");
+  const { data, error } = useGet<Asking>(state ? `/api/connect?state=${encodeURIComponent(state)}` : null);
+  const problem = state && error?.status !== 401 ? error?.message : (ERRORS[query.get("error") ?? ""] ?? ERRORS.request);
+  if (!data || !state) {
+    return (
+      <main className="wrap login">
+        <h1>앱 연결</h1>
+        {problem && (
+          <p role="alert" className="problem">
+            {problem}
+          </p>
+        )}
+      </main>
+    );
+  }
+  const hidden = (
+    <>
+      <input type="hidden" name="client_id" value={data.clientId} />
+      <input type="hidden" name="state" value={state} />
+    </>
+  );
+  const rows = [
+    ["앱 주소", data.appHost],
+    ["앱이 스스로 적은 이름", data.name],
+    ["허용하면 돌아갈 곳", data.local ? `이 컴퓨터 (${data.redirectHost})` : data.redirectHost],
+  ];
+  return (
+    <main className="wrap login">
+      <h1>앱 연결</h1>
+      <p className="why">
+        <b>{data.appHost}</b>의 앱이 내 계정에 연결하려고 합니다.
+      </p>
+      <div className="receipt">
+        <div className="slot" />
+        <div className="tape">
+          <dl className="asking">
+            {rows.map(([name, value]) => (
+              <div key={name}>
+                <dt>{name}</dt>
+                <dd>{value}</dd>
+              </div>
+            ))}
+          </dl>
+          <form method="post" action="/oauth2/authorize">
+            {hidden}
+            <fieldset className="scopes">
+              <legend>허용할 일</legend>
+              {data.scopes.map((scope) => (
+                <label key={scope}>
+                  <input type="checkbox" name="scope" value={scope} defaultChecked />
+                  <span>
+                    {SCOPE_NAMES[scope].name}
+                    <small>{SCOPE_NAMES[scope].note}</small>
+                  </span>
+                </label>
+              ))}
+            </fieldset>
+            <p className="asking-note">계정 변경과 삭제, 공시 전 파일은 앱에서 할 수 없습니다. 연결은 계정 화면에서 해제할 수 있습니다.</p>
+            <p className="problem">
+              {data.local
+                ? "방금 이 컴퓨터의 앱에서 직접 시작한 연결일 때만 허용하세요. 다른 프로그램이 이 앱인 척할 수 있습니다."
+                : "직접 시작한 연결일 때만 허용하세요."}
+            </p>
+            <button type="submit" className="primary">
+              연결 허용
+            </button>
+          </form>
+          <form method="post" action="/oauth2/authorize">
+            {hidden}
+            <button type="submit" className="button">
+              취소
+            </button>
+          </form>
+        </div>
+      </div>
+    </main>
+  );
+}
