@@ -145,6 +145,11 @@ export function ResultView({ result, info }: { result: Result; info: ResultInfo 
           </p>
         )}
         {info.note && <p className="result-note">{info.note}</p>}
+        {result.newYear && (
+          <p className="result-note">
+            {result.newYear} 사업연도 공시의 특성을 분석해 규칙에 반영하고 있습니다. 이 결과의 지적은 &lsquo;불일치 가능성&rsquo;까지만 표시됩니다.
+          </p>
+        )}
         {result.bodyProblem && <p className="result-note">{result.bodyProblem}</p>}
         <div className="bar" role="img" aria-label={`비교 ${total}건. ${legend.map((item) => `${item.name} ${item.count}`).join(", ")}`}>
           {barTicks(result).map((tick, index) => (

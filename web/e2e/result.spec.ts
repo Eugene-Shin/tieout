@@ -86,3 +86,16 @@ test("서버가 준 글은 HTML로 읽지 않는다", async ({ page, api }) => {
   await expect(page.getByRole("heading", { level: 1 })).toContainText("<img");
   await expect(page).not.toHaveTitle("뚫림");
 });
+
+test("아직 확인하지 않은 사업연도이면 목록과 결과에 알린다", async ({ page, api }) => {
+  const item = verification({ year: 2026, newYear: 2026, errors: 0 });
+  api
+    .session(MEMBER)
+    .on("GET /api/verifications", () => ({ items: [item], total: 1, size: 20 }))
+    .on(`GET ${JOB}`, () => item)
+    .on(`GET ${JOB}/result`, () => ({ ...CODE_RESULT, newYear: 2026 }));
+  await page.goto("/list");
+  await expect(page.getByText("2026 사업연도 공시 분석 및 규칙 반영 중")).toBeVisible();
+  await page.goto(PAGE);
+  await expect(page.getByText("2026 사업연도 공시의 특성을 분석해 규칙에 반영하고 있습니다.")).toBeVisible();
+});

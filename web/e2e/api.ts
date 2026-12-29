@@ -40,6 +40,7 @@ export function verification(changes: Partial<Verification> = {}): Verification 
     errors: 2,
     unverifiable: 36,
     model: null,
+    newYear: null,
     createdAt: "2026-12-29T01:00:00Z",
     ...changes,
   };

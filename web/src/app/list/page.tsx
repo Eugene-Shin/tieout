@@ -112,6 +112,7 @@ function Item({ item }: { item: Verification }) {
       <span>
         <b>{item.company ?? `접수번호 ${item.rceptNo}`}</b>
         <small>{[title, item.company && item.rceptNo].filter(Boolean).join(", ")}</small>
+        {item.newYear && <small>{item.newYear} 사업연도 공시 분석 및 규칙 반영 중</small>}
       </span>
       <span className="item-state">{state}</span>
       <span className="item-result">

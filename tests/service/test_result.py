@@ -36,6 +36,13 @@ def test_an_issue_carries_the_calculation_and_where_it_was_read(tmp_path: Path) 
     assert (last_year["period"], last_year["verdict"]) == ("2024-12-31", "일치")
 
 
+def test_a_year_not_yet_confirmed_is_told(tmp_path: Path) -> None:
+    assert export(filing(tmp_path))["newYear"] is None
+    result = export(filing(tmp_path, "2026-01-01~2026-12-31"))
+    assert result["newYear"] == 2026
+    assert (result["counts"]["issues"], result["counts"]["errors"]) == (1, 0)
+
+
 def test_counts_add_up_to_what_is_listed(tmp_path: Path) -> None:
     result = export(filing(tmp_path))
     counts = result["counts"]
