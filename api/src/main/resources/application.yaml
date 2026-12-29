@@ -67,8 +67,8 @@ tieout:
   address-daily: ${TIEOUT_ADDRESS_DAILY:100}
   account-daily: ${TIEOUT_ACCOUNT_DAILY:50}
   account-model-daily: ${TIEOUT_ACCOUNT_MODEL_DAILY:10}
-  # 서비스 전체에서 하루에 받는 검증의 수. 한 건에 OpenDART를 4번쯤 부르고, 워커의 하루 한도는 18,000번이다.
-  total-daily: ${TIEOUT_TOTAL_DAILY:4000}
+  # 서비스 전체에서 하루에 받는 검증의 수. 한 건에 OpenDART를 많으면 5번 부르고, 워커는 하루 18,000번에서 멈춘다(공식 한도는 20,000번).
+  total-daily: ${TIEOUT_TOTAL_DAILY:3500}
   # 기다리는 검증이 이만큼 쌓이면 새로 받지 않는다.
   max-queued: ${TIEOUT_MAX_QUEUED:500}
   model:
