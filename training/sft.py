@@ -119,10 +119,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     import torch
     from datasets import Dataset
     from peft import LoraConfig
-    from transformers.trainer_utils import get_last_checkpoint
     from trl import SFTConfig, SFTTrainer
 
-    from training.grpo import read_tokenizer
+    from training.durable import last_checkpoint
+    from training.grpo import YieldGpu, read_tokenizer, yielded
     from training.quantized import load_quantized
 
     files = config.role_files()
@@ -159,9 +159,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         train_dataset=Dataset.from_list(data),
         processing_class=tokenizer,
         peft_config=LoraConfig(task_type="CAUSAL_LM", **config.lora),
+        callbacks=[YieldGpu()],
     )
-    last = get_last_checkpoint(str(config.output_dir))
-    trainer.train(resume_from_checkpoint=last or None)
+    trainer.train(resume_from_checkpoint=last_checkpoint(config.output_dir))
+    if code := yielded(trainer):
+        return code
     # 본 학습 설정을 정할 때 학습 속도(토큰/초)를 이 기록에서 읽는다.
     trainer.state.save_to_json(str(config.output_dir / "trainer_state.json"))
     trainer.save_model(str(config.output_dir / "adapter"))

@@ -22,7 +22,7 @@ from peft import PeftModel
 from transformers import Gemma4ForConditionalGeneration
 from trl import GRPOConfig
 
-from training.grpo import RunConfig, load_config, main, read_tokenizer
+from training.grpo import BestAdapter, RunConfig, load_config, main, read_tokenizer
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -231,3 +231,41 @@ def test_a_config_needs_files_for_some_role() -> None:
     )
     with pytest.raises(ValueError, match="roles"):
         settings.role_files()
+
+
+def test_none_chosen_more_often_is_warned_and_can_be_left_out_of_the_best(
+    tmp_path: Path,
+) -> None:
+    """짝 있는 매핑에서 "해당 없음"이 첫 평가보다 0.10 넘게 오르면 경고한다.
+    한도를 켜면 그 평가는 점수가 높아도 최고점으로 고르지 않는다."""
+    from transformers import TrainerControl, TrainerState
+
+    def evaluate(limit: float | None) -> dict[str, Any]:
+        folder = tmp_path / str(limit)
+        best = BestAdapter(folder, 0, 0.0, missed_rise_limit=limit)
+        for step, reward, missed in ((1, 0.2, 0.1), (2, 0.5, 0.3)):
+            state = TrainerState(global_step=step)
+            metrics = {
+                "eval_reward": reward,
+                "eval_짝 있는 매핑": 0.5,
+                "eval_놓친 매핑": 0.5 * missed,
+            }
+            best.on_evaluate(None, state, TrainerControl(), metrics=metrics, model=_Saver(folder))
+        saved: dict[str, Any] = json.loads((folder / "best.json").read_text(encoding="utf-8"))
+        return saved
+
+    off = evaluate(None)
+    assert off["step"] == 2
+    assert [row["missed"] for row in off["history"]] == [0.1, 0.3]
+    assert any("해당 없음" in warning for warning in off["warnings"])
+    on = evaluate(0.1)
+    assert on["step"] == 1
+    assert on["history"][1]["excluded"] is True
+
+
+class _Saver:
+    def __init__(self, folder: Path) -> None:
+        self.folder = folder
+
+    def save_pretrained(self, path: str | Path) -> None:
+        Path(path).mkdir(parents=True, exist_ok=True)

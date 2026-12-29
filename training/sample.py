@@ -17,16 +17,20 @@ import sys
 import time
 from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
+from datetime import datetime
 from itertools import batched
 from pathlib import Path
 from statistics import mean
 from typing import Any
 
+from training.durable import append_lines, keep_complete, read_jsonl, write_atomic
 from training.roles import Role, Task, grade, is_example, load_tasks
 
 MODEL = "google/gemma-4-26B-A4B-it"
-# 한 번에 보내는 문제 수. 끊겼을 때 잃는 양과 vLLM이 한꺼번에 처리하는 양 사이의 타협이다.
-CHUNK = 32
+# 한 번에 vLLM에 넘기는 답 수. 문제당 답이 적어도 묶음이 작아지지 않게 답 수로 정한다
+# (시험은 32문제 × 8개 = 256개). 묶음마다 가장 긴 답을 기다리므로 작으면 GPU가 논다.
+# 묶음이 끝날 때마다 저장하므로 전원이 꺼지면 많아야 이 묶음 하나를 다시 푼다.
+CHUNK_ANSWERS = 256
 # 잘림 비율을 계산해 둘 길이. 본 학습의 답 길이 상한은 이 중에서 고른다.
 LIMITS = (4096, 6144, 8192, 12288, 16384)
 
@@ -47,6 +51,44 @@ def record(
         "content": content,
         "completion_ids": list(completion),
     }
+
+
+# 끝나지 못한 답의 끝부분에서 같은 토큰 묶음이 이만큼 넘게 되풀이되면 같은 말을 되풀이하는
+# 답으로 본다. 정상 풀이는 32토큰 묶음이 거의 겹치지 않는다(추정, 시험 결과로 다시 본다).
+TAIL = 4096
+GRAM = 32
+MIN_DISTINCT = 0.5
+
+
+def repeating(completion: Sequence[int]) -> bool:
+    tail = list(completion[-TAIL:])
+    grams = [tuple(tail[i : i + GRAM]) for i in range(len(tail) - GRAM + 1)]
+    return bool(grams) and len(set(grams)) / len(grams) < MIN_DISTINCT
+
+
+def _unfinished(rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+    """상한에서 끝나지 못한 답을 되풀이와 정상 풀이로 나눈다. 정상 풀이가 많으면 상한이 짧다."""
+    cut = [row for row in rows if not row["finished"]]
+    loops = [repeating(row.get("completion_ids", [])) for row in cut]
+    groups: dict[str, dict[str, int]] = {}
+    for row, loop in zip(cut, loops, strict=True):
+        group = groups.setdefault(row.get("group") or row["true_cause"], {"answers": 0})
+        group["answers"] += 1
+        group["repeating"] = group.get("repeating", 0) + loop
+    return {
+        "answers": len(cut),
+        "repeating": sum(loops),
+        "normal": len(cut) - sum(loops),
+        "by_group": dict(sorted(groups.items())),
+    }
+
+
+def _missed(rows: Sequence[Mapping[str, Any]]) -> dict[str, float]:
+    """짝이 있는 매핑 문제에서 "해당 없음"을 고른 비율. 매핑 답이 없으면 빈 값."""
+    matched = [row for row in rows if row.get("has_match")]
+    if not matched:
+        return {}
+    return {"missed_share": round(mean(bool(row.get("missed")) for row in matched), 3)}
 
 
 def summarize(tasks: Sequence[Task], rows: Iterable[Mapping[str, Any]]) -> dict[str, Any]:
@@ -106,13 +148,14 @@ def summarize(tasks: Sequence[Task], rows: Iterable[Mapping[str, Any]]) -> dict[
         "solved_count": {str(n): counts.count(n) for n in sorted(set(counts))},
         "examples": sum(is_example(row) for row in rows),
         "problems_with_example": len({row["id"] for row in rows if is_example(row)}),
+        "unfinished": _unfinished(rows),
+        **_missed(rows),
     }
 
 
 def read_rows(path: Path) -> list[dict[str, Any]]:
-    if not path.is_file():
-        return []
-    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line]
+    """끝 줄이 전원이 꺼져 반만 써졌으면 버린다(training/durable.py)."""
+    return read_jsonl(path)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -126,10 +169,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--adapter", type=Path)
     parser.add_argument("--memory", type=float, default=0.85, help="vLLM이 쓸 GPU 비율")
     parser.add_argument("--role", type=Role, default=Role.CAUSE, help="문제 파일의 역할")
+    parser.add_argument(
+        "--until",
+        type=datetime.fromisoformat,
+        help="이 시각(ISO 8601)까지 끝낼 수 없는 묶음은 시작하지 않고 푼 데까지로 끝낸다",
+    )
     args = parser.parse_args(argv)
 
     from trl.chat_template_utils import parse_response
 
+    from training.courtesy import DEADLINE_CODE, YIELD_CODE, Courtesy, Pace, too_late
     from training.grpo import PROMPT_ROOM, read_tokenizer, stop_ids
     from training.rollout import adapter_request, start_vllm
 
@@ -137,7 +186,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     problems = load_tasks(args.role, args.problems)[args.start : end]
     args.out.mkdir(parents=True, exist_ok=True)
     answers = args.out / "answers.jsonl"
-    done = {row["id"] for row in read_rows(answers)}
+    # 전원이 꺼져 답이 일부만 저장된 문제는 지우고 다시 푼다.
+    done = keep_complete(answers, args.answers)
     waiting = [problem for problem in problems if problem.id not in done]
     tokenizer = read_tokenizer(MODEL)
     stops = stop_ids(tokenizer)
@@ -145,13 +195,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     seconds = json.loads(timing.read_text()) if timing.is_file() else {"generate": 0.0}
     if waiting:
         begin = time.perf_counter()
-        generate, _, wake = start_vllm(
+        generate, sleep, wake = start_vllm(
             args.max_tokens + PROMPT_ROOM, args.memory, stops, lora=args.adapter is not None
         )
         wake()
+        # 막 띄운 vLLM의 몫은 우리 것이다. 다른 작업으로 세지 않는다.
+        polite = Courtesy()
+        polite.calibrate()
+        pace = Pace()
         seconds["load"] = round(time.perf_counter() - begin, 1)
         adapter = adapter_request(args.adapter, 0) if args.adapter else None
-        for chunk in batched(waiting, CHUNK, strict=False):
+        for chunk in batched(waiting, max(1, CHUNK_ANSWERS // args.answers), strict=False):
             asked = [
                 tokenizer.apply_chat_template(
                     p.messages,
@@ -172,16 +226,32 @@ def main(argv: Sequence[str] | None = None) -> int:
                     finished = bool(completion) and completion[-1] in stops
                     row = record(problem, k, content, completion, finished)
                     lines.append(json.dumps(row, ensure_ascii=False) + "\n")
-            with answers.open("a", encoding="utf-8") as file:
-                file.writelines(lines)
-            timing.write_text(json.dumps(seconds), encoding="utf-8")
+            append_lines(answers, lines)
+            write_atomic(timing, json.dumps(seconds))
+            longest = pace.tick()
+            if args.until and time.time() + longest >= args.until.timestamp():
+                # 남은 문제는 풀지 않은 채로 둔다. GRPO에서 빼지 않는다.
+                print(f"{args.until.isoformat()}까지 다음 묶음을 끝낼 수 없어 여기까지 합니다.")
+                break
+            if late := too_late(longest):
+                # 푼 답은 저장했다. 옮긴 곳에서 다시 실행하면 나머지부터 푼다.
+                print(f"{late}. 여기까지 저장하고 멈춥니다.", flush=True)
+                sleep()
+                return DEADLINE_CODE
+            if reason := polite.reason():
+                # 푼 답은 저장했다. 다시 실행하면 나머지부터 푼다.
+                print(f"GPU 양보: {reason}. 여기까지 저장하고 멈춥니다.", flush=True)
+                sleep()
+                return YIELD_CODE
+        # 프로세스 방식이면 vLLM 프로세스를 끝내 GPU를 비운다.
+        sleep()
     summary = summarize(problems, read_rows(answers))
     generated = sum(row["tokens"] for row in read_rows(answers))
     if seconds["generate"]:
         summary["tokens_per_second"] = round(generated / seconds["generate"], 1)
     summary["seconds"] = {key: round(value, 1) for key, value in seconds.items()}
     text = json.dumps(summary, ensure_ascii=False, indent=1)
-    (args.out / "summary.json").write_text(text, encoding="utf-8")
+    write_atomic(args.out / "summary.json", text)
     print(text)
     return 0
 

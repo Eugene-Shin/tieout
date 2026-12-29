@@ -1,0 +1,15 @@
+# run.sh 맨 앞의 GPU 점검(training/gpu_check.py). pilot.yaml과 local-fast.yaml 위에 덮어쓴다.
+# 본 학습과 같은 코드로 짧은 답을 두 단계만 만들고 배운다. 출력 폴더는 점검이 정한다.
+train_file: data/training/main/train.jsonl
+eval_file: data/training/main/eval.jsonl
+grpo:
+  max_completion_length: 256
+  num_generations: 2
+  gradient_accumulation_steps: 4
+  max_steps: 2
+  save_steps: 1
+  eval_strategy: 'no'
+  eval_on_start: false
+# 짧은 답으로 돌지만 vLLM은 본 학습의 가장 긴 길이(긴 답 다시 풀기 32,768 + 프롬프트 4,096)로
+# 띄워 KV 캐시가 그 길이를 받을 수 있는지 본다.
+vllm_max_model_len: 36864

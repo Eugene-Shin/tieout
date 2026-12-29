@@ -1,5 +1,6 @@
 """실행 스크립트가 남의 작업을 방해하지 않고 멈추는지, 끊긴 곳부터 이어 가는지 가짜 도구로 본다."""
 
+import contextlib
 import os
 import shutil
 import signal
@@ -15,8 +16,28 @@ from tests.training.samples import broken, clean
 from training.problem import save_problems
 
 SCRIPT = Path(__file__).resolve().parents[2] / "training/local/run.sh"
-STAGES = ["install", "download-26b", "download-fast", "sample-pilot", "pilot-sft", "pilot-grpo"]
-MAIN = ["plan", "sample-train", "refine", "sft", "eval-base", "eval-sft", "grpo", "eval-final"]
+STAGES = [
+    "install",
+    "download-26b",
+    "download-fast",
+    "gpu-check",
+    "sample-pilot",
+    "pilot-sft",
+    "pilot-grpo",
+]
+MAIN = [
+    "download-26b",
+    "download-fast",
+    "gpu-check",
+    "plan",
+    "sample-train",
+    "refine",
+    "sft",
+    "eval-base",
+    "eval-sft",
+    "grpo",
+    "eval-final",
+]
 PLAN = (
     'if [[ "$*" == *training.plan* && "$*" != *--out* ]]; then mkdir -p data/training/runs/plan; '
     'echo \'{"sft": SFT, "max_completion_length": 8192}\' > data/training/runs/plan/plan.json; '
@@ -70,6 +91,8 @@ class Machine:
                 "TIEOUT_MIN_DISK_GB": "0",
                 "TIEOUT_MIN_RAM_GB": "0",
                 "TIEOUT_PAUSE": "0",
+                "TIEOUT_GPU_WAIT_LIMIT": "0",
+                "TIEOUT_GPU_WAIT_STEP": "1",
                 **environment,
             },
         )
@@ -82,8 +105,14 @@ class Machine:
     def called(self) -> str:
         return self.calls.read_text(encoding="utf-8") if self.calls.exists() else ""
 
+    def approve(self) -> None:
+        """확인 지점을 이미 지난 것으로 둔다."""
+        (self.root / "state").mkdir(exist_ok=True)
+        (self.root / "state/plan-approved").touch()
+
     def done(self) -> list[str]:
-        return [s for s in STAGES + MAIN if (self.root / "state" / f"{s}.done").exists()]
+        stages = dict.fromkeys(STAGES + MAIN)
+        return [s for s in stages if (self.root / "state" / f"{s}.done").exists()]
 
 
 @pytest.fixture
@@ -155,6 +184,7 @@ def test_the_main_run_follows_the_plan(
     machine: Machine, sft: str, stages: list[str] | None
 ) -> None:
     machine.python(PLAN.replace("SFT", sft))
+    machine.approve()
     result = machine.run("main")
     assert result.returncode == 0, result.stdout
     skipped = {"sample-train", "refine", "sft", "eval-sft"}
@@ -169,6 +199,7 @@ def test_the_main_run_continues_where_it_stopped(machine: Machine) -> None:
     machine.python(
         PLAN.replace("SFT", "true") + '\n[[ "$*" == *training.grpo* ]] && exec sleep 987; exit 0'
     )
+    machine.approve()
     process = machine.start("main")
     while "training.grpo" not in machine.called():
         time.sleep(0.05)
@@ -176,6 +207,9 @@ def test_the_main_run_continues_where_it_stopped(machine: Machine) -> None:
     process.communicate(timeout=20)
     assert machine.done() == [
         "install",
+        "download-26b",
+        "download-fast",
+        "gpu-check",
         "plan",
         "sample-train",
         "refine",
@@ -188,6 +222,7 @@ def test_the_main_run_continues_where_it_stopped(machine: Machine) -> None:
     machine.python("")
     assert machine.run("main").returncode == 0
     assert [line.split()[2] for line in machine.called().splitlines()] == [
+        "training.preflight",
         "training.grpo",
         "training.sample",
     ]
@@ -260,7 +295,7 @@ def test_ctrl_c_stops_everything_and_keeps_finished_stages(machine: Machine) -> 
     output, _ = process.communicate(timeout=20)
     assert process.returncode != 0
     assert "이어서" in output
-    assert machine.done() == ["install", "download-26b", "download-fast"]
+    assert machine.done() == ["install", "download-26b", "download-fast", "gpu-check"]
     assert (machine.windows / "result.zip").is_file()
     running = subprocess.run(["ps", "-eo", "args"], capture_output=True, text=True)  # noqa: S607
     assert "sleep 987" not in running.stdout.splitlines()
@@ -292,6 +327,46 @@ def test_the_packed_folder_is_enough_to_build_the_prompts(tmp_path: Path) -> Non
         "    p.messages(), score(p, '{}')\n"
     )
     subprocess.run([sys.executable, "-c", code], cwd=moved, check=True)  # noqa: S603
+
+
+def test_nothing_runs_on_the_gpu_when_a_package_name_is_missing(machine: Machine) -> None:
+    machine.python('[[ "$*" == *training.preflight* ]] && { echo "rollout.py:114 없음"; exit 1; }')
+    result = machine.run()
+    assert result.returncode != 0
+    assert "rollout.py:114 없음" in result.stdout
+    assert "결과 파일을 보내 주세요" in result.stdout
+    assert machine.done() == ["install"]
+    assert (machine.windows / "result.zip").exists()
+
+
+def test_the_chosen_vllm_mode_is_passed_to_later_stages(machine: Machine) -> None:
+    folder = "data/training/runs/gpu-check"
+    machine.python(
+        f'[[ "$*" == *training.gpu_check* ]] && mkdir -p {folder} && echo process > {folder}/mode\n'
+        'echo "mode=$TIEOUT_VLLM" >> $CALLS'
+    )
+    result = machine.run()
+    assert result.returncode == 0, result.stdout
+    assert "vLLM 방식: process" in result.stdout
+    calls = machine.called().splitlines()
+    sample = calls.index(next(c for c in calls if "training.sample" in c))
+    assert calls[sample + 1] == "mode=process"
+
+
+def test_a_failed_gpu_check_stops_before_long_stages_and_estimates(machine: Machine) -> None:
+    machine.python('[[ "$*" == *training.gpu_check* ]] && exit 1; exit 0')
+    result = machine.run()
+    assert result.returncode != 0
+    assert machine.done() == ["install", "download-26b", "download-fast"]
+    called = machine.called()
+    assert "training.sample" not in called
+    assert "training.grpo" not in called
+    assert "training.plan" not in called
+    assert "결과 파일을 보내 주세요" in result.stdout
+
+    machine.calls.unlink()
+    assert machine.run("main").returncode != 0
+    assert "training.plan" not in machine.called()
 
 
 def test_packages_are_installed_again_only_when_the_lock_changes(machine: Machine) -> None:
@@ -331,6 +406,7 @@ def test_the_main_run_adds_mapping_and_long_answers_when_planned(machine: Machin
         "echo '--role 항목 매핑' > data/training/runs/plan/sample-mapping.args; "
         "echo '{}' > data/training/runs/plan/long.jsonl; fi"
     )
+    machine.approve()
     result = machine.run("main")
     assert result.returncode == 0, result.stdout
     states = {path.stem for path in (machine.root / "state").glob("*.done")}
@@ -344,3 +420,243 @@ def test_the_main_run_adds_mapping_and_long_answers_when_planned(machine: Machin
         "data/training/coverage/questions-206.jsonl",
         "result/coverage",
     ]
+
+
+def test_mapping_can_be_sampled_before_the_causes(machine: Machine) -> None:
+    """MAPPING_FIRST 파일이 있으면 매핑 답 모으기를 먼저 한다. 멈췄다 다시 시작해도 적용된다."""
+    (machine.root / "data/training/mapping").mkdir(parents=True)
+    machine.python(
+        PLAN.replace("SFT", "true") + '\nif [[ "$*" == *training.plan* && "$*" != *--out* ]]; then '
+        "echo '--role 항목 매핑' > data/training/runs/plan/sample-mapping.args; fi"
+    )
+    machine.approve()
+    (machine.root / "MAPPING_FIRST").touch()
+    result = machine.run("main")
+    assert result.returncode == 0, result.stdout
+    calls = machine.called()
+    assert calls.index("runs/sample-mapping ") < calls.index("runs/sample-train ")
+
+
+def test_the_run_waits_for_other_work_to_leave_the_gpu(machine: Machine) -> None:
+    """다른 작업이 GPU를 쓰면 끝내지 않고 기다렸다가 시작한다. 바탕 사용량은 학습 코드에 넘긴다."""
+    machine.program(
+        "nvidia-smi",
+        "n=$(cat $TOOLS/n 2> /dev/null || echo 0); echo $((n + 1)) > $TOOLS/n\n"
+        "(( n < 2 )) && used=9000 || used=996\n"
+        'echo "NVIDIA RTX PRO 5000 Blackwell, 48935, $used, 0, 597.21"',
+    )
+    machine.python('echo "baseline=$TIEOUT_GPU_BASELINE_MIB" >> $CALLS')
+    result = machine.run(TIEOUT_GPU_WAIT_LIMIT="-1")
+    assert result.returncode == 0, result.stdout
+    assert "빌 때까지 기다립니다" in result.stdout
+    assert "다른 작업은 건드리지 않습니다" in result.stdout
+    assert "baseline=996" in machine.called()
+
+
+def test_a_stage_that_yields_the_gpu_is_resumed_after_waiting(machine: Machine) -> None:
+    machine.python(
+        '[[ "$*" == *training.sample* && ! -f $TOOLS/yielded ]] && '
+        "{ touch $TOOLS/yielded; exit 75; }; exit 0"
+    )
+    result = machine.run()
+    assert result.returncode == 0, result.stdout
+    assert "다른 작업에 GPU를 양보했습니다" in result.stdout
+    assert machine.done() == STAGES
+    assert machine.called().count("training.sample") == 2
+    assert "기다린 시간" in (machine.root / "result/summary.txt").read_text(encoding="utf-8")
+
+
+def test_the_pause_file_holds_the_gpu_stages(machine: Machine) -> None:
+    (machine.root / "PAUSE").touch()
+    result = machine.run()
+    assert result.returncode != 0
+    assert "멈춤 파일" in result.stdout
+    assert machine.called() == ""
+
+
+def test_the_pause_file_is_given_to_the_training_code(machine: Machine) -> None:
+    machine.python('echo "pause=$TIEOUT_PAUSE_FILE" >> $CALLS')
+    assert machine.run().returncode == 0
+    assert f"pause={machine.root}/PAUSE" in machine.called()
+
+
+def test_only_sampling_runs_when_grpo_fails_in_every_mode(machine: Machine) -> None:
+    machine.python('[[ "$*" == *training.gpu_check* ]] && exit 3; exit 0')
+    result = machine.run()
+    assert result.returncode != 0
+    assert "vLLM 답 만들기만 됩니다" in result.stdout
+    assert machine.done() == [
+        "install",
+        "download-26b",
+        "download-fast",
+        "sample-pilot",
+        "pilot-sft",
+    ]
+    called = machine.called()
+    assert "--sample data/training/main/train.jsonl" in called
+    assert "training.grpo" not in called
+
+    machine.calls.unlink()
+    assert machine.run("main").returncode != 0
+    assert "training.plan" not in machine.called()
+
+
+def test_the_main_run_stops_when_the_plan_says_so(machine: Machine) -> None:
+    machine.python('[[ "$*" == *training.plan* ]] && exit 4; exit 0')
+    result = machine.run("main")
+    assert result.returncode != 0
+    assert "본 학습을 시작하지 않았습니다" in result.stdout
+    assert "training.sample" not in machine.called()
+    assert "training.grpo" not in machine.called()
+
+
+def test_the_main_run_stops_for_review_before_the_model_changes(machine: Machine) -> None:
+    """답 모으기와 문제 다듬기까지만 하고 멈춘다. go로 이어 풀이 예시 학습과 GRPO를 한다."""
+    machine.python(PLAN.replace("SFT", "true"))
+    result = machine.run("main")
+    assert result.returncode == 0, result.stdout
+    assert "확인 지점에서 멈췄습니다" in result.stdout
+    assert "bash run.sh go" in result.stdout
+    assert machine.done() == [
+        "install",
+        "download-26b",
+        "download-fast",
+        "gpu-check",
+        "plan",
+        "sample-train",
+        "refine",
+    ]
+    assert "training.sft" not in machine.called()
+    assert "training.grpo" not in machine.called()
+
+    # 다시 main을 돌려도 확인 전에는 넘어가지 않는다.
+    assert "확인 지점에서 멈췄습니다" in machine.run("main").stdout
+    result = machine.run("go")
+    assert result.returncode == 0, result.stdout
+    assert machine.done() == ["install", *MAIN]
+
+
+def test_mapping_is_probed_before_the_plan(machine: Machine) -> None:
+    (machine.root / "data/training/mapping").mkdir(parents=True)
+    (machine.root / "data/training/mapping/train.jsonl").write_text("{}", encoding="utf-8")
+    machine.python(PLAN.replace("SFT", "true"))
+    assert machine.run("main").returncode == 0
+    calls = machine.called().splitlines()
+    probe = next(i for i, c in enumerate(calls) if "--probe" in c)
+    sample = next(i for i, c in enumerate(calls) if "mapping-probe.jsonl data" in c)
+    plan = next(i for i, c in enumerate(calls) if c.endswith("--pilot-problems 128"))
+    assert probe < sample < plan
+    assert "--answers 4 --max-tokens 16384" in calls[sample]
+    assert "항목 매핑" in calls[sample]
+
+
+def test_problems_kept_out_of_selection_compare_the_first_and_last_model(
+    machine: Machine,
+) -> None:
+    final = machine.root / "data/training/final"
+    final.mkdir(parents=True)
+    (final / "unclear.jsonl").write_text("{}", encoding="utf-8")
+    (final / "mapping-notes.jsonl").write_text("{}", encoding="utf-8")
+    machine.python(PLAN.replace("SFT", "false"))
+    machine.approve()
+    assert machine.run("main").returncode == 0
+    states = {path.stem for path in (machine.root / "state").glob("*.done")}
+    assert {
+        "compare-base-unclear",
+        "compare-base-mapping-notes",
+        "compare-final-unclear",
+        "compare-final-mapping-notes",
+    } <= states
+    calls = machine.called()
+    assert "data/training/final/mapping-notes.jsonl data/training/runs/compare-base-" in calls
+    assert "--role 항목 매핑 --answers 1" in calls
+    assert "--role 원인 추정 --answers 1" in calls
+    assert "compare-final-unclear --role 원인 추정 --answers 1 --max-tokens 8192 --adapter" in calls
+
+
+def test_at_the_deadline_the_run_saves_stops_and_packs_what_to_move(machine: Machine) -> None:
+    """마감 전에 학습이 저장하고 코드 76으로 끝나면 다음 단계를 하지 않고 옮길 묶음을 만든다."""
+    machine.python(
+        PLAN.replace("SFT", "false")
+        + '\n[[ "$*" == *training.grpo* ]] && exit 76'
+        + '\n[[ "$*" == *training.carry* ]] && echo carry > carry.zip; exit 0'
+    )
+    machine.approve()
+    (machine.root / "DEADLINE").write_text("2099-01-01T10:00:00+09:00\n", encoding="utf-8")
+    result = machine.run("main")
+    assert result.returncode == 0, result.stdout
+    assert "마감 시각(2099-01-01T10:00:00+09:00)에 맞춰 저장하고 멈췄습니다" in result.stdout
+    assert "grpo" not in machine.done()
+    assert "eval-final" not in machine.called()
+    assert "training.carry pack" in machine.called()
+    assert (machine.windows / "carry.zip").is_file()
+
+
+def test_after_the_deadline_no_new_stage_starts(machine: Machine) -> None:
+    machine.python(PLAN.replace("SFT", "false"))
+    machine.approve()
+    result = machine.run("main", TIEOUT_DEADLINE="2000-01-01T00:00:00+09:00")
+    assert result.returncode == 0, result.stdout
+    assert "마감 시각(2000-01-01T00:00:00+09:00)이 지나 시작하지 않습니다" in result.stdout
+    assert "training.gpu_check" not in machine.called()
+
+
+def test_auto_continues_only_when_the_plan_passes_its_criteria(machine: Machine) -> None:
+    machine.python(PLAN.replace("SFT", "true"))
+    result = machine.run("auto")
+    assert "확인 지점에서 멈췄습니다" in result.stdout
+    plan = machine.root / "data/training/runs/plan/plan.json"
+    plan.write_text('{"sft": true, "max_completion_length": 8192, "auto_ok": true}', "utf-8")
+    result = machine.run("auto")
+    assert result.returncode == 0, result.stdout
+    assert "자동 진행 기준을 모두 넘었습니다" in result.stdout
+    assert "training.grpo" in machine.called()
+
+
+def test_sampling_ends_early_enough_to_leave_time_for_sft(machine: Machine) -> None:
+    machine.python(PLAN.replace("SFT", "true"))
+    machine.run("main", TIEOUT_DEADLINE="2099-01-01T10:00:00+09:00")
+    assert "--until 2099-01-01T06:00:00+09:00" in machine.called()
+
+
+def test_a_run_without_a_window_is_stopped_safely_and_its_log_is_kept(machine: Machine) -> None:
+    """창 없이 돌린 학습을 bash run.sh stop 으로 끝낸다. 하위 프로세스까지 멈춘다."""
+    machine.python(
+        PLAN.replace("SFT", "false") + '\n[[ "$*" == *training.grpo* ]] && exec sleep 987; exit 0'
+    )
+    machine.approve()
+    (machine.root / "run-main.log").write_text("창 없이 돌린 기록", encoding="utf-8")
+    process = machine.start("main")
+    while "training.grpo" not in machine.called():
+        time.sleep(0.05)
+    assert "이미 실행 중" in machine.run("main").stdout
+    result = machine.run("stop")
+    assert "끝났습니다" in result.stdout
+    assert process.wait(timeout=20) != 0
+    assert "grpo" not in machine.done()
+    commands = []
+    for cmdline in Path("/proc").glob("[0-9]*/cmdline"):
+        with contextlib.suppress(OSError):
+            commands.append(cmdline.read_bytes())
+    assert b"sleep\x00987" not in b"\n".join(commands)
+    names = zipfile.ZipFile(machine.root / "result.zip").namelist()
+    assert "result/run-main.log" in names
+    assert "실행 중인 학습이 없습니다" in machine.run("stop").stdout
+
+
+def test_a_stage_killed_outright_is_redone_and_the_rest_goes_on(machine: Machine) -> None:
+    """전원이 꺼진 것처럼 kill -9 해도 끝난 표시는 남지 않고, 다시 실행하면 잇는다."""
+    machine.python(
+        PLAN.replace("SFT", "false") + '\n[[ "$*" == *training.grpo* ]] && exec sleep 987; exit 0'
+    )
+    machine.approve()
+    process = machine.start("main")
+    while "training.grpo" not in machine.called():
+        time.sleep(0.05)
+    os.killpg(process.pid, signal.SIGKILL)
+    process.wait(timeout=20)
+    assert "grpo" not in machine.done()
+    machine.python(PLAN.replace("SFT", "false"))
+    result = machine.run("main")
+    assert result.returncode == 0, result.stdout
+    assert "grpo" in machine.done()

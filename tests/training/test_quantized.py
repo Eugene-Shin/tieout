@@ -103,3 +103,28 @@ def test_a_missing_weight_is_an_error(tiny: Path, tmp_path: Path) -> None:
     (folder / "model.safetensors.index.json").write_text(json.dumps(index), encoding="utf-8")
     with pytest.raises(ValueError, match=name):
         load_quantized(str(folder), torch.float32, CPU)
+
+
+def test_moving_the_model_also_moves_the_packed_experts(tiny: Path, ids: torch.Tensor) -> None:
+    """생성하는 동안 학습 모델을 일반 메모리로 내렸다 올린다. 4비트 전문가 층도 함께 옮긴다."""
+    from training.quantized import move
+
+    model = load_quantized(str(tiny), torch.float32, CPU).eval()
+    with torch.no_grad():
+        before = model(input_ids=ids).logits
+    moved: list[str] = []
+    experts = [m for m in model.modules() if type(m).__name__ == "QuantizedExperts"]
+    for expert in experts:
+        for name, (packed, state) in list(expert._packed.items()):
+            original = state.to
+
+            def record(device: str, original: object = original) -> None:
+                moved.append(device)
+                original(device)  # type: ignore[operator]
+
+            state.to = record
+            expert._packed[name] = (packed, state)
+    move(model, "cpu")
+    assert moved == ["cpu"] * 4
+    with torch.no_grad():
+        torch.testing.assert_close(model(input_ids=ids).logits, before)
