@@ -102,13 +102,14 @@ def test_answers_are_saved_and_a_rerun_skips_them(
     tokenizer = read_tokenizer(str(tiny))
     reply = tokenizer.encode(f"<|channel>thought\n짧게<channel|>{answer()}<turn|>")
     calls: list[int] = []
+    slept: list[bool] = []
 
     def start(*_: object, **__: object) -> Any:  # noqa: ANN401
         def generate(prompts: list[list[int]], n: int, *_: object) -> Any:  # noqa: ANN401
             calls.append(len(prompts))
             return [[(reply, [])] * n for _ in prompts]
 
-        return generate, lambda: None, lambda: None
+        return generate, lambda: slept.append(True), lambda: None
 
     monkeypatch.setattr(rollout, "start_vllm", start)
     monkeypatch.setattr(sample, "MODEL", str(tiny))
@@ -117,6 +118,8 @@ def test_answers_are_saved_and_a_rerun_skips_them(
     assert sample.main([str(tmp_path / "p.jsonl"), str(out), "--answers", "2"]) == 0
     assert sample.main([str(tmp_path / "p.jsonl"), str(out), "--answers", "2"]) == 0
     assert calls == [2]
+    # 다 풀면 vLLM을 내린다(프로세스 방식이면 GPU를 비운다).
+    assert slept == [True]
     rows = [json.loads(line) for line in (out / "answers.jsonl").read_text().splitlines()]
     assert [(row["id"], row["finished"]) for row in rows] == [("P2", True)] * 2 + [("P1", True)] * 2
     assert [row["solved"] for row in rows] == [True, True, False, False]

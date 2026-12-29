@@ -2,18 +2,26 @@
 
 transformers로 26B를 생성하면 한 단계에 32분이 걸린다(docs/pilot-training.md). 원본을 vLLM에 한 벌
 더 싣는 것은 51.6GB라 안 들어가므로, vLLM에는 4비트로 줄인 배포본(NVFP4, 약 16GB)을 올린다.
-학습 중에는 vLLM이 가중치를 CPU 메모리로 내려 두고(sleep), 생성할 때만 GPU로 올린다.
+학습 중에는 vLLM이 가중치를 CPU 메모리로 내려 두고(sleep), 생성할 때만 GPU로 올린다. 재우기
+기능이 안 되는 곳에서는 생성할 때마다 vLLM을 별도 프로세스로 띄웠다 끝낸다(VllmProcess).
 
 학습한 어댑터는 단계마다 저장해 vLLM에 LoRA로 붙인다. 생성 모델(NVFP4)과 학습 모델(전문가 층
 nf4)은 줄인 방식이 달라 확률이 조금 다르다. TRL은 use_vllm이 꺼져 있으면 이 차이를 보정하지
 않으므로, 생성 쪽 로그 확률도 함께 넘겨 기록만 남긴다.
 """
 
+import atexit
+import contextlib
+import multiprocessing
 import os
 import shutil
 import time
+import traceback
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from itertools import groupby
+from multiprocessing.connection import Connection
+from multiprocessing.process import BaseProcess
 from pathlib import Path
 from typing import Any
 
@@ -46,6 +54,11 @@ class VllmRollout:
         self._adapter: Any = None
         self._adapter_step = -1
         self.seconds = 0.0
+        # 생성 전후 vLLM을 올리고 내리는 시간. 프로세스 방식에서는 모델을 다시 올리는 시간이다.
+        self.wake_seconds = 0.0
+        self.sleep_seconds = 0.0
+        # vLLM을 내린 뒤 GPU에 남은 빈 메모리. 학습이 쓸 자리가 돌아왔는지 본다.
+        self.free_gb = 0.0
 
     def __call__(self, prompts: Sequence[list[dict[str, str]]], trainer: Any) -> dict[str, Any]:  # noqa: ANN401
         step = trainer.state.global_step
@@ -61,12 +74,16 @@ class VllmRollout:
         begin = time.perf_counter()
         self._empty_torch_cache()
         self._wake()
+        self.wake_seconds = time.perf_counter() - begin
         try:
             answers = self._generate(
                 [list(ids) for ids, _ in groups], counts.pop(), self._max_tokens, self._adapter
             )
         finally:
+            stop = time.perf_counter()
             self._sleep()
+            self.sleep_seconds = time.perf_counter() - stop
+            self.free_gb = self._free_gb()
         self.seconds = time.perf_counter() - begin
         result: dict[str, Any] = {"prompt_ids": [], "completion_ids": [], "logprobs": []}
         for (ids, _), outputs in zip(groups, answers, strict=True):
@@ -92,6 +109,12 @@ class VllmRollout:
         return adapter_request(folder, step)
 
     @staticmethod
+    def _free_gb() -> float:
+        import torch
+
+        return torch.cuda.mem_get_info()[0] / 1e9 if torch.cuda.is_available() else 0.0
+
+    @staticmethod
     def _empty_torch_cache() -> None:
         # torch가 잡아 둔 빈 메모리를 돌려줘야 vLLM이 다시 올라온다.
         import torch
@@ -110,31 +133,71 @@ def adapter_request(folder: Path, step: int) -> Any:  # noqa: ANN401
 def start_vllm(
     max_model_len: int, memory: float, stop_ids: Sequence[int], *, lora: bool = True
 ) -> tuple[Generate, Callable[[], None], Callable[[], None]]:
-    """학습 모델보다 먼저 올린다. vLLM은 시작할 때 비어 있는 GPU 메모리로 KV 캐시 크기를 정한다."""
+    """(생성, 재우기, 깨우기). 학습 모델보다 먼저 부른다.
+
+    TIEOUT_VLLM=process면 깨울 때 vLLM을 별도 프로세스로 띄우고 재울 때 끝낸다(VllmProcess).
+    아니면 이 프로세스에 올려 두고 재우기 기능으로 GPU를 비운다. vLLM은 시작할 때 비어 있는
+    GPU 메모리로 KV 캐시 크기를 정하므로 학습 모델보다 먼저 올린다.
+    """
+    options = Options(max_model_len, memory, list(stop_ids), lora)
+    if os.environ.get(MODE) == "process":
+        process = VllmProcess(options)
+        return process.generate, process.sleep, process.wake
     from trl.trainer.utils import ensure_master_addr_port
-    from vllm import LLM, SamplingParams
 
     # 엔진을 별도 프로세스로 띄우지 않고 이 프로세스에서 돌린다(TRL colocate와 같은 방식).
     for name, value in (("RANK", "0"), ("LOCAL_RANK", "0"), ("WORLD_SIZE", "1")):
         os.environ.setdefault(name, value)
     ensure_master_addr_port()
-    llm = LLM(
+    llm = engine(options, sleep_mode=True)
+    llm.sleep(level=1)
+    return generator(llm, options.stop_ids), lambda: llm.sleep(level=1), llm.wake_up
+
+
+# 재우기 방식(sleep)과 프로세스 방식(process) 중 run.sh의 GPU 점검이 고른 것.
+MODE = "TIEOUT_VLLM"
+# 끝내라고 한 뒤 이만큼 기다려도 남아 있으면 강제로 끝낸다.
+STOP_SECONDS = 120
+
+
+@dataclass(frozen=True)
+class Options:
+    max_model_len: int
+    memory: float
+    stop_ids: list[int]
+    lora: bool
+
+
+def engine(options: Options, *, sleep_mode: bool) -> Any:  # noqa: ANN401
+    from vllm import LLM
+
+    # 재우기 기능은 메모리를 CUDA 가상 메모리 함수(cuMemCreate 등)로 잡는다. WSL2(드라이버
+    # 597.21)에서는 이 할당이 실패해 vLLM이 뜨지 않았다(12-29 시험 학습). 프로세스 방식은 끈다.
+    extra: dict[str, Any] = (
+        {"enable_sleep_mode": True, "distributed_executor_backend": "external_launcher"}
+        if sleep_mode
+        else {}
+    )
+    return LLM(
         model=FAST_MODEL,
-        max_model_len=max_model_len,
-        gpu_memory_utilization=memory,
+        max_model_len=options.max_model_len,
+        gpu_memory_utilization=options.memory,
         max_num_seqs=64,
         max_num_batched_tokens=4096,
         limit_mm_per_prompt={"image": 0, "audio": 0, "video": 0},
-        enable_lora=lora,
+        enable_lora=options.lora,
         max_lora_rank=16,
         max_loras=1,
-        enable_sleep_mode=True,
-        distributed_executor_backend="external_launcher",
         logprobs_mode="processed_logprobs",
         # 켜 두면 잠든 동안에도 torch가 쓸 수 있는 메모리를 묶어 둔다(TRL과 같은 이유).
         enable_extensible_kv_cache=False,
         seed=0,
+        **extra,
     )
+
+
+def generator(llm: Any, stop_ids: Sequence[int]) -> Generate:  # noqa: ANN401
+    from vllm import SamplingParams
 
     def generate(prompts: list[list[int]], n: int, max_tokens: int, adapter: Any) -> Answers:  # noqa: ANN401
         return [
@@ -156,5 +219,82 @@ def start_vllm(
             )
         ]
 
-    llm.sleep(level=1)
-    return generate, lambda: llm.sleep(level=1), llm.wake_up
+    return generate
+
+
+def serve(connection: Connection, options: Options) -> None:
+    """별도 프로세스에서 돈다. 요청을 받아 답을 돌려주고, None이나 연결 끊김이면 끝난다."""
+    # 학습 프로세스의 분산 설정을 물려받으면 같은 포트를 잡으려 한다. vLLM이 스스로 정하게 둔다.
+    for name in ("RANK", "LOCAL_RANK", "WORLD_SIZE", "MASTER_ADDR", "MASTER_PORT"):
+        os.environ.pop(name, None)
+    # 엔진을 손자 프로세스로 띄우지 않아야 이 프로세스가 끝날 때 GPU 메모리가 모두 풀린다.
+    os.environ["VLLM_ENABLE_V1_MULTIPROCESSING"] = "0"
+    try:
+        generate = generator(engine(options, sleep_mode=False), options.stop_ids)
+        connection.send(("ready", None))
+        while (request := connection.recv()) is not None:
+            connection.send(("answers", generate(*request)))
+    except EOFError:
+        return
+    except Exception:
+        connection.send(("error", traceback.format_exc()))
+
+
+class VllmProcess:
+    """생성할 때만 vLLM을 별도 프로세스로 띄우고, 끝나면 프로세스를 끝내 GPU를 비운다.
+
+    재우기 기능이 안 되는 곳에서 쓴다. 단계마다 모델을 다시 올리는 시간이 더 든다.
+    """
+
+    def __init__(
+        self, options: Options, target: Callable[[Connection, Options], None] = serve
+    ) -> None:
+        self._options = options
+        self._target = target
+        self._process: BaseProcess | None = None
+        self._connection: Connection | None = None
+
+    def wake(self) -> None:
+        context = multiprocessing.get_context("spawn")
+        mine, theirs = context.Pipe()
+        self._process = context.Process(target=self._target, args=(theirs, self._options))
+        self._process.start()
+        # 이쪽 끝을 닫아야 프로세스가 죽었을 때 받기가 끊김(EOFError)으로 끝난다.
+        theirs.close()
+        self._connection = mine
+        # 끝내지 않고 나가면 multiprocessing이 받기를 기다리는 자식을 끝없이 기다린다.
+        atexit.register(self.sleep)
+        self._receive()
+
+    def generate(self, prompts: list[list[int]], n: int, max_tokens: int, adapter: Any) -> Answers:  # noqa: ANN401
+        if self._connection is None:
+            raise RuntimeError("vLLM 프로세스가 떠 있지 않다")
+        self._connection.send((prompts, n, max_tokens, adapter))
+        answers: Answers = self._receive()
+        return answers
+
+    def sleep(self) -> None:
+        if self._process is None or self._connection is None:
+            return
+        with contextlib.suppress(OSError):
+            self._connection.send(None)
+        self._process.join(STOP_SECONDS)
+        if self._process.is_alive():
+            self._process.kill()
+            self._process.join()
+        self._connection.close()
+        self._process = self._connection = None
+        atexit.unregister(self.sleep)
+
+    def _receive(self) -> Any:  # noqa: ANN401
+        if self._connection is None:
+            raise RuntimeError("vLLM 프로세스가 떠 있지 않다")
+        try:
+            kind, value = self._connection.recv()
+        except EOFError as error:
+            self.sleep()
+            raise RuntimeError("vLLM 프로세스가 답 없이 끝났다") from error
+        if kind == "error":
+            self.sleep()
+            raise RuntimeError(f"vLLM 프로세스 오류:\n{value}")
+        return value

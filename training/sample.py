@@ -145,7 +145,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     seconds = json.loads(timing.read_text()) if timing.is_file() else {"generate": 0.0}
     if waiting:
         begin = time.perf_counter()
-        generate, _, wake = start_vllm(
+        generate, sleep, wake = start_vllm(
             args.max_tokens + PROMPT_ROOM, args.memory, stops, lora=args.adapter is not None
         )
         wake()
@@ -175,6 +175,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             with answers.open("a", encoding="utf-8") as file:
                 file.writelines(lines)
             timing.write_text(json.dumps(seconds), encoding="utf-8")
+        # 프로세스 방식이면 vLLM 프로세스를 끝내 GPU를 비운다.
+        sleep()
     summary = summarize(problems, read_rows(answers))
     generated = sum(row["tokens"] for row in read_rows(answers))
     if seconds["generate"]:

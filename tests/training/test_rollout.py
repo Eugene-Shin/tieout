@@ -139,6 +139,11 @@ def test_grpo_trains_on_answers_from_the_generator(
     assert [row["step"] for row in rollouts(tmp_path, "train")] == [0, 0, 1, 1]
     assert all(row["content"] == "{}" for row in rollouts(tmp_path, "train"))
     assert [step for _, step in adapters] == [0, 1]
+    # 생성 전후 vLLM을 올리고 내린 시간과 처음 올린 시간을 남긴다.
+    rows = [json.loads(line) for line in (tmp_path / "run/timing.jsonl").read_text().splitlines()]
+    assert all(row["wake_seconds"] >= 0 and row["sleep_seconds"] >= 0 for row in rows)
+    loaded = json.loads((tmp_path / "run/load.json").read_text())
+    assert set(loaded) == {"vllm_start_seconds", "model_load_seconds"}
 
 
 def test_training_continues_from_a_given_adapter(

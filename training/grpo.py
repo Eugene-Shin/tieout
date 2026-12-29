@@ -98,9 +98,10 @@ def read_tokenizer(model: str) -> PreTrainedTokenizerBase:
 class Timing(TrainerCallback):  # type: ignore[misc]
     """단계마다 생성과 학습에 걸린 시간, 생성한 토큰 수, GPU 메모리 최댓값을 남긴다."""
 
-    def __init__(self, reward: MixedReward, log: Path) -> None:
+    def __init__(self, reward: MixedReward, log: Path, rollout: VllmRollout | None = None) -> None:
         self._reward = reward
         self._log = log
+        self._rollout = rollout
         self.__name__ = reward.__name__
 
     def __call__(self, *args: Any, **kwargs: Any) -> list[float]:  # noqa: ANN401
@@ -120,6 +121,10 @@ class Timing(TrainerCallback):  # type: ignore[misc]
             "generate_seconds": round(self._generated - self._begin, 3),
             "update_seconds": round(time.perf_counter() - self._generated, 3),
             "tokens": self._tokens,
+            # 생성 시간 중 vLLM을 올리고 내린 시간(training/rollout.py).
+            "wake_seconds": round(self._rollout.wake_seconds, 3) if self._rollout else 0,
+            "sleep_seconds": round(self._rollout.sleep_seconds, 3) if self._rollout else 0,
+            "free_gb": round(self._rollout.free_gb, 1) if self._rollout else 0,
             "peak_gb": round(torch.cuda.max_memory_reserved() / 1e9, 1)
             if torch.cuda.is_available()
             else 0,
@@ -222,6 +227,8 @@ def build_trainer(config: RunConfig, mode: str) -> GRPOTrainer:
             raise ValueError(f"학습과 평가에 같은 회사가 있다: {sorted(shared)}")
     tokenizer = read_tokenizer(config.model)
     rollout = None
+    begin = time.perf_counter()
+    loaded: dict[str, float] = {}
     if config.generator == "vllm":
         # vLLM이 먼저 GPU 메모리를 재고 잠든 뒤에 학습 모델을 올린다.
         generate, sleep, wake = start_vllm(
@@ -232,6 +239,8 @@ def build_trainer(config: RunConfig, mode: str) -> GRPOTrainer:
         maximum = settings["max_completion_length"]
         adapters = config.output_dir / "rollout-adapters"
         rollout = VllmRollout(tokenizer, adapters, maximum, generate, sleep, wake)
+        loaded["vllm_start_seconds"] = round(time.perf_counter() - begin, 1)
+        begin = time.perf_counter()
     if config.gpu_memory_fraction and torch.cuda.is_available():
         torch.cuda.set_per_process_memory_fraction(config.gpu_memory_fraction)
     model: Any = config.model
@@ -244,6 +253,9 @@ def build_trainer(config: RunConfig, mode: str) -> GRPOTrainer:
             if config.experts_4bit
             else AutoModelForImageTextToText.from_pretrained(config.model, **options)
         )
+    loaded["model_load_seconds"] = round(time.perf_counter() - begin, 1)
+    config.output_dir.mkdir(parents=True, exist_ok=True)
+    (config.output_dir / "load.json").write_text(json.dumps(loaded), encoding="utf-8")
     peft: LoraConfig | None = LoraConfig(task_type="CAUSAL_LM", **config.lora)
     if config.init_adapter:
         model = PeftModel.from_pretrained(model, str(config.init_adapter), is_trainable=True)
@@ -251,6 +263,7 @@ def build_trainer(config: RunConfig, mode: str) -> GRPOTrainer:
     timing = Timing(
         MixedReward(config.output_dir / f"rollouts-{mode}.jsonl"),
         config.output_dir / "timing.jsonl",
+        rollout,
     )
     best = BestAdapter(config.output_dir, config.patience, config.min_delta, shares)
     return GRPOTrainer(
