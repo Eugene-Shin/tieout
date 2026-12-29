@@ -1,0 +1,86 @@
+import json
+from pathlib import Path
+from typing import Any
+
+from tests.harness.test_explain import text
+from tests.harness.test_pipeline import Named, filing
+from tests.xbrl_builder import FactSpec, RelationSpec, ReportSpec, build
+from worker.harness.pipeline import ROOT, verify_filing
+from worker.harness.trace import Trace
+from worker.service.result import clean_label, to_json
+from worker.verifier.rule import load_rules
+
+RULES = load_rules(ROOT)
+
+
+def export(path: Path, model: Named | None = None) -> dict[str, Any]:
+    result = to_json(
+        verify_filing(path, None, Trace(), model), RULES, model="시험" if model else None
+    )
+    decoded: dict[str, Any] = json.loads(json.dumps(result, ensure_ascii=False))
+    return decoded
+
+
+def test_an_issue_carries_the_calculation_and_where_it_was_read(tmp_path: Path) -> None:
+    result = export(filing(tmp_path))
+    (issue,) = result["issues"]
+    assert (issue["verdict"], issue["kind"], issue["account"]) == ("오류", "sum", "자산합계")
+    this_year, last_year = issue["periods"]
+    assert (this_year["period"], this_year["verdict"]) == ("2025-12-31", "오류")
+    assert (this_year["reported"], this_year["difference"]) == ("1204000000", "38000000")
+    assert [line["label"] for line in this_year["lines"]][:2] == ["자산합계", "현금"]
+    assert all(line["file"] and line["line"] for line in this_year["lines"])
+    # 맞은 기간도 함께 보여야 한 해만 틀렸다는 것을 알 수 있다.
+    assert (last_year["period"], last_year["verdict"]) == ("2024-12-31", "일치")
+
+
+def test_counts_add_up_to_what_is_listed(tmp_path: Path) -> None:
+    result = export(filing(tmp_path))
+    counts = result["counts"]
+    assert (counts["issues"], counts["errors"]) == (len(result["issues"]), 1)
+    assert counts["consistent"] == sum(row["count"] for row in result["consistent"])
+    assert counts["unverifiable"] == sum(row["count"] for row in result["unverifiable"])
+
+
+def test_the_model_answer_is_kept_apart_from_the_verdict(tmp_path: Path) -> None:
+    plain = export(filing(tmp_path))
+    asked = export(filing(tmp_path), Named(text()))
+    assert plain["issues"][0]["explanation"] is None
+    assert asked["issues"][0]["explanation"]["label"] == "재고"
+    assert asked["model"] == "시험"
+    assert asked["issues"][0]["verdict"] == plain["issues"][0]["verdict"]
+
+
+def test_the_matrix_shows_main_accounts_and_every_account_with_an_issue(tmp_path: Path) -> None:
+    other = "entity00000001_Other"
+    facts = [
+        FactSpec("ifrs-full_Assets", "30000000"),
+        FactSpec("ifrs-full_CurrentAssets", "10000000"),
+        FactSpec("ifrs-full_NoncurrentAssets", "20000000"),
+        FactSpec(other, "15000000"),
+        FactSpec("ifrs-full_Assets", "7000000", period="2024-12-31"),
+    ]
+    relations = [
+        RelationSpec(
+            "ifrs-full_Assets", {"ifrs-full_CurrentAssets": "1", "ifrs-full_NoncurrentAssets": "1"}
+        ),
+        RelationSpec(other, {"ifrs-full_CurrentAssets": "1"}),
+    ]
+    spec = ReportSpec(facts, relations, labels={other: "기타 (주3)"})
+    matrix = export(build(tmp_path / "r.zip", spec))["matrix"]
+    assert (matrix["scope"], matrix["period"]) == ("연결", "2025-12-31")
+    rows = {row["account"]: row for row in matrix["rows"]}
+    assert set(rows) == {"자산총계", "기타"}
+    assert rows["자산총계"]["amount"] == "30000000"
+    assert rows["자산총계"]["cells"]["sum"] == {"verdict": "일치", "issue": None}
+    assert rows["기타"]["cells"]["sum"]["issue"] == 1
+
+
+def test_no_matrix_without_any_comparison(tmp_path: Path) -> None:
+    assert export(build(tmp_path / "r.zip", ReportSpec([], [])))["matrix"] is None
+
+
+def test_labels_lose_only_note_numbers_and_units() -> None:
+    assert clean_label("매출채권 (주4,5,7) ") == "매출채권"
+    assert clean_label("계속영업주당이익(손실) (단위 : 원)") == "계속영업주당이익(손실)"
+    assert clean_label("영업이익(손실)") == "영업이익(손실)"
