@@ -90,12 +90,22 @@ def test_quarters_are_told_apart_by_the_closing_month(tmp_path: Path) -> None:
     assert find(march, "00000001", 2025, "Q3", TODAY).rcept_no == "2" * 14
 
 
-def test_the_document_tells_the_company_and_the_kind_of_report(tmp_path: Path) -> None:
+def test_the_document_tells_the_company_and_the_kind_of_report(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("TIEOUT_REPORTS", "ANNUAL,Q1")
     dart = FakeDart(tmp_path)
     fetched = fetch(dart, RCEPT_NO)
     assert (fetched.company, fetched.title) == ("예시전자", "사업보고서")
     dart.code, dart.name = "11013", "분기보고서"
     assert fetch(dart, RCEPT_NO).xbrl.name == "Q3.zip"
+
+
+def test_a_report_not_yet_opened_is_refused(tmp_path: Path) -> None:
+    dart = FakeDart(tmp_path)
+    dart.code, dart.name = "11012", "반기보고서"
+    with pytest.raises(FetchFailed, match="지금은 사업보고서만"):
+        fetch(dart, RCEPT_NO)
 
 
 def test_failures_are_explained_in_plain_words(tmp_path: Path) -> None:

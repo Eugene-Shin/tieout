@@ -15,6 +15,7 @@ import pytest
 from tests import kisa_builder
 from tests.body_builder import build_body
 from tests.harness.test_pipeline import filing
+from tests.xbrl_builder import FactSpec, ReportSpec, build
 from worker.service import upload
 from worker.service.classify import classify
 
@@ -54,6 +55,17 @@ def test_a_filing_is_verified_and_forgotten(port: int, tmp_path: Path) -> None:
     assert status == 200
     assert answer["result"]["counts"]["errors"] == 1
     assert "비공개회사" not in json.dumps(answer, ensure_ascii=False)
+
+
+def test_a_report_not_yet_opened_is_refused(
+    port: int, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fact = FactSpec("ifrs-full_Assets", "1", period="2025-06-30")
+    spec = ReportSpec([fact], [], document={"DocumentTitle": [("ko", "반기보고서")]})
+    half = build(tmp_path / "반기.zip", spec).read_bytes()
+    assert send(port, half)[1] == {"failure": "지금은 사업보고서만 검증할 수 있습니다."}
+    monkeypatch.setenv("TIEOUT_REPORTS", "ANNUAL,HALF")
+    assert "result" in send(port, half)[1]
 
 
 def test_each_line_of_a_security_disclosure_is_its_own_issue(port: int, tmp_path: Path) -> None:

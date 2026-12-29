@@ -18,6 +18,7 @@ from worker.parsing.document import DocumentFormatError
 from worker.parsing.kisa import KisaFormatError, SecurityDisclosure, load_disclosures
 from worker.parsing.xbrl import XbrlFormatError
 from worker.service.classify import Upload, UploadRefused, classify
+from worker.service.filing import not_open, open_reports
 from worker.service.result import security_to_json, to_json
 from worker.verifier.certificate import verify_certificates
 from worker.verifier.finding import Finding
@@ -26,6 +27,9 @@ from worker.verifier.rule import Check, Report, Rule, load_rules
 
 _MEMORY = 3 * 1024**3
 _CPU_SECONDS = 150
+
+# 파일에 적힌 보고서를 받으려면 켜야 하는 설정(filing.open_reports).
+_SETTINGS = {Report.HALF.value: {"HALF"}, Report.QUARTER.value: {"Q1", "Q3"}}
 
 
 def main() -> int:
@@ -75,6 +79,9 @@ def _verify_upload(upload: Upload) -> dict[str, Any]:
     rules = load_rules(ROOT)
     if upload.xbrl:
         found = verify_filing(upload.xbrl, upload.body, Trace(private=True))
+        needed = _SETTINGS.get(found.normalized.report.metadata.report_type or "")
+        if needed and needed.isdisjoint(open_reports()):
+            raise UploadRefused(not_open())
         result = to_json(found, rules)
     else:
         rows = load_disclosures(upload.security) if upload.security else ()

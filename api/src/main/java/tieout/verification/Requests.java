@@ -11,6 +11,7 @@ import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Repository;
+import tieout.ReportType;
 import tieout.company.Companies.Company;
 
 /** 검증 요청(대기열)과 결과. 상태를 바꾸는 것은 워커다. */

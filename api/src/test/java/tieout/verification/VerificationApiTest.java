@@ -56,9 +56,17 @@ class VerificationApiTest {
 
     @Test
     void aChosenCompanyIsUsedEvenWhenNamesRepeat() {
-        String json = "{\"company\":\"같은이름\",%s\"year\":2025,\"report\":\"Q1\"}";
+        String json = "{\"company\":\"같은이름\",%s\"year\":2025,\"report\":\"ANNUAL\"}";
         assertThat(post(json.formatted(""))).hasStatus(422).bodyText().contains("여러 곳");
         created(json.formatted("\"corpCode\":\"00000004\","));
+    }
+
+    @Test
+    void aReportNotYetOpenedIsRefused() {
+        assertThat(post("{\"company\":\"예시전자\",\"year\":2025,\"report\":\"HALF\"}"))
+                .hasStatus(422).bodyText().contains("지금은 사업보고서만");
+        assertThat(mvc.get().uri("/api/session")).bodyJson().extractingPath("$.reports").asArray()
+                .containsExactly("ANNUAL");
     }
 
     @Test
