@@ -31,6 +31,8 @@ _MEMORY = 3 * 1024**3
 _CPU_SECONDS = 150
 # 공시 하나에 모델에 묻는 질문의 수. 0이면 모두 묻는다.
 MOST_QUESTIONS = int(os.environ.get("TIEOUT_MODEL_QUESTIONS") or 100)
+# 주석에서 짝을 찾지 못한 항목도 모델에 묻는지. "false"로 적을 때만 묻지 않는다.
+ASK_NOTES = os.environ.get("TIEOUT_MODEL_NOTES") != "false"
 # 함께 묻는 질문의 수.
 AT_ONCE = int(os.environ.get("TIEOUT_MODEL_AT_ONCE") or 1)
 # 모델 서버의 분당 입력 토큰 한도. 0이면 제한하지 않는다.
@@ -75,13 +77,15 @@ def _verify(arguments: dict[str, Any]) -> dict[str, Any]:
         pace = Pace(TOKENS_PER_MINUTE)
         questions = _Questions(ChatModel(endpoint_of(name), pace=pace), arguments)
         model = questions.model
-        found = verify_filing(xbrl, body, trace, model, prepare=questions.ask_all)
+        found = verify_filing(
+            xbrl, body, trace, model, prepare=questions.ask_all, ask_notes=ASK_NOTES
+        )
         pace.rest()
     else:
         found, model = verify_filing(xbrl, body, trace), None
     failures = set(unanswered(found.explanations, found.links)) - {OVER_LIMIT}
     return {
-        "result": to_json(found, load_rules(ROOT), model=name),
+        "result": to_json(found, load_rules(ROOT), model=name, asks_notes=ASK_NOTES),
         "traceId": trace.id,
         "trace": trace.dumps(),
         "modelSeconds": model.seconds if model else 0,
@@ -107,7 +111,12 @@ def _verify_upload(upload: Upload, name: str | None, known: dict[str, Reply]) ->
     gaps: tuple[Gap, ...] = ()
     if upload.xbrl or upload.body:
         found = verify_filing(
-            upload.xbrl, upload.body, Trace(private=True), model, audits=upload.audits
+            upload.xbrl,
+            upload.body,
+            Trace(private=True),
+            model,
+            audits=upload.audits,
+            ask_notes=ASK_NOTES,
         )
         report, gaps = found.normalized.report, found.gaps
         kind = report_kind(report)
@@ -116,7 +125,7 @@ def _verify_upload(upload: Upload, name: str | None, known: dict[str, Reply]) ->
         if upload.cover:
             mine = (report.entity, report.metadata.period)
             refuse_different([mine, (upload.cover.company, upload.cover.period)])
-        result = to_json(found, rules, model=name)
+        result = to_json(found, rules, model=name, asks_notes=ASK_NOTES)
     else:
         rows = load_disclosures(upload.security) if upload.security else ()
         security = [rule for rule in rules if Report.SECURITY in rule.applies_to.reports]

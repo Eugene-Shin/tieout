@@ -24,7 +24,7 @@ MODEL_SECONDS = 600
 # 묻고 있던 답까지 기다리는 시간. 이것도 넘기면 멈춘다. 그때까지의 답은 이미 넘겨받았다.
 MODEL_TIMEOUT = MODEL_SECONDS + 1800
 # 자식 프로세스에 넘기는 환경 변수. 나머지는 넘기지 않는다.
-_PASSED = ("PATH", "LANG", "LC_ALL", "TZ", "TIEOUT_REPORTS")
+_PASSED = ("PATH", "LANG", "LC_ALL", "TZ", "TIEOUT_REPORTS", "TIEOUT_MODEL_NOTES")
 _MODEL_PASSED = (
     "TIEOUT_MODEL_URL",
     "TIEOUT_MODEL_KEY",

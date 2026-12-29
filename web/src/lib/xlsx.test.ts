@@ -37,4 +37,11 @@ describe("엑셀", () => {
     expect(sheets[1]!.rows[4]![head!.indexOf("원인")]).toBe("부호 반대");
     expect(second![head!.indexOf("차이")]).toEqual({ number: "500000000" });
   });
+
+  it("AI가 이어서 일치한 계정은 따로 적는다", () => {
+    const matched = [{ rule: "audited-statement-amount", account: "매출채권", statement: "재무상태표", scope: "연결", target: "매출채권 및 기타채권" }];
+    const sheets = resultWorkbook({ ...(sample as Result), matched }, { company: "", rceptNo: null, rules: [] });
+    expect(sheets.map((s) => s.name)).toEqual(["요약", "지적사항", "AI 매칭", "검증 불가"]);
+    expect(sheets[2]!.rows[1]!.slice(0, 3)).toEqual(["매출채권", "매출채권 및 기타채권", "연결 재무상태표"]);
+  });
 });

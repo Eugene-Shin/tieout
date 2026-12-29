@@ -231,6 +231,9 @@ describe("unmatchedOf", () => {
     expect(unmatchedOf({ ...result, unverifiable })).toEqual({ place: "감사보고서", names: ["가", "나", "다"], count: 30 });
     expect(unmatchedOf({ ...result, unverifiable: unverifiable.slice(0, 1) })).toEqual({ place: "주석", names: ["가", "나"], count: 2 });
   });
+  it("주석을 AI에 묻지 않는 서버에서는 주석을 알리지 않는다", () => {
+    expect(unmatchedOf({ ...result, asksNotes: false, unverifiable: [row("같은 금액이 실린 주석 표를 찾지 못함", 2)] })).toBeNull();
+  });
   it("AI가 찾아볼 것이 없으면 알리지 않는다", () => {
     expect(unmatchedOf({ ...result, unverifiable: [row("전기 금액 없음", 1)] })).toBeNull();
   });

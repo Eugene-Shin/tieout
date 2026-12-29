@@ -30,7 +30,7 @@ from worker.service.draft import serve as serve_drafts
 from worker.service.filing import Dart, FetchFailed, fetch, find, open_reports
 from worker.service.sandbox import Job, Listener, Outcome, Reason, VerificationFailed
 from worker.service.store import LEASE_SECONDS, MAX_ATTEMPTS, Request, Store
-from worker.service.verify_once import AT_ONCE
+from worker.service.verify_once import ASK_NOTES, AT_ONCE, MOST_QUESTIONS
 from worker.verifier.rule import load_rules
 
 logger = logging.getLogger("worker.service")
@@ -228,9 +228,9 @@ class Worker:
         )
 
 
-def engine_digest(root: Path = ROOT, most_questions: str = "") -> str:
+def engine_digest(root: Path = ROOT, settings: str = "") -> str:
     """규칙, 택사노미, 검증 코드가 하나라도 바뀌면 달라지는 값. 바뀌면 저장된 결과를 쓰지 않는다."""
-    digest = hashlib.sha256(most_questions.encode())
+    digest = hashlib.sha256(settings.encode())
     worker = root / "worker"
     paths = [worker / "summary.py", worker / "service" / "result.py"]
     folders = [worker / name for name in ("parsing", "normalize", "verifier", "harness")]
@@ -262,8 +262,8 @@ def main() -> int:
     traces = Path(folder) if (folder := os.environ.get("TIEOUT_TRACE_DIR")) else None
     model = os.environ.get("TIEOUT_MODEL") or None
     dart = OpenDartClient(os.environ["OPENDART_API_KEY"], cache)
-    # 묻는 질문의 수가 달라지면 결과도 달라진다.
-    engine = engine_digest(most_questions=os.environ.get("TIEOUT_MODEL_QUESTIONS", ""))
+    # 무엇을 얼마나 묻는지가 달라지면 결과도 달라진다.
+    engine = engine_digest(settings=f"{MOST_QUESTIONS},{ASK_NOTES}")
     check_notice(model)
     open_reports()  # 설정이 틀렸으면 요청을 받기 전에 멈춘다.
     drafts = Drafts()

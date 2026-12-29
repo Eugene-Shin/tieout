@@ -90,7 +90,8 @@ class Tools {
                     null, schema(Map.of("filing", FILING, "finding", Map.of("type", "integer",
                             "description", "get_findings의 id")), "filing", "finding"), this::explain),
             new Tool("coverage", "검증 범위", """
-                    공시 하나에서 규칙별로 일치한 수와, 검증하지 못한 항목의 수와 이유를 준다.""",
+                    공시 하나에서 규칙별로 일치한 수와, 검증하지 못한 항목의 수와 이유를 준다. \
+                    matched는 AI가 이름이 다른 두 줄을 같은 계정으로 이어 금액이 일치한 항목이다.""",
                     null, schema(Map.of("filing", FILING), "filing"), this::coverage),
             new Tool("comparison_table", "대조표", """
                     계정과목별로 당기 금액이 합계, 다른 표, 감사보고서, 주석, XBRL과 맞는지 한 줄씩 준다. \
@@ -236,7 +237,7 @@ class Tools {
             return loaded.about();
         }
         ObjectNode answer = loaded.about();
-        answer.setAll(copy(loaded.result(), "counts", "period", "taxonomy", "bodyProblem", "consistent"));
+        answer.setAll(copy(loaded.result(), "counts", "period", "taxonomy", "bodyProblem", "consistent", "matched"));
         ArrayNode missing = answer.putArray("unverifiable");
         for (JsonNode group : loaded.result().path("unverifiable")) {
             ObjectNode brief = copy(group, "rule", "reason", "count");

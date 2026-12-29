@@ -8,6 +8,7 @@ from tests.harness.test_note_link import CASH as NOTE_CASH
 from tests.harness.test_note_link import GOODS, OTHER, STOCK, files
 from tests.harness.test_note_link import picks as note_picks
 from tests.harness.test_pipeline import Named, filing
+from tests.statements_builder import Tagged, audited, build_filing, tagged
 from tests.xbrl_builder import (
     SEPARATE,
     FactSpec,
@@ -101,6 +102,33 @@ def test_a_row_linked_by_the_model_replaces_what_could_not_be_verified(tmp_path:
     assert (linked["account"], linked["verdict"]) == (RECEIVABLE[0], "불일치 가능성")
     assert linked["link"] == {"target": TRADE[0], "text": "같은 채권이다."}
     assert [period["verdict"] for period in linked["periods"]] == ["불일치 가능성", "일치"]
+    # 지적에 AI가 이었다고 적혀 있어 일치한 목록에는 다시 적지 않는다.
+    assert asked["matched"] == []
+
+
+def test_a_match_made_by_the_model_is_told(tmp_path: Path) -> None:
+    concept = "ifrs-full_CurrentTradeReceivables"
+    file = build(
+        tmp_path / "r.zip",
+        ReportSpec([FactSpec(concept, "3000", "0", SEPARATE)], [], labels={concept: RECEIVABLE[0]}),
+    )
+    row = Tagged(RECEIVABLE[0], concept, RECEIVABLE[1:])
+    # 금액이 같은 줄이 둘이라 코드는 고르지 못한다.
+    names = (TRADE[0], "이름이 다른 채권")
+    audit = audited("재무상태표", *((name, "", *RECEIVABLE[1:]) for name in names))
+    source = build_filing(tmp_path / "b.zip", tagged("BS_S", row), separate=[audit])
+    plain, asked = (
+        to_json(verify_filing(file, source, Trace(), model), RULES)
+        for model in (None, Named(picks("C01")))
+    )
+    assert asked["counts"]["issues"] == plain["counts"]["issues"]
+    assert asked["counts"]["consistent"] > plain["counts"]["consistent"]
+    assert plain["matched"] == []
+    (matched,) = asked["matched"]
+    assert (matched["account"], matched["target"]) == (RECEIVABLE[0], TRADE[0])
+    assert (matched["rule"], matched["scope"]) == ("audited-statement-amount", "별도")
+    (shown,) = asked["matrix"]["rows"]
+    assert shown["cells"]["audited"] == {"verdict": "일치", "issue": None, "linked": True}
 
 
 def test_an_account_linked_to_a_note_is_shown_with_the_name_in_the_note(tmp_path: Path) -> None:
@@ -164,7 +192,7 @@ def test_the_matrix_shows_main_accounts_and_every_account_with_an_issue(tmp_path
     rows = {row["account"]: row for row in matrix["rows"]}
     assert set(rows) == {"자산총계", "기타"}
     assert rows["자산총계"]["amount"] == "30000000"
-    assert rows["자산총계"]["cells"]["sum"] == {"verdict": "일치", "issue": None}
+    assert rows["자산총계"]["cells"]["sum"] == {"verdict": "일치", "issue": None, "linked": False}
     assert rows["기타"]["cells"]["sum"]["issue"] == 1
 
 

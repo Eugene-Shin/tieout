@@ -413,5 +413,7 @@ def test_the_engine_changes_with_a_rule(tmp_path: Path) -> None:
         (tmp_path / name).write_text("1")
     before = engine_digest(tmp_path)
     assert engine_digest(tmp_path) == before
+    # 무엇을 묻는지 바꿔도 저장된 결과를 다시 쓰지 않는다.
+    assert engine_digest(tmp_path, settings="100,True") != engine_digest(tmp_path, "100,False")
     (tmp_path / "rules/a.yaml").write_text("2")
     assert engine_digest(tmp_path) != before
