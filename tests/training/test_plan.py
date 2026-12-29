@@ -8,8 +8,17 @@ import yaml
 
 from tests.training.samples import broken, clean
 from tests.training.test_mapping_reward import problem
-from training.mapping import save_mapping
-from training.plan import Plan, decide, describe, easy_causes, long_problems, main, refine
+from training.mapping import load_mapping, save_mapping
+from training.plan import (
+    MISSED_RISE_LIMIT,
+    Plan,
+    decide,
+    describe,
+    easy_causes,
+    long_problems,
+    main,
+    refine,
+)
 from training.problem import Cause, Problem, save_problems
 
 
@@ -65,6 +74,36 @@ def test_every_finished_answer_fits_under_the_answer_length(tmp_path: Path) -> N
 def test_many_unfinished_answers_raise_a_warning(tmp_path: Path) -> None:
     plan = decide(runs(tmp_path, summary(finished=0.9)), train(), 120)
     assert any("되풀이" in warning for warning in plan.warnings)
+
+
+def test_cut_solutions_warn_and_the_main_run_goes_on(tmp_path: Path) -> None:
+    """정상 풀이가 잘렸을 수 있어도 멈추지 않는다. 끝나지 못한 원인은 sample-long이 다시 푼다."""
+    cut = {"answers": 60, "repeating": 20, "normal": 40, "by_group": {}}
+    plan = decide(runs(tmp_path, summary(finished=0.94, unfinished=cut)), train(), 120)
+    assert not plan.stop
+    warning = next(w for w in plan.warnings if "되풀이가 아닌" in w)
+    assert "3.9%" in warning
+    assert "32,768" in warning
+    write_plan = tmp_path / "plan"
+    problems = tmp_path / "problems"
+    save_problems(problems / "train.jsonl", train(30))
+    save_problems(problems / "eval.jsonl", [clean()])
+    code = main([str(tmp_path), "--problems", str(problems), "--out", str(write_plan)])
+    assert code == 0
+
+
+def test_loops_alone_do_not_warn_about_cut_solutions(tmp_path: Path) -> None:
+    loops = {"answers": 60, "repeating": 60, "normal": 0, "by_group": {}}
+    plan = decide(runs(tmp_path, summary(finished=0.94, unfinished=loops)), train(), 120)
+    assert not any("되풀이가 아닌" in w for w in plan.warnings)
+
+
+def test_an_old_summary_without_the_split_warns_on_all_unfinished(tmp_path: Path) -> None:
+    plan = decide(runs(tmp_path / "a", summary(finished=0.9)), train(), 120)
+    assert not plan.stop
+    assert any("되풀이가 아닌" in w for w in plan.warnings)
+    plan = decide(runs(tmp_path / "b", summary(finished=0.99)), train(), 120)
+    assert not any("되풀이가 아닌" in w for w in plan.warnings)
 
 
 def test_switching_models_is_its_own_line_in_the_estimate(tmp_path: Path) -> None:
@@ -276,3 +315,175 @@ def test_mapping_problems_are_mixed_in_when_present(tmp_path: Path) -> None:
     refined = refine(folder, problems)
     assert refined.grpo_problems == round(1000 / 0.85)
     assert len((plan / "grpo-mapping.jsonl").read_text().splitlines()) == 1000
+
+
+def test_the_mapping_probe_takes_train_problems_of_each_kind(tmp_path: Path) -> None:
+    """학습 전 매핑 표본은 학습 문제에서만, 감사보고서와 주석을 같은 수로 뽑는다."""
+    from training.mapping import Kind
+
+    audited = [problem("C02").model_copy(update={"id": f"A{n}"}) for n in range(150)]
+    notes = [
+        p.model_copy(update={"id": f"N{n}", "kind": Kind.NOTE}) for n, p in enumerate(audited[:60])
+    ]
+    save_mapping(tmp_path / "data" / "mapping" / "train.jsonl", audited + notes)
+    save_mapping(
+        tmp_path / "data" / "mapping" / "eval.jsonl",
+        [problem("C02").model_copy(update={"id": "E"})],
+    )
+    out = tmp_path / "probe.jsonl"
+    args = [
+        str(tmp_path / "runs"),
+        "--problems",
+        str(tmp_path / "data" / "main"),
+        "--probe",
+        str(out),
+    ]
+    assert main(args) == 0
+    chosen = load_mapping(out)
+    assert sum(p.kind == Kind.AUDITED for p in chosen) == 100
+    assert sum(p.kind == Kind.NOTE for p in chosen) == 60
+    assert "E" not in {p.id for p in chosen}
+    first = out.read_text(encoding="utf-8")
+    assert main(args) == 0
+    assert out.read_text(encoding="utf-8") == first
+
+
+def test_the_probe_result_is_written_in_the_plan(tmp_path: Path) -> None:
+    folder = runs(tmp_path / "runs", summary())
+    (folder / "sample-probe").mkdir()
+    probe = summary(
+        problems=200,
+        solved=0.41,
+        solved_by_group={"감사보고서": 0.5, "주석": 0.32},
+        missed_share=0.27,
+        tokens={"p50": 3100},
+    )
+    (folder / "sample-probe" / "summary.json").write_text(json.dumps(probe), encoding="utf-8")
+    text = describe(decide(folder, train(), 120))
+    assert "학습 전 매핑 표본 200문제" in text
+    assert "주석 32%" in text
+    assert '"해당 없음" 27%' in text
+
+
+def test_the_none_limit_is_off_until_it_is_decided(tmp_path: Path) -> None:
+    assert MISSED_RISE_LIMIT is None
+    folder = runs(tmp_path / "runs", summary())
+    problems = tmp_path / "data" / "main"
+    save_problems(problems / "train.jsonl", train(300))
+    save_problems(problems / "eval.jsonl", [clean()])
+    assert main([str(folder), "--problems", str(problems)]) == 0
+    grpo = yaml.safe_load((folder / "plan" / "grpo.yaml").read_text(encoding="utf-8"))
+    assert grpo["missed_rise_limit"] is None
+
+
+def test_only_problems_solved_twice_are_solved_again_and_dropped_after_four(
+    tmp_path: Path,
+) -> None:
+    """먼저 2개씩 풀고, 둘 다 맞힌 문제만 2개 더 푼다. 4개 모두 맞힌 문제만 GRPO에서 뺀다."""
+    folder = runs(tmp_path / "runs", summary(solved_by_group={}))
+    problems = tmp_path / "main"
+    save_problems(problems / "train.jsonl", train(300))
+    save_problems(problems / "eval.jsonl", [clean()])
+    assert main([str(folder), "--problems", str(problems)]) == 0
+
+    def answers(name: str, rows: list[tuple[str, bool]]) -> None:
+        lines = [
+            json.dumps({"id": i, "solved": ok, "finished": True, "group": "단위 착오"})
+            for i, ok in rows
+        ]
+        (folder / name).mkdir(exist_ok=True)
+        (folder / name / "answers.jsonl").write_text("\n".join(lines), encoding="utf-8")
+
+    # P0~P99: 2개 모두 맞힘, P100~P299: 하나 틀림.
+    answers("sample-train", [(f"P{i}", i < 100 or n == 0) for i in range(300) for n in range(2)])
+    assert main([str(folder), "--problems", str(problems), "--more"]) == 0
+    again = (folder / "plan" / "more.jsonl").read_text(encoding="utf-8").splitlines()
+    assert sorted(json.loads(line)["id"] for line in again) == sorted(f"P{i}" for i in range(100))
+
+    # 더 푼 문제 중 P0~P49는 또 모두 맞히고 P50~P99는 하나 틀림. P0~P49만 빠진다.
+    answers("sample-more", [(f"P{i}", i < 50 or n == 0) for i in range(100) for n in range(2)])
+    assert main([str(folder), "--problems", str(problems), "--refine"]) == 0
+    kept = (folder / "plan" / "grpo-train.jsonl").read_text(encoding="utf-8").splitlines()
+    assert {json.loads(line)["id"] for line in kept} == {f"P{i}" for i in range(50, 300)}
+
+
+def test_two_answers_alone_never_drop_a_problem(tmp_path: Path) -> None:
+    """시간이 모자라 더 풀지 못한 문제는 빼지 않고 남긴다."""
+    folder = runs(tmp_path / "runs", summary(solved_by_group={}))
+    problems = tmp_path / "main"
+    save_problems(problems / "train.jsonl", train(300))
+    save_problems(problems / "eval.jsonl", [clean()])
+    assert main([str(folder), "--problems", str(problems)]) == 0
+    (folder / "sample-train").mkdir()
+    rows = [
+        {"id": f"P{i}", "solved": True, "finished": True, "group": "단위 착오"}
+        for i in range(300)
+        for _ in range(2)
+    ]
+    (folder / "sample-train" / "answers.jsonl").write_text(
+        "\n".join(json.dumps(row) for row in rows), encoding="utf-8"
+    )
+    assert main([str(folder), "--problems", str(problems), "--refine"]) == 0
+    kept = (folder / "plan" / "grpo-train.jsonl").read_text(encoding="utf-8").splitlines()
+    assert len(kept) == 300
+
+
+def test_the_automatic_go_criteria_are_written_in_the_plan(tmp_path: Path) -> None:
+    folder = runs(tmp_path / "runs", summary(solved_by_group={}))
+    problems = tmp_path / "main"
+    save_problems(problems / "train.jsonl", train(1000))
+    save_problems(problems / "eval.jsonl", [clean()])
+    assert main([str(folder), "--problems", str(problems)]) == 0
+    (folder / "sample-train").mkdir()
+    rows = [
+        {
+            "id": f"P{i}",
+            "solved": n == 0,
+            "finished": True,
+            "well_formed": True,
+            "group": "단위 착오",
+        }
+        for i in range(1000)
+        for n in range(2)
+    ]
+    (folder / "sample-train" / "answers.jsonl").write_text(
+        "\n".join(json.dumps(row) for row in rows), encoding="utf-8"
+    )
+    (folder / "sample-train" / "summary.json").write_text(json.dumps(summary()), encoding="utf-8")
+    assert main([str(folder), "--problems", str(problems), "--refine"]) == 0
+    decided = json.loads((folder / "plan" / "plan.json").read_text(encoding="utf-8"))
+    assert decided["auto_ok"] is True
+    text = (folder / "plan" / "plan.md").read_text(encoding="utf-8")
+    assert "## 자동 진행 기준 (모두 통과" in text
+    assert "GRPO에 남은 원인 추정 문제 1000개 ≥ 500" in text
+
+    # 끝나지 못한 답은 형식을 볼 수 없으니 세지 않는다. 끝낸 답의 형식만 본다.
+    cut = [{"id": "X", "solved": False, "finished": False, "group": "단위 착오"}] * 2000
+    lines = [json.dumps(row) for row in rows + cut]
+    (folder / "sample-train" / "answers.jsonl").write_text("\n".join(lines), encoding="utf-8")
+    assert main([str(folder), "--problems", str(problems), "--refine"]) == 0
+    decided = json.loads((folder / "plan" / "plan.json").read_text(encoding="utf-8"))
+    assert decided["auto_ok"] is True
+
+    bad = [dict(row, well_formed=n % 2 == 0) for n, row in enumerate(rows)]
+    lines = [json.dumps(row) for row in bad + cut]
+    (folder / "sample-train" / "answers.jsonl").write_text("\n".join(lines), encoding="utf-8")
+    assert main([str(folder), "--problems", str(problems), "--refine"]) == 0
+    decided = json.loads((folder / "plan" / "plan.json").read_text(encoding="utf-8"))
+    assert decided["auto_ok"] is False
+    assert "미달 sample-train 끝낸 답 중 형식 지킨 답 50%" in "\n".join(decided["checks"])
+
+    # 매핑에서 "해당 없음"이 많아도 SFT는 막지 않는다. GRPO가 고칠 문제라 경고만 남긴다.
+    lines = [json.dumps(row) for row in rows + cut]
+    (folder / "sample-train" / "answers.jsonl").write_text("\n".join(lines), encoding="utf-8")
+    (folder / "sample-mapping").mkdir()
+    missed = summary(missed_share=0.62)
+    (folder / "sample-mapping" / "summary.json").write_text(json.dumps(missed), encoding="utf-8")
+    mapped = [{"id": "M", "solved": False, "finished": True, "well_formed": True}]
+    (folder / "sample-mapping" / "answers.jsonl").write_text(
+        json.dumps(mapped[0]), encoding="utf-8"
+    )
+    assert main([str(folder), "--problems", str(problems), "--refine"]) == 0
+    decided = json.loads((folder / "plan" / "plan.json").read_text(encoding="utf-8"))
+    assert decided["auto_ok"] is True
+    assert any('"해당 없음" 62%' in warning for warning in decided["warnings"])
