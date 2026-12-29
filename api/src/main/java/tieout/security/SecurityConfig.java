@@ -59,7 +59,9 @@ class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/actuator/health", "/api/session", "/api/companies",
                                 "/api/rules", "/api/verifications/{id}", "/api/verifications/{id}/result",
                                 "/api/filings/{rceptNo}", "/api/filings/{rceptNo}/result",
-                                "/.well-known/oauth-protected-resource", "/.well-known/oauth-protected-resource/mcp")
+                                "/.well-known/oauth-protected-resource", "/.well-known/oauth-protected-resource/mcp",
+                                // 있는 로그인 서비스이면 여기까지 오지 않는다. 없으면 404로 답한다.
+                                "/oauth2/authorization/{service}")
                         .permitAll()
                         // 새 계정은 로그인 서비스를 다녀온 세션에서만 만들어진다(AccountController).
                         .requestMatchers(HttpMethod.POST, "/api/verifications", "/api/uploads", "/api/account")

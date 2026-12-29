@@ -36,7 +36,12 @@ class LoginConfig {
         return new OAuth2AuthorizationRequestResolver() {
             @Override
             public OAuth2AuthorizationRequest resolve(HttpServletRequest request) {
-                return started(request, standard.resolve(request));
+                try {
+                    return started(request, standard.resolve(request));
+                } catch (IllegalArgumentException e) {
+                    // 없거나 키를 넣지 않은 로그인 서비스다. 그대로 두면 500으로 답한다.
+                    return null;
+                }
             }
 
             @Override
