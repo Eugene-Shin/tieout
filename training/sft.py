@@ -19,6 +19,7 @@ from typing import Any
 import yaml
 from pydantic import BaseModel, ConfigDict
 
+from training.mapping import Kind, MappingProblem
 from training.roles import Role, Task, grade, load_tasks
 from training.sample import read_rows
 
@@ -45,6 +46,8 @@ class SftConfig(BaseModel):
     roles: dict[Role, RoleFiles] | None = None
     output_dir: Path
     per_problem: int = 2
+    # 매핑에서 "해당 없음" 예시를 종류별 "해당 없음" 문제 비율까지만 남긴다(balance).
+    balance_none: bool = False
     experts_4bit: bool = False
     gpu_memory_fraction: float | None = None
     lora: dict[str, Any]
@@ -91,6 +94,37 @@ def choose(
     return chosen
 
 
+def balance(
+    chosen: Sequence[tuple[Task, list[int]]], tasks: Sequence[Task]
+) -> list[tuple[Task, list[int]]]:
+    """매핑 예시에서 "해당 없음"이 정답인 것을 종류별 문제 비율까지만 남긴다. 짧은 것부터 둔다.
+
+    맞힌 답만 모으면 짝을 찾기 어려운 문제에서 "해당 없음"이 더 자주 맞아, 예시가 문제보다
+    "해당 없음" 쪽으로 치우친다. 그대로 배우면 짝이 있는 줄을 놓치는 버릇이 굳을 수 있다.
+    """
+    truth: dict[str, tuple[Kind, bool]] = {}
+    for task in tasks:
+        if task.role is Role.MAPPING:
+            problem = MappingProblem.model_validate_json(task.problem)
+            truth[task.id] = (problem.kind, problem.match is None)
+    keep: set[int] = set()
+    for kind in Kind:
+        flags = [none for k, none in truth.values() if k is kind]
+        share = sum(flags) / len(flags) if flags else 0.0
+        mine = [i for i, (task, _) in enumerate(chosen) if truth.get(task.id, (None,))[0] is kind]
+        nones = sorted(
+            (i for i in mine if truth[chosen[i][0].id][1]), key=lambda i: len(chosen[i][1])
+        )
+        matched = len(mine) - len(nones)
+        allowed = len(nones) if share >= 1 else round(matched * share / (1 - share))
+        keep.update(nones[:allowed])
+    return [
+        pair
+        for i, pair in enumerate(chosen)
+        if pair[0].id not in truth or not truth[pair[0].id][1] or i in keep
+    ]
+
+
 def examples(
     chosen: Sequence[tuple[Task, list[int]]],
     tokenizer: Any,  # noqa: ANN401
@@ -133,7 +167,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         if shared := {t.corp_code for t in train} & {t.corp_code for t in evaluation}:
             raise ValueError(f"학습과 평가에 같은 회사가 있다: {sorted(shared)}")
         rows = [row for path in paths.answers for row in read_rows(path)]
-        chosen += choose(train, rows, config.per_problem)
+        found = choose(train, rows, config.per_problem)
+        chosen += balance(found, train) if config.balance_none else found
     if not chosen:
         raise ValueError("정답으로 확인된 답이 하나도 없다")
     tokenizer = read_tokenizer(config.model)

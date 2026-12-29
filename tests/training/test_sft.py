@@ -14,7 +14,7 @@ from tests.training.test_sample import answer, task
 from training.problem import save_problems
 from training.roles import Role, Task
 from training.sample import record
-from training.sft import choose
+from training.sft import balance, choose, load_config
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -56,6 +56,39 @@ def test_mapping_answers_are_chosen_the_same_way() -> None:
         record(one, 1, mapped("C01"), [2], finished=True),
     ]
     assert choose([one], rows, per_problem=1) == [(one, [1, 1])]
+
+
+def mapped_task(number: int, match: str | None) -> Task:
+    problem = mapping(match).model_copy(update={"id": f"M{number}"})
+    return Task(
+        Role.MAPPING, problem.id, problem.corp_code, problem.messages(), problem.model_dump_json()
+    )
+
+
+def test_none_examples_are_cut_to_the_share_of_none_problems() -> None:
+    """맞힌 답만 모으면 "해당 없음" 예시가 문제 비율보다 많아진다. 문제 비율로 줄인다."""
+    tasks = [mapped_task(i, None if i < 5 else "C02") for i in range(10)]
+    rows = [
+        record(t, 0, mapped(None), [i] * (i + 1), finished=True) for i, t in enumerate(tasks[:5])
+    ]
+    rows.append(record(tasks[5], 0, mapped("C02"), [9], finished=True))
+    rows.append(record(tasks[6], 0, mapped("C02"), [9, 9], finished=True))
+    chosen = balance(choose(tasks, rows, per_problem=2), tasks)
+    # 문제의 절반이 "해당 없음"이니 짝 있는 예시 2개에 "해당 없음" 예시도 짧은 것부터 2개.
+    assert [task.id for task, _ in chosen] == ["M0", "M1", "M5", "M6"]
+
+
+def test_balance_keeps_none_examples_that_are_not_too_many() -> None:
+    tasks = [mapped_task(0, None), mapped_task(1, "C02"), mapped_task(2, "C02")]
+    rows = [record(t, 0, mapped(json.loads(t.problem)["match"]), [1], finished=True) for t in tasks]
+    chosen = choose(tasks, rows, per_problem=1)
+    assert balance(chosen, tasks) == chosen
+
+
+def test_balance_none_is_read_from_the_config(tmp_path: Path) -> None:
+    config = tmp_path / "sft.yaml"
+    config.write_text("model: m\noutput_dir: o\nlora: {}\nsft: {}\nbalance_none: true\n", "utf-8")
+    assert load_config(config).balance_none
 
 
 needs_trl = pytest.mark.skipif(find_spec("trl") is None, reason="학습 도구가 없다")
