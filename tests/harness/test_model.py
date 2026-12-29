@@ -139,7 +139,7 @@ def test_it_waits_as_long_as_the_server_asks() -> None:
     http = httpx.Client(transport=httpx.MockTransport(lambda _: answers.pop(0)))
     endpoint = ENDPOINT.model_copy(update={"max_attempts": 7})
     assert ChatModel(endpoint, http, sleep=waits.append).ask(ASKED).content == "답"
-    assert waits == [42.5, 20, 40, 65, 65, 65]
+    assert waits == [42.5, 20, 20, 20, 20, 20]
 
 
 @pytest.mark.parametrize(

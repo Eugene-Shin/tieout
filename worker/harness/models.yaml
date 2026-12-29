@@ -13,14 +13,14 @@
     provider: {only: [coreweave/bf16], allow_fallbacks: false, require_parameters: true}
 
 # Google의 무료 Gemini API. 보낸 내용을 Google이 제품 개선에 쓰고 사람이 읽을 수 있다
-# (https://ai.google.dev/gemini-api/terms). 무료라 자주 붐비고 분당 한도가 있어 오래 기다린다.
+# (https://ai.google.dev/gemini-api/terms). 무료라 붐빌 때는 열 번에 여덟 번 넘게 거절해(2026-12-29) 여러 번 다시 묻는다.
 - name: gemma-4-26b-a4b-gemini
   url: https://generativelanguage.googleapis.com/v1beta/openai/chat/completions
   model: gemma-4-26b-a4b-it
   key_env: GEMINI_API_KEY
   external: true
   max_tokens: 16384
-  max_attempts: 12
+  max_attempts: 40
   options:
     reasoning_effort: high
 

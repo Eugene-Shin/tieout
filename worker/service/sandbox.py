@@ -8,19 +8,31 @@ import json
 import os
 import subprocess
 import sys
+import threading
 import time
-from dataclasses import dataclass
+from collections.abc import Callable, Mapping
+from contextlib import suppress
+from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
 from typing import Any
 
 # 실제 공시는 몇 초 안에 끝난다. 2,000쪽이 넘는 공시도 1분을 넘지 않았다.
 CODE_TIMEOUT = 180
-# 모델에 줄을 하나씩 물어 오래 걸린다. 묻는 줄이 많은 공시는 한 시간 안에 끝나지 않을 수 있다.
-MODEL_TIMEOUT = 3600
+# 모델에 줄을 하나씩 물어 오래 걸린다. 이 시간이 지나면 새로 묻지 않고 돌아온다.
+MODEL_SECONDS = 600
+# 묻고 있던 답까지 기다리는 시간. 이것도 넘기면 멈춘다. 그때까지의 답은 이미 넘겨받았다.
+MODEL_TIMEOUT = MODEL_SECONDS + 1800
 # 자식 프로세스에 넘기는 환경 변수. 나머지는 넘기지 않는다.
 _PASSED = ("PATH", "LANG", "LC_ALL", "TZ", "TIEOUT_REPORTS")
-_MODEL_PASSED = ("TIEOUT_MODEL_URL", "TIEOUT_MODEL_KEY", "SSL_CERT_FILE", "HTTPS_PROXY")
+_MODEL_PASSED = (
+    "TIEOUT_MODEL_URL",
+    "TIEOUT_MODEL_KEY",
+    "TIEOUT_MODEL_QUESTIONS",
+    "TIEOUT_MODEL_TOKENS_PER_MINUTE",
+    "SSL_CERT_FILE",
+    "HTTPS_PROXY",
+)
 
 
 class Reason(StrEnum):
@@ -50,6 +62,8 @@ class Job:
     xbrl: Path | None = None
     body: Path | None = None
     model: str | None = None
+    # 전에 받아 둔 모델의 답. 같은 질문은 다시 묻지 않는다.
+    answers: Mapping[str, Any] = field(default_factory=dict)
     # 무슨 파일인지 모른다. 여는 것부터 따로 띄운 프로세스에서 한다.
     uploaded: tuple[Path, ...] = ()
 
@@ -69,13 +83,20 @@ class Outcome:
     model_limited: bool = False
 
 
-def verify(job: Job) -> Outcome:
+# 검증하는 동안 나오는 소식. 물을 질문의 수({"questions"})이거나
+# 받은 답({"asked", "key", "reply"})이다.
+type Listener = Callable[[Mapping[str, Any]], None]
+
+
+def verify(job: Job, listen: Listener = lambda _: None) -> Outcome:
     names = _PASSED + (_MODEL_PASSED if job.model else ())
     arguments = {
         "xbrl": str(job.xbrl) if job.xbrl else None,
         "body": str(job.body) if job.body else None,
         "model": job.model,
         "uploaded": [str(path) for path in job.uploaded],
+        "answers": job.answers,
+        "seconds": MODEL_SECONDS,
     }
     started = time.monotonic()
 
@@ -83,22 +104,36 @@ def verify(job: Job) -> Outcome:
         spent = time.monotonic() - started if job.model else 0
         return VerificationFailed(Reason.CRASHED, detail, spent)
 
+    process = subprocess.Popen(
+        [sys.executable, "-I", "-m", "worker.service.verify_once"],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        # 오류 출력에는 파일의 내용이 섞일 수 있어 읽지 않는다.
+        stderr=subprocess.DEVNULL,
+        env={name: os.environ[name] for name in names if name in os.environ},
+    )
+    is_late = threading.Event()
+
+    def stop() -> None:
+        is_late.set()
+        process.kill()
+
+    timer = threading.Timer(MODEL_TIMEOUT if job.model else CODE_TIMEOUT, stop)
+    timer.start()
+    output: dict[str, Any] = {}
     try:
-        done = subprocess.run(
-            [sys.executable, "-I", "-m", "worker.service.verify_once"],
-            input=json.dumps(arguments).encode(),
-            capture_output=True,
-            timeout=MODEL_TIMEOUT if job.model else CODE_TIMEOUT,
-            env={name: os.environ[name] for name in names if name in os.environ},
-            check=False,
-        )
-    except subprocess.TimeoutExpired:
-        # 원래 예외에는 그때까지의 출력이 붙어 있어 넘기지 않는다.
-        raise crashed("시간 초과") from None
-    if done.returncode != 0:
-        # 오류 출력에는 파일의 내용이 섞일 수 있어 종료 코드만 남긴다.
-        raise crashed(f"종료 코드 {done.returncode}")
-    output = json.loads(done.stdout)
+        with process:
+            try:
+                output = _listen(process, json.dumps(arguments).encode(), listen)
+            except BaseException:
+                process.kill()
+                raise
+    finally:
+        timer.cancel()
+    if is_late.is_set():
+        raise crashed("시간 초과")
+    if process.returncode != 0:
+        raise crashed(f"종료 코드 {process.returncode}")
     if "refused" in output:
         raise VerificationFailed(Reason.REFUSED, output["refused"])
     if "unreadable" in output:
@@ -112,3 +147,19 @@ def verify(job: Job) -> Outcome:
         gaps=tuple(output.get("gaps", ())),
         model_limited=output.get("modelLimited", False),
     )
+
+
+def _listen(process: subprocess.Popen[bytes], sent: bytes, listen: Listener) -> dict[str, Any]:
+    """마지막 줄은 결과이고 그 앞의 줄은 소식이다."""
+    if process.stdin is None or process.stdout is None:
+        raise ValueError("파이프가 없다")
+    with suppress(BrokenPipeError), process.stdin as pipe:
+        pipe.write(sent)
+    output: dict[str, Any] = {}
+    for line in process.stdout:
+        if not line.endswith(b"\n"):
+            break  # 쓰다가 멈췄다.
+        if output:
+            listen(output)
+        output = json.loads(line)
+    return output

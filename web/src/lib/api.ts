@@ -60,6 +60,13 @@ export interface Verification {
   model: string | null;
   newYear: number | null;
   createdAt: string;
+  /** AI 분석에서 물을 질문의 수와 지금까지 물은 수. */
+  modelQuestions: number | null;
+  modelAsked: number | null;
+  /** AI 분석의 차례를 기다릴 때 앞에 있는 분석의 수. */
+  ahead: number | null;
+  /** 기다릴 때는 시작까지, 분석할 때는 끝까지 남은 시간의 어림(초). */
+  secondsLeft: number | null;
 }
 
 export interface VerificationPage {

@@ -17,6 +17,7 @@ from tests.xbrl_builder import (
     build,
 )
 from worker.harness.model import ModelError
+from worker.harness.patience import PatientModel
 from worker.harness.pipeline import ROOT, verify_filing
 from worker.harness.trace import Trace
 from worker.service.result import clean_label, to_json
@@ -45,6 +46,21 @@ def test_an_issue_carries_the_calculation_and_where_it_was_read(tmp_path: Path) 
     assert all(line["file"] and line["line"] for line in this_year["lines"])
     # 맞은 기간도 함께 보여야 한 해만 틀렸다는 것을 알 수 있다.
     assert (last_year["period"], last_year["verdict"]) == ("2024-12-31", "일치")
+
+
+def test_what_was_not_asked_stays_unverifiable(tmp_path: Path) -> None:
+    source, file = body(tmp_path, [CASH, RECEIVABLE], [CASH, TRADE]), filing(tmp_path)
+    questions: list[int] = []
+    script = Named(text())
+    model = PatientModel(script, script.endpoint, known={}, keep=lambda *_: None, most=1)
+    asked = to_json(
+        verify_filing(file, source, Trace(), model, expect=questions.append), RULES, model="시험"
+    )
+    plain = to_json(verify_filing(file, source, Trace()), RULES)
+    assert (questions, len(script.asked)) == ([2], 1)
+    assert (asked["modelUnasked"], plain["modelUnasked"]) == (1, 0)
+    assert asked["counts"] == plain["counts"]
+    assert asked["unverifiable"] == plain["unverifiable"]
 
 
 def test_a_year_not_yet_confirmed_is_told(tmp_path: Path) -> None:

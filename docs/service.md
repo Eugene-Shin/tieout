@@ -33,7 +33,10 @@
 - 한도와 안내에 쓰는 이름
   - `TIEOUT_MODEL_DAILY`: 서비스 전체에서 하루에 받는 AI 분석의 수. 적지 않으면 1,000건이다.
   - `TIEOUT_MODEL_PROVIDER`: 공시 내용을 받는 외부 회사의 이름. 화면에 "테스트 중"이라는 말과 함께 어디로 전송되는지 나온다. `models.yaml`에 `external: true`인 모델인데 비어 있으면 워커가 켜지지 않는다.
-- 무료 Gemini API로 띄울 때: `TIEOUT_MODEL=gemma-4-26b-a4b-gemini`, `TIEOUT_MODEL_KEY=키`, `TIEOUT_MODEL_PROVIDER=Google`, `TIEOUT_MODEL_HOURLY_USD=0`, `TIEOUT_MODEL_MONTHLY_USD=1`. `TIEOUT_MODEL_URL`은 비운다. 돈이 들지 않아 지출 한도로는 막히지 않으므로 `TIEOUT_MODEL_DAILY`를 정한다.
+  - `TIEOUT_MODEL_QUESTIONS`: 공시 하나에 묻는 질문의 수. 적지 않으면 100개, 0이면 모두 묻는다. 결과를 바꿀 수 있는 질문(원인, 감사보고서, 한 기간만 맞는 주석)부터 묻고, 묻지 않은 항목은 "검증 불가"로 둔다.
+  - `TIEOUT_MODEL_TOKENS_PER_MINUTE`: 모델 서버의 분당 입력 토큰 한도. 넘지 않게 쉬면서 묻는다. 적지 않거나 0이면 제한하지 않는다.
+- 받은 답은 바로 DB에 저장한다. 10분이 지나거나 모델 서버가 계속 거절하면 대기열의 다른 분석 뒤로 보내고, 차례가 오면 멈춘 곳부터 이어서 한다. 세 번 잇달아 답을 하나도 받지 못하면 그만두고 이유와 다시 시도 버튼을 보인다. 중간에 끊긴 분석을 다시 요청해도 받은 답은 다시 묻지 않는다. 답은 30일 뒤에 지운다.
+- 무료 Gemini API로 띄울 때: `TIEOUT_MODEL=gemma-4-26b-a4b-gemini`, `TIEOUT_MODEL_KEY=키`, `TIEOUT_MODEL_PROVIDER=Google`, `TIEOUT_MODEL_HOURLY_USD=0`, `TIEOUT_MODEL_MONTHLY_USD=1`. `TIEOUT_MODEL_URL`은 비운다. 돈이 들지 않아 지출 한도로는 막히지 않으므로 `TIEOUT_MODEL_DAILY`를 정하고, 분당 한도(2026년 12월에 16,000토큰으로 확인)에 맞춰 `TIEOUT_MODEL_TOKENS_PER_MINUTE=15000`으로 둔다.
 - 모델 서버가 붐비거나 분당 한도에 걸리면 워커가 서버가 알려 준 시간만큼 기다렸다가 다시 묻는다. 서버의 하루 한도가 차면 기다리지 않고 코드 검증 결과만 보여 주며, 그 계정의 하루 횟수에서 빼지 않는다.
 - 직접 띄운 모델 서버는 워커의 주소에서만 닿게 막고 인증키를 건다.
 

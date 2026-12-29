@@ -8,7 +8,8 @@ from typing import Any
 
 from worker.harness.explain import Explanation
 from worker.harness.link import Link, LinkState
-from worker.harness.pipeline import Verification
+from worker.harness.patience import OVER_LIMIT
+from worker.harness.pipeline import Verification, unanswered
 from worker.parsing.model import Period, Scope
 from worker.summary import Issue, issues, unverified
 from worker.verifier.confirmed_year import is_new_year
@@ -97,6 +98,8 @@ def to_json(verification: Verification, rules: Sequence[Rule], *, model: str | N
         if metadata.period and is_new_year(report, rules)
         else None,
         "model": model,
+        # 질문의 상한을 넘어 모델에 묻지 않은 항목의 수. 판정은 모델이 없을 때와 같다.
+        "modelUnasked": unanswered(verification.explanations, verification.links).count(OVER_LIMIT),
         "matrix": _matrix(findings, checks, ids),
     }
 
@@ -137,6 +140,7 @@ def security_to_json(findings: Sequence[Finding], rules: Sequence[Rule]) -> Json
         "bodyProblem": "",
         "newYear": None,
         "model": None,
+        "modelUnasked": 0,
         "matrix": None,
     }
 

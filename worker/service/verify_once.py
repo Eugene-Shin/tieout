@@ -6,13 +6,14 @@ import resource
 import sys
 import zipfile
 from collections.abc import Iterator, Sequence
+from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
-from worker.harness.explain import Attempt, State
-from worker.harness.link import LinkState
-from worker.harness.model import DAILY_LIMIT, ChatModel, Endpoint, load_endpoints
-from worker.harness.pipeline import ROOT, Gap, Verification, verify_filing
+from worker.harness.explain import Attempt
+from worker.harness.model import DAILY_LIMIT, ChatModel, Endpoint, Reply, load_endpoints
+from worker.harness.patience import OVER_LIMIT, PatientModel
+from worker.harness.pipeline import ROOT, Gap, Verification, unanswered, verify_filing
 from worker.harness.trace import Trace
 from worker.parsing.document import DocumentFormatError
 from worker.parsing.kisa import KisaFormatError, SecurityDisclosure, load_disclosures
@@ -28,6 +29,8 @@ from worker.verifier.rule import Check, Report, Rule, load_rules
 
 _MEMORY = 3 * 1024**3
 _CPU_SECONDS = 150
+# 공시 하나에 모델에 묻는 질문의 수. 0이면 모두 묻는다.
+_MOST_QUESTIONS = int(os.environ.get("TIEOUT_MODEL_QUESTIONS") or 100)
 
 # 파일에 적힌 보고서를 받으려면 켜야 하는 설정(filing.open_reports).
 _SETTINGS = {Report.HALF: {"HALF"}, Report.QUARTER: {"Q1", "Q3"}}
@@ -43,7 +46,7 @@ def main() -> int:
     except (XbrlFormatError, DocumentFormatError, KisaFormatError, zipfile.BadZipFile) as error:
         # 오류 문장에는 파일의 내용이 섞일 수 있어 종류만 돌려준다.
         output = {"unreadable": type(error).__name__}
-    json.dump(output, sys.stdout, ensure_ascii=False)
+    _say(output)
     return 0
 
 
@@ -60,13 +63,18 @@ def _verify(arguments: dict[str, Any]) -> dict[str, Any]:
     if arguments["uploaded"]:
         return _verify_upload(classify([Path(path) for path in arguments["uploaded"]]))
     name = arguments["model"]
-    model = ChatModel(_endpoint(name)) if name else None
+    model = _model(name, arguments) if name else None
     trace = Trace()
     body = Path(arguments["body"]) if arguments["body"] else None
-    found = verify_filing(Path(arguments["xbrl"]), body, trace, model)
+    found = verify_filing(
+        Path(arguments["xbrl"]),
+        body,
+        trace,
+        model,
+        expect=lambda questions: _say({"questions": min(questions, _MOST_QUESTIONS or questions)}),
+    )
     attempts = list(_attempts(found))
-    failures = [e.reason for e in found.explanations.values() if e.state is State.FAILED]
-    failures += [link.reason for link in found.links if link.state is LinkState.FAILED]
+    failures = set(unanswered(found.explanations, found.links)) - {OVER_LIMIT}
     return {
         "result": to_json(found, load_rules(ROOT), model=name),
         "traceId": trace.id,
@@ -110,6 +118,29 @@ def _verify_security(rows: Sequence[SecurityDisclosure], rule: Rule) -> tuple[Fi
     if rule.check in (Check.KISA_CERTIFICATE_LENGTH, Check.KISA_CERTIFICATE_YEAR):
         return verify_certificates(rows, rule)
     return verify_ratios(rows, rule)
+
+
+def _model(name: str, arguments: dict[str, Any]) -> PatientModel:
+    endpoint = _endpoint(name)
+
+    def keep(key: str, reply: Reply) -> None:
+        _say({"asked": model.questions, "key": key, "reply": asdict(reply)})
+
+    model = PatientModel(
+        ChatModel(endpoint),
+        endpoint,
+        known={key: Reply(**reply) for key, reply in arguments["answers"].items()},
+        keep=keep,
+        most=_MOST_QUESTIONS,
+        tokens_per_minute=int(os.environ.get("TIEOUT_MODEL_TOKENS_PER_MINUTE") or 0),
+        seconds=arguments["seconds"],
+    )
+    return model
+
+
+def _say(message: dict[str, Any]) -> None:
+    """sandbox.py가 한 줄씩 읽는다."""
+    print(json.dumps(message, ensure_ascii=False), flush=True)
 
 
 def _endpoint(name: str) -> Endpoint:

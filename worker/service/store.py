@@ -87,6 +87,15 @@ class Store:
     def retry(self, request: Request) -> None:
         self._update(request, "state = 'QUEUED', lease_until = NULL")
 
+    def wait_again(self, request: Request, *, has_moved: bool) -> None:
+        """기다리던 다른 분석의 뒤로 보낸다. 받은 답이 늘었으면 시도한 수를 처음부터 센다."""
+        self._update(
+            request,
+            "state = 'QUEUED', lease_until = NULL, turn = turn + 1, "
+            "attempts = CASE WHEN %s THEN 0 ELSE attempts END",
+            has_moved,
+        )
+
     def fail(self, request: Request, message: str) -> None:
         self._update(request, "state = 'FAILED', failure = %s, finished_at = now()", message)
 
@@ -119,10 +128,23 @@ class Store:
             verification,
             failure,
         )
+        self.spend(seconds)
+
+    def spend(self, seconds: float) -> None:
+        """모델이 답하는 데 쓴 시간을 오늘의 지출에 더한다."""
         self._db.execute(
             "INSERT INTO model_usage VALUES ((now() AT TIME ZONE 'Asia/Seoul')::date, %s) "
             "ON CONFLICT (day) DO UPDATE SET seconds = model_usage.seconds + excluded.seconds",
             (seconds,),
+        )
+
+    def progress(self, request: Request, questions: int, asked: int, left: float | None) -> None:
+        self._update(
+            request,
+            "model_questions = %s, model_asked = %s, model_seconds_left = %s",
+            questions,
+            asked,
+            None if left is None else round(left),
         )
 
     def _update(self, request: Request, changes: str, *values: object) -> None:
@@ -131,6 +153,27 @@ class Store:
             f"UPDATE request SET {changes} "  # noqa: S608
             "WHERE id = %s AND state = 'RUNNING' AND attempts = %s",
             (*values, request.id, request.attempts),
+        )
+
+    # ── 모델의 답 ─────────────────────────────────────────
+
+    def answers(self, rcept_no: str) -> dict[str, Any]:
+        rows = self._db.execute(
+            "SELECT key, reply FROM model_answer WHERE rcept_no = %s", (rcept_no,)
+        )
+        return dict(rows.fetchall())
+
+    def keep_answer(self, rcept_no: str, key: str, reply: Mapping[str, Any]) -> None:
+        self._db.execute(
+            "INSERT INTO model_answer (rcept_no, key, reply) VALUES (%s, %s, %s) "
+            "ON CONFLICT DO NOTHING",
+            (rcept_no, key, Jsonb(reply)),
+        )
+
+    def delete_answers(self, days: int) -> None:
+        self._db.execute(
+            "DELETE FROM model_answer WHERE created_at < now() - make_interval(days => %s)",
+            (days,),
         )
 
     # ── 결과 ──────────────────────────────────────────────

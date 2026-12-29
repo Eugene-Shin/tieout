@@ -42,6 +42,8 @@ export interface ResultInfo {
   note: string | null;
   /** 이 공시의 AI 분석을 새로 맡길 수 있는지. */
   canAnalyze: boolean;
+  /** 맡긴 AI 분석이 끝나지 못했는지. 까닭은 note에 있다. */
+  analysisFailed?: boolean;
   showAd: boolean;
 }
 
@@ -130,7 +132,7 @@ export function ResultView({ result, info }: { result: Result; info: ResultInfo 
           <div className="result-actions">
             {info.canAnalyze && session?.modelReady && (
               <button type="button" className="ai-button" disabled={sending} onClick={analyze}>
-                AI 분석하기
+                {info.analysisFailed ? "AI 분석 다시 시도" : "AI 분석하기"}
               </button>
             )}
             <button
@@ -148,6 +150,12 @@ export function ResultView({ result, info }: { result: Result; info: ResultInfo 
           </p>
         )}
         {info.canAnalyze && session?.modelReady && <TestNotice className="result-note" />}
+        {Boolean(result.modelUnasked) && (
+          <p className="result-note">
+            AI 분석은 결과를 바꿀 수 있는 항목부터 진행합니다. {result.modelUnasked}개 항목은 한 공시에서 분석하는 수를 넘어 분석하지 않았고, 검증
+            불가로 표시됩니다.
+          </p>
+        )}
         {info.note && <p className="result-note">{info.note}</p>}
         {result.newYear && (
           <p className="result-note">
