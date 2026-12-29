@@ -3,6 +3,7 @@
 import { type FormEvent, type ReactNode, useState } from "react";
 import { call, messageOf } from "@/lib/api";
 import type { Result } from "@/lib/result";
+import { useSession } from "./SessionProvider";
 
 const MAX_FILES = 4;
 const MAX_BYTES = 30 * 1024 * 1024;
@@ -14,6 +15,8 @@ export function FileForm({ path, onDone, options, children }: { path: string; on
   const [over, setOver] = useState(false);
   const [problem, setProblem] = useState("");
   const [sending, setSending] = useState(false);
+  const [agreed, setAgreed] = useState(false);
+  const { session } = useSession();
 
   const choose = (chosen: FileList | null) => {
     setOver(false);
@@ -64,16 +67,22 @@ export function FileForm({ path, onDone, options, children }: { path: string; on
         <dd>규칙과 계산으로만 검증. AI 분석 제외.</dd>
         <dt>검증 결과</dt>
         <dd>목록에 저장하지 않음. 필요하면 결과 화면에서 내려받기.</dd>
-        <dt>파일 처리</dt>
-        <dd>
-          <b>검증 후 즉시 삭제.</b> 로그에 남기지 않고 AI에 보내지 않음.
-        </dd>
       </dl>
       {/* 보내는 동안 고치면 보낸 것과 화면이 달라진다. */}
       <fieldset className="plain" disabled={sending}>
         {options}
       </fieldset>
-      <button type="submit" className="primary" disabled={sending}>
+      <div className="test-notice">
+        <p>
+          <b>테스트 중인 서비스입니다.</b> 올린 파일은 {session?.serverLocation ? `${session.serverLocation}에 있는 ` : ""}서버로 전송됩니다. 검증이
+          끝나면 바로 삭제하며, 저장하거나 로그에 남기지 않습니다. 파일 내용은 AI{session?.modelProvider ? `와 ${session.modelProvider}` : ""}에 전송하지 않습니다.
+        </p>
+        <label className="agree">
+          <input type="checkbox" checked={agreed} disabled={sending} onChange={(event) => setAgreed(event.target.checked)} />
+          <span>위 내용을 확인했습니다.</span>
+        </label>
+      </div>
+      <button type="submit" className="primary" disabled={sending || !agreed}>
         {sending ? "검증 중" : "검증하기"}
       </button>
       {problem && (
