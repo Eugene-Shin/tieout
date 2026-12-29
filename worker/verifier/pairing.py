@@ -65,18 +65,36 @@ def _repaired(
 ) -> int:
     """이름으로 짝지은 행의 금액이 다르면 이름과 두 기간의 금액이 모두 같은 행으로 바꾼다.
 
-    그런 행이 없으면 두 기간 모두 다를 때만, 금액이 모두 같은 하나뿐인 행으로 바꾼다. 이름이 서로
-    바뀐 행은 그대로 둔다.
+    그런 행이 없으면 금액이 모두 같은 하나뿐인 행으로 바꾼다. 한 기간만 다르면 바로 앞뒤 행까지 모두
+    맞을 때만 바꾼다. 이름이 서로 바뀐 행은 그대로 둔다.
     """
     same = [k for k, other in enumerate(audited) if same_amounts(printed[i], other)]
     named = [k for k in same if names[1][k] == names[0][i]]
     if len(named) == 1:
         return named[0]
-    if not differs_always(printed[i], audited[j]) or len(same) != 1:
+    if len(same) != 1:
         return j
+    if not differs_always(printed[i], audited[j]):
+        return same[0] if _is_misnamed_twin(printed, audited, i, j, same[0]) else j
     if swapped_label(printed, audited, printed[i], audited[j]):
         return j
     return same[0]
+
+
+def _is_misnamed_twin(
+    printed: Sequence[PrintedRow], audited: Sequence[AuditedRow], i: int, j: int, k: int
+) -> bool:
+    """이름으로 짝지은 j는 한 기간만 맞고, k는 두 기간과 바로 앞뒤 행까지 모두 맞는지.
+
+    순이익과 총포괄손익의 비지배지분처럼 이름이 비슷한 두 행은 한 기간의 금액이 우연히 같을 수 있다.
+    """
+    close = {_is_close(printed[i], audited[j], year) for year in range(YEARS)}
+    return close == {True, False} and all(
+        0 <= i + step < len(printed)
+        and 0 <= k + step < len(audited)
+        and same_amounts(printed[i + step], audited[k + step])
+        for step in (-1, 1)
+    )
 
 
 def swapped_label(
