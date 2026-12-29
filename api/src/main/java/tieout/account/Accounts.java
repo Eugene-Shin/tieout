@@ -94,14 +94,19 @@ class Accounts {
     @Transactional
     Optional<Removed> disconnect(UUID account, Provider provider) {
         usage.lock(account);
+        Used used = usage.used(account);
         return jdbc.sql("""
                 DELETE FROM login WHERE account_id = :account AND provider = :provider
                     AND (SELECT count(*) FROM login WHERE account_id = :account) > 1
-                RETURNING provider, refresh_token
+                RETURNING subject, refresh_token
                 """)
                 .param("account", account)
                 .param("provider", provider.name())
-                .query(Removed.class)
+                .query((row, number) -> {
+                    // 해제한 로그인으로 새 계정을 만들어 한도나 정지를 피하지 못하게 한다.
+                    usage.keep(account, secrets.hash(provider, row.getString(1)), used);
+                    return new Removed(provider, row.getBytes(2));
+                })
                 .optional();
     }
 
@@ -114,7 +119,7 @@ class Accounts {
                 .param("account", account)
                 .query((row, number) -> secrets.hash(Provider.valueOf(row.getString(1)), row.getString(2)))
                 .list()
-                .forEach(login -> usage.keep(login, used));
+                .forEach(login -> usage.keep(account, login, used));
         List<Removed> removed = jdbc.sql(
                 "DELETE FROM login WHERE account_id = :account RETURNING provider, refresh_token")
                 .param("account", account)

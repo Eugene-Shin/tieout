@@ -33,6 +33,7 @@ import org.springframework.util.MultiValueMap;
 import org.springframework.web.util.UriComponentsBuilder;
 import tieout.ApiTest;
 import tieout.connect.Connections;
+import tieout.usage.AccountUsage;
 
 /** 브라우저처럼 쿠키를 들고 로그인 서비스를 다녀온다. */
 @ApiTest
@@ -59,6 +60,9 @@ class LoginApiTest {
 
     @Autowired
     private Secrets secrets;
+
+    @Autowired
+    private AccountUsage usage;
 
     @MockitoBean
     private Unlinker unlinker;
@@ -231,6 +235,72 @@ class LoginApiTest {
                 .doesNotContain("지난 알림", "다음 알림");
         session = null;
         assertThat(sessionBody()).contains("약관 변경").doesNotContain("이용 제한");
+    }
+
+    @Test
+    void aSuspendedAccountCannotVerifyEvenAfterSigningUpAgain() throws Exception {
+        signUp("naver", user);
+        jdbc.sql("UPDATE account SET suspended_until = '2999-01-01T09:00+09'").update();
+        assertThat(verifyOne()).satisfies(answer -> {
+            assertThat(answer.getStatus()).isEqualTo(403);
+            assertThat(answer.getContentAsString()).contains("2999년 1월 1일 9시 0분까지");
+        });
+        assertThat(send(mvc.get().uri("/api/verifications")).getStatus()).isEqualTo(200);
+
+        send(mvc.delete().uri("/api/account").with(csrf()));
+        jdbc.sql("UPDATE deleted_usage SET day = day - 3").update();
+        usage.forgetDeleted();
+        session = null;
+        signUp("naver", user);
+        assertThat(verifyOne().getStatus()).isEqualTo(403);
+
+        jdbc.sql("UPDATE account SET suspended_until = now() - interval '1 minute'").update();
+        assertThat(verifyOne().getStatus()).isEqualTo(202);
+        jdbc.sql("UPDATE deleted_usage SET suspended_until = now() - interval '1 minute'").update();
+        usage.forgetDeleted();
+        assertThat(count("deleted_usage")).isZero();
+    }
+
+    @Test
+    void aDisconnectedLoginDoesNotEscapeTheSuspensionOrTheLimit() throws Exception {
+        signUp("naver", user);
+        login("kakao", user, "?connect");
+        assertThat(verifyOne().getStatus()).isEqualTo(202);
+        jdbc.sql("UPDATE account SET suspended_until = now() + interval '1 day'").update();
+        assertThat(send(mvc.delete().uri("/api/account/logins/NAVER").with(csrf())).getStatus()).isEqualTo(200);
+        session = null;
+        signUp("naver", user);
+        assertThat(sessionBody()).contains("\"left\":49");
+        assertThat(verifyOne().getStatus()).isEqualTo(403);
+
+        // docs/service.md의 정지 풀기
+        jdbc.sql("""
+                WITH lifted AS (SELECT suspended_until AS until FROM account LIMIT 1),
+                     kept AS (UPDATE deleted_usage SET suspended_until = NULL FROM lifted WHERE suspended_until = until)
+                UPDATE account SET suspended_until = NULL FROM lifted WHERE suspended_until = until
+                """).update();
+        assertThat(verifyOne().getStatus()).isEqualTo(202);
+        assertThat(jdbc.sql("SELECT count(suspended_until) FROM deleted_usage").query(Integer.class).single()).isZero();
+    }
+
+    @Test
+    void aLaterAccountDoesNotEraseTheSuspensionOfALogin() throws Exception {
+        signUp("naver", user);
+        login("kakao", user, "?connect");
+        jdbc.sql("UPDATE account SET suspended_until = now() + interval '1 day'").update();
+        send(mvc.delete().uri("/api/account/logins/NAVER").with(csrf()));
+        session = null;
+        signUp("kakao", user + "-2");
+        login("naver", user, "?connect");
+        send(mvc.delete().uri("/api/account/logins/NAVER").with(csrf()));
+        session = null;
+        signUp("naver", user);
+        assertThat(verifyOne().getStatus()).isEqualTo(403);
+    }
+
+    private MockHttpServletResponse verifyOne() throws Exception {
+        return send(mvc.post().uri("/api/verifications").with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"rceptNo\":\"20260399000001\"}"));
     }
 
     @Test

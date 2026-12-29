@@ -206,6 +206,14 @@ class AnalysisApiTest {
     }
 
     @Test
+    void aSuspendedAccountIsRefusedBeforeTheFileIsRead() {
+        jdbc.sql("UPDATE account SET suspended_until = now() + interval '1 day' WHERE id = :id")
+                .param("id", me).update();
+        assertThat(analyze()).hasStatus(403);
+        assertThat(SENT).noneMatch(sent -> sent.startsWith("POST"));
+    }
+
+    @Test
     void loggingOutStopsTheAnalysis() {
         assertThat(mvc.post().uri("/api/logout").with(csrf()).with(mine())).hasStatus(204);
         assertThat(mvc.post().uri("/api/logout").with(csrf())).hasStatus(204);

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { EMAIL, OPERATOR } from "@/lib/operator";
+import { EMAIL, OPERATOR, PHONE } from "@/lib/operator";
 
 export function Footer() {
   return (
@@ -12,6 +12,7 @@ export function Footer() {
         <span>운영자 {OPERATOR}</span>
         <span>
           문의 <a href={`mailto:${EMAIL}`}>{EMAIL}</a>
+          {PHONE && ` ${PHONE}`}
         </span>
       </div>
     </footer>
