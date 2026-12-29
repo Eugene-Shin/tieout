@@ -18,7 +18,8 @@ OUT_OF_TIME = "정한 시간이 지나 묻지 못함"
 
 
 def question_key(endpoint: Endpoint, messages: Sequence[Mapping[str, str]]) -> str:
-    asked = [endpoint.name, endpoint.max_tokens, endpoint.options, list(messages)]
+    settings = [endpoint.name, endpoint.max_tokens, endpoint.options, endpoint.think_token]
+    asked = [*settings, list(messages)]
     return hashlib.sha256(json.dumps(asked, ensure_ascii=False).encode()).hexdigest()
 
 

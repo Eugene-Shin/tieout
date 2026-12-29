@@ -51,6 +51,8 @@ class Endpoint(BaseModel):
     max_attempts: int = 3
     # 요청에 그대로 더하는 값.
     options: dict[str, Any] = {}
+    # 시스템 지시 앞에 붙여 생각을 켜는 글. 있으면 생각하지 않은 답을 버리고 다시 묻는다.
+    think_token: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -62,6 +64,14 @@ class Reply:
     model: str
     usage: Mapping[str, Any]
     seconds: float
+
+
+def _has_thought(usage: Mapping[str, Any]) -> bool:
+    """Gemini의 OpenAI 호환 주소는 생각한 토큰을 total_tokens에만 넣는다."""
+    counts = [
+        usage.get(name) or 0 for name in ("total_tokens", "prompt_tokens", "completion_tokens")
+    ]
+    return bool(counts[0] > counts[1] + counts[2])
 
 
 def load_endpoints(path: Path = MODELS_FILE) -> dict[str, Endpoint]:
@@ -95,7 +105,12 @@ class ChatModel:
     def ask(self, messages: Sequence[Mapping[str, str]]) -> Reply:
         body = {
             "model": self.endpoint.model,
-            "messages": list(messages),
+            "messages": [
+                {**m, "content": self.endpoint.think_token + m["content"]}
+                if m["role"] == "system"
+                else m
+                for m in messages
+            ],
             "max_tokens": self.endpoint.max_tokens,
             **self.endpoint.options,
         }
@@ -125,6 +140,9 @@ class ChatModel:
                 # 서버가 보낸 글에는 질문이 되풀이될 수 있어 상태 코드만 남긴다.
                 raise ModelError(f"HTTP {response.status_code}")
             reply = self._read(response, time.monotonic() - started)
+            if reply is not None and self.endpoint.think_token and not _has_thought(reply.usage):
+                problem = "생각하지 않은 답"
+                continue
             if reply is not None:
                 return reply
             # 업체 쪽 오류는 HTTP 200에 error만 담겨 오기도 한다.

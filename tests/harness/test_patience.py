@@ -32,6 +32,8 @@ def test_a_known_answer_is_not_asked_again() -> None:
     assert server.texts == ["나"]
     other = ENDPOINT.model_copy(update={"options": {"seed": 1}})
     assert question_key(other, asked("가")) not in kept
+    thinking = ENDPOINT.model_copy(update={"think_token": "<|think|>"})
+    assert question_key(thinking, asked("가")) not in kept
 
 
 def test_a_cut_answer_is_not_kept() -> None:
