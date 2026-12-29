@@ -80,32 +80,56 @@ _SHOWN_ITEMS = 20
 
 
 def to_json(verification: Verification, rules: Sequence[Rule], *, model: str | None = None) -> Json:
-    findings = verification.findings
+    findings, linked = _with_links(verification)
     checks = {rule.id: rule.check for rule in rules}
     found = issues(findings)
     ids = {finding: number for number, issue in enumerate(found, 1) for finding in issue}
     metadata = verification.normalized.report.metadata
-    return _result(findings, found, rules, verification.explanations) | {
+    return _result(findings, found, rules, verification.explanations, linked) | {
         "report": metadata.report_type,
         "period": _period(metadata.period),
         "taxonomy": verification.normalized.version,
         "bodyProblem": verification.body_problem,
         "model": model,
-        "links": [_link(link) for link in verification.links if link.state is LinkState.LINKED],
         "matrix": _matrix(findings, checks, ids),
     }
+
+
+def _with_links(verification: Verification) -> tuple[list[Finding], dict[Finding, Link]]:
+    """모델이 이은 줄은 "검증 불가" 대신 그 줄을 비교한 판정으로 보인다."""
+    findings = list(verification.findings)
+    linked: dict[Finding, Link] = {}
+    for link in verification.links:
+        if link.state is not LinkState.LINKED:
+            continue
+        for finding in findings:
+            if finding.verdict is Verdict.NOT_VERIFIABLE and _is_row_of(finding, link):
+                findings.remove(finding)
+                break
+        findings += link.findings
+        linked |= dict.fromkeys(link.findings, link)
+    return findings, linked
+
+
+def _is_row_of(finding: Finding, link: Link) -> bool:
+    compared = link.findings[0]
+    return (finding.rule_id, finding.statement, finding.scope, finding.total_label) == (
+        compared.rule_id,
+        compared.statement,
+        compared.scope,
+        compared.total_label,
+    )
 
 
 def security_to_json(findings: Sequence[Finding], rules: Sequence[Rule]) -> Json:
     """정보보호 공시 엑셀의 결과. 한 파일에 여러 회사가 있을 수 있어 줄마다 따로 적는다."""
     found = [(finding,) for finding in findings if finding.group]
-    return _result(findings, found, rules, {}) | {
+    return _result(findings, found, rules, {}, {}) | {
         "report": Report.SECURITY,
         "period": None,
         "taxonomy": None,
         "bodyProblem": "",
         "model": None,
-        "links": [],
         "matrix": None,
     }
 
@@ -115,6 +139,7 @@ def _result(
     found: Sequence[Issue],
     rules: Sequence[Rule],
     explanations: Mapping[Finding, Explanation],
+    linked: Mapping[Finding, Link],
 ) -> Json:
     checks = {rule.id: rule.check for rule in rules}
     counts = Counter(finding.verdict for finding in findings)
@@ -127,7 +152,7 @@ def _result(
             "errors": sum(issue[0].verdict is Verdict.ERROR for issue in found),
             "unverifiable": counts[Verdict.NOT_VERIFIABLE],
         },
-        "issues": _issues(found, findings, checks, explanations),
+        "issues": _issues(found, findings, checks, explanations, linked),
         "consistent": _consistent(findings),
         "unverifiable": _unverifiable(findings),
     }
@@ -141,13 +166,14 @@ def _issues(
     findings: Iterable[Finding],
     checks: Mapping[str, Check],
     explanations: Mapping[Finding, Explanation],
+    linked: Mapping[Finding, Link],
 ) -> list[Json]:
     related: dict[Hashable, list[Finding]] = defaultdict(list)
     for finding in findings:
         if finding.verdict is Verdict.CONSISTENT:
             related[_same_row(finding)].append(finding)
     return [
-        _issue(number, issue, related, checks, explanations)
+        _issue(number, issue, related, checks, explanations) | {"link": _link(linked, issue[0])}
         for number, issue in enumerate(found, 1)
     ]
 
@@ -236,15 +262,10 @@ def _explanation(explanation: Explanation) -> Json:
     }
 
 
-def _link(link: Link) -> Json:
-    return {
-        "statement": link.statement,
-        "scope": link.scope,
-        "account": clean_label(link.label),
-        "target": clean_label(link.target),
-        "text": link.text,
-        "periods": [_finding(finding) for finding in link.findings],
-    }
+def _link(linked: Mapping[Finding, Link], finding: Finding) -> Json | None:
+    """모델이 이름이 다른 두 줄을 같은 계정으로 이었으면 그 답."""
+    link = linked.get(finding)
+    return {"target": clean_label(link.target), "text": link.text} if link else None
 
 
 # ── 대조표 ────────────────────────────────────────────────

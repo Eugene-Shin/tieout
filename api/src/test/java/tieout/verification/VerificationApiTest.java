@@ -117,6 +117,23 @@ class VerificationApiTest {
     }
 
     @Test
+    void theNewestSavedResultOfAFilingIsOpenToEveryone() {
+        assertThat(mvc.get().uri("/api/filings/" + RCEPT_NO)).hasStatus(404);
+        finish(created(BY_NUMBER));
+        jdbc.sql("""
+                INSERT INTO verification (id, rcept_no, engine, model, issues, errors, unverifiable, result, created_at)
+                VALUES
+                    (gen_random_uuid(), :no, 'e', 'm', 3, 1, 2, '{"model":"m"}', now() - interval '1 hour'),
+                    (gen_random_uuid(), :no, '옛것', 'm', 9, 9, 9, '{}', now() - interval '1 day')
+                """).param("no", RCEPT_NO).update();
+        assertThat(mvc.get().uri("/api/filings/" + RCEPT_NO)).bodyJson().isLenientlyEqualTo("""
+                {"company": "예시전자", "issues": 3, "model": "m"}
+                """);
+        assertThat(mvc.get().uri("/api/filings/" + RCEPT_NO + "/result")).bodyJson()
+                .extractingPath("$.model").isEqualTo("m");
+    }
+
+    @Test
     void oldRequestsAreDeletedButTheirResultsStay() {
         UUID old = created(BY_NUMBER);
         UUID recent = created(BY_NUMBER);

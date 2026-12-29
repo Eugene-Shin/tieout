@@ -22,7 +22,8 @@ class SecurityConfig {
                 // 새 주소를 만들고 여기에 적지 않으면 막힌다.
                 .authorizeHttpRequests(requests -> requests
                         .requestMatchers(HttpMethod.GET, "/actuator/health", "/api/session", "/api/companies",
-                                "/api/rules", "/api/verifications/{id}", "/api/verifications/{id}/result")
+                                "/api/rules", "/api/verifications/{id}", "/api/verifications/{id}/result",
+                                "/api/filings/{rceptNo}", "/api/filings/{rceptNo}/result")
                         .permitAll()
                         // 새 계정은 로그인 서비스를 다녀온 세션에서만 만들어진다(AccountController).
                         .requestMatchers(HttpMethod.POST, "/api/verifications", "/api/uploads", "/api/account")

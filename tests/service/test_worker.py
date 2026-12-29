@@ -110,6 +110,13 @@ def test_the_same_filing_is_verified_once(service: Service) -> None:
     assert service.row(first)["verification_id"] == service.row(second)["verification_id"]
 
 
+def test_an_example_is_verified_without_a_request(service: Service) -> None:
+    service.worker.prepare(RCEPT_NO)
+    service.worker.prepare(RCEPT_NO)
+    assert len(service.verifier.jobs) == 1
+    assert service.admin.execute("SELECT rcept_no FROM verification").fetchall() == [(RCEPT_NO,)]
+
+
 def test_the_code_result_is_shown_before_the_model_answers(service: Service) -> None:
     number = service.add(with_model=True)
     service.worker.run_one("CODE")

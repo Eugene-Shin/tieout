@@ -3,8 +3,10 @@ from pathlib import Path
 from typing import Any
 
 from tests.harness.test_explain import text
+from tests.harness.test_link import CASH, RECEIVABLE, TRADE, body, picks
 from tests.harness.test_pipeline import Named, filing
 from tests.xbrl_builder import FactSpec, RelationSpec, ReportSpec, build
+from worker.harness.model import ModelError
 from worker.harness.pipeline import ROOT, verify_filing
 from worker.harness.trace import Trace
 from worker.service.result import clean_label, to_json
@@ -49,6 +51,22 @@ def test_the_model_answer_is_kept_apart_from_the_verdict(tmp_path: Path) -> None
     assert asked["issues"][0]["explanation"]["label"] == "재고"
     assert asked["model"] == "시험"
     assert asked["issues"][0]["verdict"] == plain["issues"][0]["verdict"]
+
+
+def test_a_row_linked_by_the_model_replaces_what_could_not_be_verified(tmp_path: Path) -> None:
+    source = body(tmp_path, [CASH, RECEIVABLE], [CASH, TRADE])
+    file = filing(tmp_path)
+    plain, asked = (
+        to_json(verify_filing(file, source, Trace(), model), RULES)
+        for model in (None, Named(ModelError("x"), picks("C01")))
+    )
+    assert asked["counts"]["unverifiable"] == plain["counts"]["unverifiable"] - 1
+    assert asked["counts"]["consistent"] == plain["counts"]["consistent"] + 1
+    assert asked["counts"]["issues"] == plain["counts"]["issues"] + 1
+    (linked,) = [issue for issue in asked["issues"] if issue["link"]]
+    assert (linked["account"], linked["verdict"]) == (RECEIVABLE[0], "불일치 가능성")
+    assert linked["link"] == {"target": TRADE[0], "text": "같은 채권이다."}
+    assert [period["verdict"] for period in linked["periods"]] == ["불일치 가능성", "일치"]
 
 
 def test_the_matrix_shows_main_accounts_and_every_account_with_an_issue(tmp_path: Path) -> None:

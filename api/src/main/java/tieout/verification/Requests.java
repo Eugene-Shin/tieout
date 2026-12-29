@@ -31,6 +31,15 @@ class Requests {
             LEFT JOIN verification v ON v.id = r.verification_id
             """;
 
+    /** 규칙이 바뀌면 새 결과가 생긴다. 같은 때의 것이면 AI 분석까지 한 것을 고른다. */
+    private static final String LATEST = """
+            FROM verification v JOIN filing f USING (rcept_no) WHERE v.rcept_no = :rceptNo
+            ORDER BY v.engine = (SELECT engine FROM verification WHERE rcept_no = :rceptNo
+                                 ORDER BY created_at DESC LIMIT 1) DESC,
+                     v.model IS NOT NULL DESC, v.created_at DESC
+            LIMIT 1
+            """;
+
     private final JdbcClient jdbc;
 
     Requests(JdbcClient jdbc) {
@@ -155,6 +164,23 @@ class Requests {
                 .param("id", id)
                 .query(String.class)
                 .optional();
+    }
+
+    /** 요청과 관계없이 저장된 결과. */
+    record Saved(String rceptNo, String company, String title, int issues, int errors, int unverifiable,
+            String model, Instant createdAt) {
+    }
+
+    Optional<Saved> saved(String rceptNo) {
+        return jdbc.sql("SELECT v.rcept_no, f.company, f.title, v.issues, v.errors, v.unverifiable, v.model, "
+                + "v.created_at " + LATEST)
+                .param("rceptNo", rceptNo)
+                .query(Saved.class)
+                .optional();
+    }
+
+    Optional<String> savedResult(String rceptNo) {
+        return jdbc.sql("SELECT v.result " + LATEST).param("rceptNo", rceptNo).query(String.class).optional();
     }
 
     @Scheduled(cron = "0 30 4 * * *", zone = "Asia/Seoul")

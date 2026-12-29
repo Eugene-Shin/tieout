@@ -125,21 +125,29 @@ class Worker:
         if model and (done := self._store.saved(rcept_no, self._engine, model)):
             self._store.finish(request, rcept_no, done)
             return
-        verification = self._store.saved(rcept_no, self._engine, None)
-        if verification is None:
-            fetched = fetch(self._dart, rcept_no, title)
-            self._store.step(request, "VERIFY")
-            outcome = self._verify(Job(fetched.xbrl, fetched.body))
-            title = fetched.title
-            if "(" not in title and (period := outcome.result["period"]):
-                ended = date.fromisoformat(period.rpartition("~")[2])
-                title = f"{title} ({ended:%Y.%m})"
-            self._store.save_filing(rcept_no, fetched.company, title)
-            verification = self._save(rcept_no, None, outcome)
+        verification = self._verified(rcept_no, title, lambda: self._store.step(request, "VERIFY"))
         if model:
             self._store.hand_over(request, rcept_no, verification)
         else:
             self._store.finish(request, rcept_no, verification)
+
+    def prepare(self, rcept_no: str) -> None:
+        """첫 화면의 예시처럼 요청이 없어도 결과가 있어야 하는 공시를 검증해 둔다."""
+        self._verified(rcept_no, None, lambda: None)
+
+    def _verified(self, rcept_no: str, title: str | None, fetched_all: Callable[[], None]) -> UUID:
+        """저장된 코드 검증 결과. 없으면 받아서 검증한다."""
+        if saved := self._store.saved(rcept_no, self._engine, None):
+            return saved
+        fetched = fetch(self._dart, rcept_no, title)
+        fetched_all()
+        outcome = self._verify(Job(fetched.xbrl, fetched.body))
+        title = fetched.title
+        if "(" not in title and (period := outcome.result["period"]):
+            ended = date.fromisoformat(period.rpartition("~")[2])
+            title = f"{title} ({ended:%Y.%m})"
+        self._store.save_filing(rcept_no, fetched.company, title)
+        return self._save(rcept_no, None, outcome)
 
     def _ask_model(self, request: Request) -> None:
         if request.rcept_no is None or self._model is None:
@@ -206,6 +214,12 @@ def main() -> int:
     def refresh() -> None:
         with Store(dsn) as store:
             store.save_rules(to_catalog(load_rules(ROOT)))
+            worker = Worker(store, dart, engine, model, traces=traces)
+            for rcept_no in os.environ.get("TIEOUT_EXAMPLES", "").split():
+                try:
+                    worker.prepare(rcept_no)
+                except (FetchFailed, VerificationFailed) as error:
+                    logger.warning("예시 %s를 검증하지 못함: %s", rcept_no, error)
             while not stop.is_set():
                 try:
                     store.replace_companies(dart.corp_codes())
