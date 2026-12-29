@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { type Analysis, ApiError, call, messageOf } from "./api";
+import { FILE_ANALYSIS_VERSION } from "./operator";
 import type { Result } from "./result";
 import { modelProgress } from "./view";
 
@@ -128,7 +129,7 @@ export const forget = (id: string) => call<void>(`${ANALYSES}/${id}`, { method: 
 async function send(files: File[]) {
   const form = new FormData();
   for (const file of files) form.append("file", file);
-  form.append("consent", "true");
+  form.append("consent", FILE_ANALYSIS_VERSION);
   return call<{ id?: string; result?: Result }>(ANALYSES, { method: "POST", body: form });
 }
 

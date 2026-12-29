@@ -46,6 +46,12 @@ export default function Page() {
                 <td>제15조제1항제4호 (계약의 이행)</td>
               </tr>
               <tr>
+                <th scope="row">동의</th>
+                <td>동의한 계정, 시각, 종류(이용약관, 파일 AI 분석), 문구의 버전</td>
+                <td>동의한 사실의 확인</td>
+                <td>제15조제1항제4호·제6호 (계약의 이행, 정당한 이익)</td>
+              </tr>
+              <tr>
                 <th scope="row">검증과 분석</th>
                 <td>요청한 공시, 검증 목록, 요청 시각, 이용 횟수</td>
                 <td>결과와 목록 제공, 이용 한도 적용</td>
@@ -133,7 +139,7 @@ export default function Page() {
             </thead>
             <tbody>
               <tr>
-                <th scope="row">로그인 식별자, 연결 해제용 토큰, 검증 목록, 로그인하고 요청한 기록</th>
+                <th scope="row">로그인 식별자, 연결 해제용 토큰, 동의 기록, 검증 목록, 로그인하고 요청한 기록</th>
                 <td>계정을 삭제할 때까지</td>
               </tr>
               <tr>

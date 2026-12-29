@@ -19,12 +19,15 @@ class Accounts {
     private final Secrets secrets;
     private final AccountUsage usage;
     private final Connections connections;
+    private final Consents consents;
 
-    Accounts(JdbcClient jdbc, Secrets secrets, AccountUsage usage, Connections connections) {
+    Accounts(JdbcClient jdbc, Secrets secrets, AccountUsage usage, Connections connections,
+            Consents consents) {
         this.jdbc = jdbc;
         this.secrets = secrets;
         this.usage = usage;
         this.connections = connections;
+        this.consents = consents;
     }
 
     record Login(Provider provider, Instant createdAt) {
@@ -49,7 +52,7 @@ class Accounts {
                 .list();
     }
 
-    /** 이 로그인으로 새 계정을 만든다. 그사이 다른 창에서 만들었으면 비어 있다. */
+    /** 약관에 동의한 이 로그인으로 새 계정을 만든다. 그사이 다른 창에서 만들었으면 비어 있다. */
     @Transactional
     Optional<UUID> create(Identity identity) {
         UUID account = UUID.randomUUID();
@@ -58,6 +61,7 @@ class Accounts {
             jdbc.sql("DELETE FROM account WHERE id = :id").param("id", account).update();
             return Optional.empty();
         }
+        consents.record(account, Consents.Kind.TERMS);
         return Optional.of(account);
     }
 

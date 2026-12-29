@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import tieout.Limits;
@@ -45,13 +46,14 @@ class AccountController {
     private final Connections connections;
     private final Drafts drafts;
     private final Asker asker;
+    private final Consents consents;
     private final FindByIndexNameSessionRepository<? extends Session> sessions;
 
     AccountController(Accounts accounts, LoginSettings settings, LoginHandler handler, Unlinker unlinker,
             VisitorUsage visitors, AccountUsage usage, ModelBudget budget, Limits limits,
             @Value("${tieout.draft-analysis}") boolean draftAnalysis,
             @Value("${tieout.apps}") boolean appsOpen, @Value("${tieout.server-location}") String location,
-            Connections connections, Drafts drafts, Asker asker,
+            Connections connections, Drafts drafts, Asker asker, Consents consents,
             FindByIndexNameSessionRepository<? extends Session> sessions) {
         this.accounts = accounts;
         this.settings = settings;
@@ -67,6 +69,7 @@ class AccountController {
         this.connections = connections;
         this.drafts = drafts;
         this.asker = asker;
+        this.consents = consents;
         this.sessions = sessions;
     }
 
@@ -105,10 +108,12 @@ class AccountController {
                         draftAnalysis, appsOpen, location, limits.reports(), usage.code(account), usage.model(account));
     }
 
-    /** 처음 보는 로그인으로 새 계정을 만든다. */
+    /** 처음 보는 로그인으로 새 계정을 만든다. terms는 동의한 이용약관의 버전. */
     @PostMapping("/api/account")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    void create(HttpServletRequest request, HttpServletResponse response) {
+    void create(@RequestParam(required = false) String terms, HttpServletRequest request,
+            HttpServletResponse response) {
+        consents.check(Consents.Kind.TERMS, terms);
         Identity identity = LoginAttempt.pending(request).orElseThrow(() -> new Problem(HttpStatus.CONFLICT,
                 "로그인한 지 오래되어 계정을 만들지 못했습니다. 다시 로그인해 주세요."));
         UUID account = accounts.create(identity).or(() -> accounts.find(identity)).orElseThrow();

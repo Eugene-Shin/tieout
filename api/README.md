@@ -22,7 +22,7 @@ createdb tieout_test && createuser tieout_worker   # 한 번만
 | `TIEOUT_{NAVER,KAKAO,GOOGLE}_CLIENT_ID`, `_CLIENT_SECRET` | 각 서비스에 등록한 앱의 키 |
 
 - 카카오는 앱 설정에서 OpenID Connect를 켜야 한다.
-- 처음 보는 로그인은 새 계정을 만들지, 쓰던 계정에 연결할지 고른 뒤에 저장한다. 이메일로 합치지 않는다.
+- 처음 보는 로그인은 새 계정을 만들지, 쓰던 계정에 연결할지 고른 뒤에 저장한다. 이메일로 합치지 않는다. 새 계정은 이용약관에 동의해야 만들어지고(`POST /api/account?terms=버전`), 동의한 시각과 문구 버전을 남긴다.
 - 갱신 토큰은 연결을 해제할 때 그 서비스에 알리는 데에만 쓴다.
 - 로그인을 해제하면 다른 브라우저를 로그아웃하고 연결된 앱도 모두 끊는다.
 
@@ -34,7 +34,7 @@ XBRL zip, 사업보고서와 감사보고서의 `.dsd`(또는 DART 원본 XML zi
 - 이미 낸 공시를 `.dsd` 구조로 다시 묶어 확인했다. 편집기가 저장한 파일로는 아직 확인하지 못했다.
 - 파일을 잘못 골랐으면 400, 읽지 못했으면 422, 자리가 없으면 503이다. 503이면 하루 이용량을 돌려준다.
 
-`TIEOUT_DRAFT_ANALYSIS=true`이면 로그인한 이용자가 파일마다 동의(`consent=true`)할 때 AI로도 분석한다. 앱 연결로 올린 파일은 하지 않는다.
+`TIEOUT_DRAFT_ANALYSIS=true`이면 로그인한 이용자가 파일마다 동의(`consent`에 문구의 버전)할 때 AI로도 분석한다. 앱 연결로 올린 파일은 하지 않는다.
 
 1. `POST /api/analyses`에 파일을 다시 보낸다. `reader`가 물을 것만 뽑고 파일을 지운다. 질문은 파일의 SHA-256과 함께 `worker`의 메모리에 두고 `{"id"}`로 답한다.
 2. `GET /api/analyses/{id}`로 진행을 본다. 화면이 닫혀도 계속 묻는다. `FAILED`이면 `POST /api/analyses/{id}/again`으로 잇는다.
