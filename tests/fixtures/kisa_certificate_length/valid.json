@@ -1,0 +1,7 @@
+{
+  "description": "ISMS 유효기간이 3년인 공시",
+  "source": "합성 데이터",
+  "year": 2026,
+  "certificates": "ISMS(2023.01.05 ~ 2026.01.04)",
+  "expected": "일치"
+}

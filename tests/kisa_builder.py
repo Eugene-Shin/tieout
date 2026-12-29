@@ -5,9 +5,9 @@ from pathlib import Path
 
 from openpyxl import Workbook
 
-from worker.parsing.kisa import NUMBERS, YEAR
+from worker.parsing.kisa import CERTIFICATES, NUMBERS, YEAR
 
-HEADER = (YEAR, "기업명", *NUMBERS)
+HEADER = (YEAR, "기업명", *NUMBERS, CERTIFICATES)
 type Cell = str | int | float | None
 
 

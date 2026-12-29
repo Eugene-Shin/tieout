@@ -1,0 +1,27 @@
+id: kisa-certificate-year
+version: 1
+description: 정보보호 공시에 적은 인증은 공시대상연도(공시하는 해의 전년도)에 유효해야 한다.
+# 2024.3.(10쪽, 63쪽)과 2023.1.(10쪽, 51쪽) 개정본의 기준도 같다. 2021.12. 개정본(8쪽)은 공시대상연도에
+# 취득했거나 인증 기간이 유효한 것을 적게 한다. 2019.1. 개정안에는 이 기준이 없다.
+tier: C
+check: kisa_certificate_year
+source:
+  document: 과학기술정보통신부·한국인터넷진흥원 정보보호 공시 가이드라인 개정본(2025.2.)
+  clause: "10쪽 고시 [별표3] 공시내용 양식의 인증·평가·점검 항목(공시대상연도에 유효한 사항 작성), 18쪽 공시대상연도의 뜻, 77쪽 인증 유효기간"
+  url: https://isds.kisa.or.kr/kr/bbs/view.do?bbsId=B0000011&menuNo=204948&nttId=92
+valid_from: 2022-01-01
+valid_to: null
+# 하루라도 겹치면 맞다고 본다.
+tolerance:
+  method: none
+  source:
+    document: 과학기술정보통신부·한국인터넷진흥원 정보보호 공시 가이드라인 개정본(2025.2.)
+    clause: "10쪽 고시 [별표3] 공시내용 양식의 인증·평가·점검 항목"
+    url: https://isds.kisa.or.kr/kr/bbs/view.do?bbsId=B0000011&menuNo=204948&nttId=92
+applies_to:
+  scopes: []
+  reports: [정보보호 공시]
+  taxonomies: []
+tests:
+  valid: tests/fixtures/kisa_certificate_year/valid.json
+  violation: tests/fixtures/kisa_certificate_year/violation.json

@@ -149,7 +149,12 @@ def _check(report: XbrlReport, source: _Source, rule: Rule) -> tuple[Finding, ..
             return verify_note_units(rule, source.notes, source.statements, source.audited)
         case Check.SUMMARY_UNIT:
             return verify_summary_units(rule, source.notes, source.statements, source.audited)
-        case Check.KISA_INVESTMENT_RATIO | Check.KISA_STAFF_RATIO:
+        case (
+            Check.KISA_INVESTMENT_RATIO
+            | Check.KISA_STAFF_RATIO
+            | Check.KISA_CERTIFICATE_LENGTH
+            | Check.KISA_CERTIFICATE_YEAR
+        ):
             # XBRL이 아니라 정보보호 공시를 보는 규칙이다.
             return ()
 

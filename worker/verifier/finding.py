@@ -26,6 +26,7 @@ class Cause(StrEnum):
     LABEL = "이름·열"
     XBRL_VALUE = "XBRL 값"
     COVERAGE = "범위·표시 차이"
+    PERIOD = "기간"
 
 
 class Hold(StrEnum):

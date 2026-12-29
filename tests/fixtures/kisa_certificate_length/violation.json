@@ -1,0 +1,7 @@
+{
+  "description": "ISMS 시작일을 잘못 적어 유효기간이 3년보다 긴 공시",
+  "source": "합성 데이터",
+  "year": 2026,
+  "certificates": "ISMS(2023.01.05 ~ 2026.01.14)",
+  "expected": "불일치 가능성"
+}

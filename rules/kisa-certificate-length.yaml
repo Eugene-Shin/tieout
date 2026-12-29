@@ -1,0 +1,29 @@
+id: kisa-certificate-length
+version: 1
+description: 정보보호 관리체계 인증(ISMS, ISMS-P)의 유효기간은 3년이어야 한다.
+# 개인정보 보호법 제32조의2 제2항도 개인정보 보호 인증의 유효기간을 3년으로 정한다. ISO/IEC 27001 등은
+# 3년으로 정한 공식 문서를 확인하지 못해 보지 않는다. 예비인증과 관리등급도 뺀다. 자유롭게 쓴 글에서 읽은
+# 날짜이고 인증서를 다시 발급할 때의 기간을 확인하지 못해 C등급으로 둔다.
+tier: C
+check: kisa_certificate_length
+source:
+  document: 정보통신망 이용촉진 및 정보보호 등에 관한 법률
+  clause: 제47조 제5항 (정보보호 관리체계 인증의 유효기간은 3년)
+  url: https://www.law.go.kr/LSW/lsLawLinkInfo.do?lsJoLnkSeq=900628579&chrClsCd=010202
+# 개인정보보호 관리체계 인증과 합쳐 ISMS-P가 생긴 뒤의 공시부터 본다.
+valid_from: 2019-01-01
+valid_to: null
+# 만료일을 시작일과 같은 날로 적거나 하루 전으로 적는다. 법에는 적는 방법이 없어 3일까지 허용한다.
+tolerance:
+  method: three_days
+  source:
+    document: 정보통신망 이용촉진 및 정보보호 등에 관한 법률
+    clause: 제47조 제5항 (기간만 정하고 만료일을 적는 방법은 정하지 않음)
+    url: https://www.law.go.kr/LSW/lsLawLinkInfo.do?lsJoLnkSeq=900628579&chrClsCd=010202
+applies_to:
+  scopes: []
+  reports: [정보보호 공시]
+  taxonomies: []
+tests:
+  valid: tests/fixtures/kisa_certificate_length/valid.json
+  violation: tests/fixtures/kisa_certificate_length/violation.json
