@@ -17,3 +17,7 @@ build/
 .idea/
 .vscode/
 .DS_Store
+*.tsbuildinfo
+next-env.d.ts
+test-results/
+web/AGENTS.md

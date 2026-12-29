@@ -1,0 +1,88 @@
+import { ANONYMOUS, expect, MEMBER, problem, CODE_RESULT, test, verification } from "./api";
+
+const FILING = "/api/filings/20260318000001";
+const JOB = "/api/verifications/11111111-1111-4111-8111-111111111111";
+const PAGE = JOB.replace("/api/verifications", "/results");
+
+test("예시 결과에서 지적을 열고 다음 지적으로 넘긴다", async ({ page }) => {
+  await page.goto("/example");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("으라차차전자");
+  await page.getByRole("link", { name: /불일치|오류|검토/ }).first().click();
+  await expect(page).toHaveURL(/issue=1/);
+  await page.getByRole("link", { name: "다음 지적사항" }).click();
+  await expect(page).toHaveURL(/issue=2/);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/example$/);
+});
+
+test("검증이 진행되는 동안 단계를 보이고 끝나면 결과로 바뀐다", async ({ page, api }) => {
+  let asked = 0;
+  api.on(`GET ${JOB}`, () =>
+    ++asked < 3 ? verification({ state: "RUNNING", step: "VERIFY", issues: null, errors: null, unverifiable: null }) : verification(),
+  );
+  api.on(`GET ${JOB}/result`, () => CODE_RESULT);
+  await page.goto(PAGE);
+  await expect(page.getByText("진행 중")).toBeVisible();
+  await expect(page.getByRole("button", { name: /지적사항/ })).toBeVisible();
+});
+
+test("실패하면 이유를 보인다", async ({ page, api }) => {
+  api.on(`GET ${JOB}`, () =>
+    verification({ state: "FAILED", failure: "XBRL 파일이 없는 공시입니다.", issues: null, errors: null, unverifiable: null }),
+  );
+  await page.goto(PAGE);
+  await expect(page.getByText("XBRL 파일이 없는 공시입니다.")).toBeVisible();
+});
+
+test("없는 결과는 없다고 알린다", async ({ page, api }) => {
+  api.on(`GET ${JOB}`, () => problem(404, "검증 결과를 찾을 수 없습니다."));
+  await page.goto(PAGE);
+  await expect(page.getByText("검증 결과를 찾을 수 없습니다.")).toBeVisible();
+});
+
+test("로그인하지 않고 AI 분석을 누르면 안내하고, 로그인하고 돌아오면 이어서 요청한다", async ({ page, api }) => {
+  api
+    .on(`GET ${FILING}`, () => ({ ...verification(), title: "사업보고서" }))
+    .on(`GET ${FILING}/result`, () => CODE_RESULT)
+    .on("POST /api/verifications", () => ({ id: verification().id }))
+    .on(`GET ${JOB}`, () => verification({ withModel: true }))
+    .on(`GET ${JOB}/result`, () => CODE_RESULT);
+  await page.goto("/filings/20260318000001");
+  await page.getByRole("button", { name: "AI 분석하기" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("로그인이 필요합니다");
+  await dialog.getByRole("button", { name: "로그인" }).click();
+  await expect(page.getByRole("link", { name: /네이버/ })).toHaveAttribute("href", /\/oauth2\/authorization\/naver\?next=%2Ffilings%2F20260318000001/);
+
+  api.session(MEMBER);
+  await page.goto("/filings/20260318000001");
+  await expect(page).toHaveURL(new RegExp(PAGE));
+  expect(api.sent).toEqual([
+    { method: "POST", path: "/api/verifications", body: { rceptNo: "20260318000001", withModel: true }, csrf: "csrf-token" },
+  ]);
+});
+
+test("AI 추론 서버가 꺼져 있으면 AI 분석을 권하지 않는다", async ({ page, api }) => {
+  api
+    .session({ ...ANONYMOUS, modelReady: false })
+    .on(`GET ${FILING}`, () => ({ ...verification(), title: "사업보고서" }))
+    .on(`GET ${FILING}/result`, () => CODE_RESULT);
+  await page.goto("/filings/20260318000001");
+  await expect(page.getByRole("button", { name: "결과 내려받기" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "AI 분석하기" })).toHaveCount(0);
+});
+
+test("결과를 엑셀 파일로 내려받는다", async ({ page }) => {
+  await page.goto("/example");
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "결과 내려받기" }).click();
+  expect((await download).suggestedFilename()).toMatch(/으라차차전자.*\.xlsx$/);
+});
+
+test("서버가 준 글은 HTML로 읽지 않는다", async ({ page, api }) => {
+  const company = `<img src=x onerror="document.title='뚫림'">`;
+  api.on(`GET ${FILING}`, () => ({ ...verification({ company }), title: "사업보고서" })).on(`GET ${FILING}/result`, () => CODE_RESULT);
+  await page.goto("/filings/20260318000001");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("<img");
+  await expect(page).not.toHaveTitle("뚫림");
+});

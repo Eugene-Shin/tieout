@@ -1,4 +1,4 @@
-.PHONY: setup check lint type test coverage-verifier format check-api
+.PHONY: setup check lint type test coverage-verifier format check-api check-web
 
 setup:
 	uv sync
@@ -23,6 +23,10 @@ coverage-verifier:
 # PostgreSQL이 필요하다(api/README.md).
 check-api:
 	cd api && ./gradlew check
+
+# Chromium이 필요하다(web/README.md).
+check-web:
+	cd web && pnpm lint && pnpm type && pnpm test && pnpm build && pnpm e2e
 
 format:
 	uv run ruff check --fix .

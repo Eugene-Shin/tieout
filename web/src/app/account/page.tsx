@@ -1,0 +1,135 @@
+"use client";
+
+import { useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useState } from "react";
+import { useSession } from "@/components/SessionProvider";
+import { loginHref, PROVIDER_NAMES } from "@/components/SocialButton";
+import { call, messageOf, type Provider } from "@/lib/api";
+
+const LOGIN_ERRORS: Record<string, string> = {
+  taken: "다른 Tieout 계정에 연결된 로그인입니다.",
+  duplicate: "이 서비스의 다른 계정이 이미 연결되어 있습니다. 먼저 해제해 주세요.",
+};
+
+export default function Page() {
+  const router = useRouter();
+  const query = useSearchParams();
+  const { session, refresh } = useSession();
+  const [message, setMessage] = useState(LOGIN_ERRORS[query.get("error") ?? ""] ?? "");
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const logins = session?.logins;
+  useEffect(() => {
+    if (session && !session.logins) router.replace("/login?next=/account");
+  }, [session, router]);
+  if (!session || !logins) return null;
+
+  const run = async (work: () => Promise<void>) => {
+    setBusy(true);
+    setMessage("");
+    try {
+      await work();
+    } catch (error) {
+      setMessage(messageOf(error));
+    }
+    setBusy(false);
+  };
+  const disconnect = (provider: Provider) =>
+    run(async () => {
+      const { failed } = await call<{ failed: Provider[] }>(`/api/account/logins/${provider}`, { method: "DELETE" });
+      if (failed.length) {
+        setMessage(`Tieout에서는 해제했습니다. ${PROVIDER_NAMES[provider]}의 연결은 ${PROVIDER_NAMES[provider]} 설정에서 직접 끊어 주세요.`);
+      }
+      refresh();
+    });
+  // 남은 화면에 앞사람의 내용이 없게 새로 연다.
+  // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+  const leave = () => location.assign("/");
+
+  const connected = new Set(logins.map((login) => login.provider));
+  const rows = (Object.keys(PROVIDER_NAMES) as Provider[]).filter((provider) => connected.has(provider) || session.providers.includes(provider));
+  const usage = [
+    { name: "검증", value: session.code },
+    { name: "AI 분석", value: session.modelReady ? session.model : null },
+  ];
+  return (
+    <main className="wrap page">
+      <div className="account">
+        <div className="page-head">
+          <h1 className="page-title">계정</h1>
+          <button type="button" className="button" disabled={busy} onClick={() => run(() => call<void>("/api/logout", { method: "POST" }).then(leave))}>
+            로그아웃
+          </button>
+        </div>
+        {message && (
+          <p role="alert" className="problem" style={{ marginBottom: 14 }}>
+            {message}
+          </p>
+        )}
+        <div className="tape sheet">
+          <h2 className="setting-title">로그인 방법</h2>
+          {rows.map((provider) => {
+            const on = connected.has(provider);
+            const name = PROVIDER_NAMES[provider];
+            return (
+              <div key={provider} className="setting">
+                <span>
+                  {name}
+                  <small>{on ? "연결됨" : "연결 안 됨"}</small>
+                </span>
+                {on && logins.length > 1 && (
+                  <button type="button" className="button" disabled={busy} aria-label={`${name} 해제`} onClick={() => disconnect(provider)}>
+                    해제
+                  </button>
+                )}
+                {!on && (
+                  <a className="button" aria-label={`${name} 연결`} href={loginHref(provider, "/account", true)}>
+                    연결
+                  </a>
+                )}
+              </div>
+            );
+          })}
+          <h2 className="setting-title">오늘 남은 이용량</h2>
+          {usage.map(
+            ({ name, value }) =>
+              value && (
+                <div key={name} className="setting">
+                  <span>{name}</span>
+                  <span className="num">
+                    {value.left}/{value.limit}
+                  </span>
+                </div>
+              ),
+          )}
+          <h2 className="setting-title">계정 삭제</h2>
+          {confirming ? (
+            <div className="confirm">
+              <p>삭제하면 되돌릴 수 없습니다. 삭제하시겠습니까?</p>
+              <div>
+                <button
+                  type="button"
+                  className="button button-solid"
+                  disabled={busy}
+                  onClick={() => run(() => call<unknown>("/api/account", { method: "DELETE" }).then(leave))}
+                >
+                  계정 삭제
+                </button>
+                <button type="button" className="button" onClick={() => setConfirming(false)}>
+                  취소
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="setting">
+              <span>검증 목록도 모두 삭제됩니다.</span>
+              <button type="button" className="button" onClick={() => setConfirming(true)}>
+                삭제
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    </main>
+  );
+}

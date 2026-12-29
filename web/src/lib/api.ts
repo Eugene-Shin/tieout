@@ -1,0 +1,131 @@
+/** 백엔드 API를 부른다. 같은 주소에 있어 쿠키가 함께 간다. */
+
+export type Provider = "NAVER" | "KAKAO" | "GOOGLE";
+export type ReportType = "ANNUAL" | "HALF" | "Q1" | "Q3";
+
+export interface Usage {
+  limit: number;
+  left: number;
+  resetsAt: string;
+}
+
+export interface Session {
+  /** 로그인하지 않았으면 null. */
+  logins: { provider: Provider; createdAt: string }[] | null;
+  providers: Provider[];
+  /** 처음 보는 로그인이라 새 계정을 만들지 연결할지 고르는 중이다. */
+  pending: Provider | null;
+  modelReady: boolean;
+  reports: ReportType[];
+  code: Usage;
+  model: Usage | null;
+}
+
+export interface Company {
+  corpCode: string;
+  name: string;
+  stockCode: string;
+}
+
+export interface Verification {
+  id: string;
+  company: string | null;
+  title: string | null;
+  year: number | null;
+  report: ReportType | null;
+  rceptNo: string | null;
+  withModel: boolean;
+  stage: "CODE" | "MODEL";
+  state: "QUEUED" | "RUNNING" | "DONE" | "FAILED";
+  step: "FETCH" | "VERIFY" | "MODEL" | null;
+  failure: string | null;
+  modelFailure: string | null;
+  issues: number | null;
+  errors: number | null;
+  unverifiable: number | null;
+  model: string | null;
+  createdAt: string;
+}
+
+export interface VerificationPage {
+  items: Verification[];
+  total: number;
+  size: number;
+}
+
+export interface Filing {
+  rceptNo: string;
+  company: string;
+  title: string;
+  issues: number;
+  errors: number;
+  unverifiable: number;
+  model: string | null;
+  createdAt: string;
+}
+
+export type Target =
+  | { rceptNo: string; withModel?: boolean }
+  | { company: string; corpCode?: string; year: number; report: ReportType; withModel?: boolean };
+
+export const REPORT_NAMES: Record<ReportType, string> = {
+  ANNUAL: "사업보고서",
+  HALF: "반기보고서",
+  Q1: "1분기보고서",
+  Q3: "3분기보고서",
+};
+
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    /** 서버에 닿지 못했으면 0. */
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
+
+const UNREACHABLE = "서버에 연결할 수 없습니다. 잠시 뒤 다시 시도해 주세요.";
+
+export async function call<T>(path: string, options: { method?: string; body?: unknown } = {}): Promise<T> {
+  const { method = "GET", body } = options;
+  const headers: Record<string, string> = {};
+  if (method !== "GET") headers["X-XSRF-TOKEN"] = await csrfToken();
+  const form = body instanceof FormData;
+  if (body !== undefined && !form) headers["Content-Type"] = "application/json";
+  let response: Response;
+  try {
+    response = await fetch(path, {
+      method,
+      headers,
+      body: form ? body : body === undefined ? undefined : JSON.stringify(body),
+      cache: "no-store",
+    });
+  } catch {
+    throw new ApiError(UNREACHABLE, 0);
+  }
+  const text = await response.text();
+  if (!response.ok) throw new ApiError(problemOf(text) ?? UNREACHABLE, response.status);
+  return (text ? JSON.parse(text) : undefined) as T;
+}
+
+/** 서버가 이용자에게 보여 주려고 적은 글. 앞의 프록시가 낸 오류에는 없다. */
+function problemOf(text: string): string | null {
+  try {
+    const { detail } = JSON.parse(text) as { detail?: unknown };
+    return typeof detail === "string" ? detail : null;
+  } catch {
+    return null;
+  }
+}
+
+async function csrfToken(): Promise<string> {
+  const read = () => /(?:^|; )XSRF-TOKEN=([^;]+)/.exec(document.cookie)?.[1];
+  // 쿠키는 처음 부른 API가 준다.
+  if (!read()) await fetch("/api/session", { cache: "no-store" }).catch(() => undefined);
+  return decodeURIComponent(read() ?? "");
+}
+
+export function messageOf(error: unknown): string {
+  return error instanceof ApiError ? error.message : UNREACHABLE;
+}

@@ -1,0 +1,1143 @@
+{
+ "schema": 1,
+ "report": "사업보고서",
+ "period": "2025-01-01~2025-12-31",
+ "taxonomy": null,
+ "bodyProblem": "",
+ "model": "sample",
+ "rules": [
+  {
+   "id": "audited-statement-amount",
+   "version": 1
+  },
+  {
+   "id": "closing-cash-balance",
+   "version": 1
+  },
+  {
+   "id": "equity-component-balance",
+   "version": 1
+  },
+  {
+   "id": "kisa-investment-ratio",
+   "version": 1
+  },
+  {
+   "id": "kisa-staff-ratio",
+   "version": 1
+  },
+  {
+   "id": "note-amount",
+   "version": 1
+  },
+  {
+   "id": "note-unit",
+   "version": 1
+  },
+  {
+   "id": "opening-cash-balance",
+   "version": 1
+  },
+  {
+   "id": "opening-equity-balance",
+   "version": 1
+  },
+  {
+   "id": "statement-scope",
+   "version": 1
+  },
+  {
+   "id": "statement-unit",
+   "version": 1
+  },
+  {
+   "id": "summary-unit",
+   "version": 1
+  },
+  {
+   "id": "xbrl-calculation-linkbase",
+   "version": 1
+  },
+  {
+   "id": "xbrl-source-amount",
+   "version": 1
+  }
+ ],
+ "counts": {
+  "consistent": 171,
+  "issues": 7,
+  "errors": 2,
+  "unverifiable": 36
+ },
+ "issues": [
+  {
+   "id": 1,
+   "verdict": "오류",
+   "group": "금액 의심",
+   "cause": "금액",
+   "account": "이익잉여금",
+   "statement": "자본변동표 ↔ 재무상태표 - 연결",
+   "scope": "연결",
+   "rule": "equity-component-balance",
+   "kind": "pair",
+   "coverage": null,
+   "explanation": null,
+   "link": null,
+   "periods": [
+    {
+     "rule": "equity-component-balance",
+     "period": "2025-12-31",
+     "verdict": "오류",
+     "reason": "두 금액의 차이가 허용 오차를 넘음. 공시 본문에서도 두 금액이 다름",
+     "reported": "78935000000",
+     "computed": "79835000000",
+     "difference": "-900000000",
+     "tolerance": "1000000",
+     "expression": "재무상태표 79,835,000,000",
+     "lines": [
+      {
+       "label": "이익잉여금",
+       "weight": "1",
+       "value": "78935000000",
+       "file": "entity00000001_2025-12-31.xbrl",
+       "line": 1311
+      },
+      {
+       "label": "이익잉여금",
+       "weight": "1",
+       "value": "79835000000",
+       "file": "entity00000001_2025-12-31.xbrl",
+       "line": 412
+      },
+      {
+       "label": "자본변동표 기말",
+       "weight": "1",
+       "value": "78935000000",
+       "file": "20260399000001.xml",
+       "line": 2207
+      },
+      {
+       "label": "재무상태표 이익잉여금",
+       "weight": "1",
+       "value": "79835000000",
+       "file": "20260399000001.xml",
+       "line": 1824
+      }
+     ],
+     "missing": []
+    },
+    {
+     "rule": "equity-component-balance",
+     "period": "2024-12-31",
+     "verdict": "일치",
+     "reason": "두 금액이 허용 오차 안에서 같음",
+     "reported": "70510000000",
+     "computed": "70510000000",
+     "difference": "0",
+     "tolerance": "1000000",
+     "expression": "재무상태표 70,510,000,000",
+     "lines": [
+      {
+       "label": "이익잉여금",
+       "weight": "1",
+       "value": "70510000000",
+       "file": "entity00000001_2025-12-31.xbrl",
+       "line": 1302
+      },
+      {
+       "label": "이익잉여금",
+       "weight": "1",
+       "value": "70510000000",
+       "file": "entity00000001_2025-12-31.xbrl",
+       "line": 413
+      }
+     ],
+     "missing": []
+    }
+   ]
+  },
+  {
+   "id": 2,
+   "verdict": "오류",
+   "group": "금액 의심",
+   "cause": "금액",
+   "account": "판매비와관리비",
+   "statement": "포괄손익계산서 - 별도",
+   "scope": "별도",
+   "rule": "xbrl-calculation-linkbase",
+   "kind": "sum",
+   "coverage": null,
+   "explanation": {
+    "state": "가능한 원인",
+    "reason": "",
+    "cause": "전기 수치 복사",
+    "label": "지급수수료",
+    "note": "지급수수료의 당기 금액이 전기와 같음. 원래 금액은 공시에서 확인할 수 없음",
+    "text": "",
+    "coverage": null
+   },
+   "link": null,
+   "periods": [
+    {
+     "rule": "xbrl-calculation-linkbase",
+     "period": "2025-01-01~2025-12-31",
+     "verdict": "오류",
+     "reason": "세부 항목의 합계와 공시 금액의 차이가 허용 오차를 넘음. 세부 항목이 모두 있고, 같은 계산식으로 전기 합계는 맞음",
+     "reported": "17615000000",
+     "computed": "17115000000",
+     "difference": "500000000",
+     "tolerance": "2500000",
+     "expression": "9,120,000,000 + 2,340,000,000 + 3,675,000,000 + 1,980,000,000 = 17,115,000,000",
+     "lines": [
+      {
+       "label": "판매비와관리비",
+       "weight": "1",
+       "value": "17615000000",
+       "file": "entity00000001_2025-12-31.xbrl",
+       "line": 905
+      },
+      {
+       "label": "급여",
+       "weight": "1",
+       "value": "9120000000",
+       "file": "entity00000001_2025-12-31.xbrl",
+       "line": 871
+      },
+      {
+       "label": "감가상각비",
+       "weight": "1",
+       "value": "2340000000",
+       "file": "entity00000001_2025-12-31.xbrl",
+       "line": 879
+      },
+      {
+       "label": "지급수수료",
+       "weight": "1",
+       "value": "3675000000",
+       "file": "entity00000001_2025-12-31.xbrl",
+       "line": 887
+      },
+      {
+       "label": "기타판매비와관리비",
+       "weight": "1",
+       "value": "1980000000",
+       "file": "entity00000001_2025-12-31.xbrl",
+       "line": 895
+      }
+     ],
+     "missing": []
+    },
+    {
+     "rule": "xbrl-calculation-linkbase",
+     "period": "2024-01-01~2024-12-31",
+     "verdict": "일치",
+     "reason": "합계가 허용 오차 안에서 맞음",
+     "reported": "16660000000",
+     "computed": "16660000000",
+     "difference": "0",
+     "tolerance": "2500000",
+     "expression": "8,870,000,000 + 2,210,000,000 + 3,675,000,000 + 1,905,000,000 = 16,660,000,000",
+     "lines": [
+      {
+       "label": "판매비와관리비",
+       "weight": "1",
+       "value": "16660000000",
+       "file": "entity00000001_2025-12-31.xbrl",
+       "line": 906
+      },
+      {
+       "label": "급여",
+       "weight": "1",
+       "value": "8870000000",
+       "file": "entity00000001_2025-12-31.xbrl",
+       "line": 872
+      },
+      {
+       "label": "감가상각비",
+       "weight": "1",
+       "value": "2210000000",
+       "file": "entity00000001_2025-12-31.xbrl",
+       "line": 880
+      },
+      {
+       "label": "지급수수료",
+       "weight": "1",
+       "value": "3675000000",
+       "file": "entity00000001_2025-12-31.xbrl",
+       "line": 888
+      },
+      {
+       "label": "기타판매비와관리비",
+       "weight": "1",
+       "value": "1905000000",
+       "file": "entity00000001_2025-12-31.xbrl",
+       "line": 896
+      }
+     ],
+     "missing": []
+    }
+   ]
+  },
+  {
+   "id": 3,
+   "verdict": "불일치 가능성",
+   "group": "금액 의심",
+   "cause": "금액",
+   "account": "무형자산",
+   "statement": "보고서와 감사보고서의 재무상태표 - 연결",
+   "scope": "연결",
+   "rule": "audited-statement-amount",
+   "kind": "pair",
+   "coverage": null,
+   "explanation": null,
+   "link": {
+    "target": "영업권 및 기타의 무형자산",
+    "text": ""
+   },
+   "periods": [
+    {
+     "rule": "audited-statement-amount",
+     "period": "2025-12-31",
+     "verdict": "불일치 가능성",
+     "reason": "다른 기간에는 감사보고서와 맞는데 이 기간에는 다름. 감사보고서의 계정명이 달라 \"오류\"로 확정하지 않음",
+     "reported": "12480000000",
+     "computed": "12048000000",
+     "difference": "432000000",
+     "tolerance": "1000000",
+     "expression": "감사보고서 영업권 및 기타의 무형자산 = 12,048,000,000",
+     "lines": [
+      {
+       "label": "무형자산",
+       "weight": "1",
+       "value": "12480000000",
+       "file": "20260399000001.xml",
+       "line": 1811
+      },
+      {
+       "label": "감사보고서 영업권 및 기타의 무형자산",
+       "weight": "1",
+       "value": "12048000000",
+       "file": "20260399000001_00761.xml",
+       "line": 314
+      }
+     ],
+     "missing": []
+    },
+    {
+     "rule": "audited-statement-amount",
+     "period": "2024-12-31",
+     "verdict": "일치",
+     "reason": "감사보고서의 금액과 같음",
+     "reported": "11960000000",
+     "computed": "11960000000",
+     "difference": "0",
+     "tolerance": "1000000",
+     "expression": "감사보고서 영업권 및 기타의 무형자산 = 11,960,000,000",
+     "lines": [
+      {
+       "label": "무형자산",
+       "weight": "1",
+       "value": "11960000000",
+       "file": "20260399000001.xml",
+       "line": 1811
+      },
+      {
+       "label": "감사보고서 영업권 및 기타의 무형자산",
+       "weight": "1",
+       "value": "11960000000",
+       "file": "20260399000001_00761.xml",
+       "line": 314
+      }
+     ],
+     "missing": []
+    }
+   ]
+  },
+  {
+   "id": 4,
+   "verdict": "불일치 가능성",
+   "group": "XBRL 입력 문제",
+   "cause": "부호",
+   "account": "영업활동현금흐름",
+   "statement": "현금흐름표 - 연결",
+   "scope": "연결",
+   "rule": "xbrl-calculation-linkbase",
+   "kind": "sum",
+   "coverage": null,
+   "explanation": null,
+   "link": null,
+   "periods": [
+    {
+     "rule": "xbrl-calculation-linkbase",
+     "period": "2025-01-01~2025-12-31",
+     "verdict": "불일치 가능성",
+     "reason": "부호를 바꾸면 합계가 맞음: 법인세납부",
+     "reported": "11010000000",
+     "computed": "16370000000",
+     "difference": "-5360000000",
+     "tolerance": "2500000",
+     "expression": "14,620,000,000 + 310,000,000 - 1,240,000,000 - -2,680,000,000 = 16,370,000,000",
+     "lines": [
+      {
+       "label": "영업활동현금흐름",
+       "weight": "1",
+       "value": "11010000000",
+       "file": "entity00000001_2025-12-31.xbrl",
+       "line": 1240
+      },
+      {
+       "label": "영업에서 창출된 현금",
+       "weight": "1",
+       "value": "14620000000",
+       "file": "entity00000001_2025-12-31.xbrl",
+       "line": 1180
+      },
+      {
+       "label": "이자수취",
+       "weight": "1",
+       "value": "310000000",
+       "file": "entity00000001_2025-12-31.xbrl",
+       "line": 1188
+      },
+      {
+       "label": "이자지급",
+       "weight": "-1",
+       "value": "1240000000",
+       "file": "entity00000001_2025-12-31.xbrl",
+       "line": 1196
+      },
+      {
+       "label": "법인세납부",
+       "weight": "-1",
+       "value": "-2680000000",
+       "file": "entity00000001_2025-12-31.xbrl",
+       "line": 1204
+      }
+     ],
+     "missing": []
+    },
+    {
+     "rule": "xbrl-calculation-linkbase",
+     "period": "2024-01-01~2024-12-31",
+     "verdict": "불일치 가능성",
+     "reason": "부호를 바꾸면 합계가 맞음: 법인세납부",
+     "reported": "9950000000",
+     "computed": "14770000000",
+     "difference": "-4820000000",
+     "tolerance": "2500000",
+     "expression": "13,180,000,000 + 285,000,000 - 1,105,000,000 - -2,410,000,000 = 14,770,000,000",
+     "lines": [
+      {
+       "label": "영업활동현금흐름",
+       "weight": "1",
+       "value": "9950000000",
+       "file": "entity00000001_2025-12-31.xbrl",
+       "line": 1241
+      },
+      {
+       "label": "영업에서 창출된 현금",
+       "weight": "1",
+       "value": "13180000000",
+       "file": "entity00000001_2025-12-31.xbrl",
+       "line": 1181
+      },
+      {
+       "label": "이자수취",
+       "weight": "1",
+       "value": "285000000",
+       "file": "entity00000001_2025-12-31.xbrl",
+       "line": 1189
+      },
+      {
+       "label": "이자지급",
+       "weight": "-1",
+       "value": "1105000000",
+       "file": "entity00000001_2025-12-31.xbrl",
+       "line": 1197
+      },
+      {
+       "label": "법인세납부",
+       "weight": "-1",
+       "value": "-2410000000",
+       "file": "entity00000001_2025-12-31.xbrl",
+       "line": 1205
+      }
+     ],
+     "missing": []
+    }
+   ]
+  },
+  {
+   "id": 5,
+   "verdict": "불일치 가능성",
+   "group": "XBRL 입력 문제",
+   "cause": "계산식",
+   "account": "법인세비용차감전순이익",
+   "statement": "손익계산서 - 연결",
+   "scope": "연결",
+   "rule": "xbrl-calculation-linkbase",
+   "kind": "sum",
+   "coverage": null,
+   "explanation": null,
+   "link": null,
+   "periods": [
+    {
+     "rule": "xbrl-calculation-linkbase",
+     "period": "2025-01-01~2025-12-31",
+     "verdict": "불일치 가능성",
+     "reason": "비교한 모든 기간의 합계가 맞지 않아 계산식이 잘못됐을 수 있음",
+     "reported": "14905000000",
+     "computed": "26730000000",
+     "difference": "-11825000000",
+     "tolerance": "2500000",
+     "expression": "15,360,000,000 + 820,000,000 - 1,275,000,000 + 11,825,000,000 = 26,730,000,000",
+     "lines": [
+      {
+       "label": "법인세비용차감전순이익",
+       "weight": "1",
+       "value": "14905000000",
+       "file": "entity00000001_2025-12-31.xbrl",
+       "line": 760
+      },
+      {
+       "label": "영업이익",
+       "weight": "1",
+       "value": "15360000000",
+       "file": "entity00000001_2025-12-31.xbrl",
+       "line": 720
+      },
+      {
+       "label": "금융수익",
+       "weight": "1",
+       "value": "820000000",
+       "file": "entity00000001_2025-12-31.xbrl",
+       "line": 728
+      },
+      {
+       "label": "금융비용",
+       "weight": "-1",
+       "value": "1275000000",
+       "file": "entity00000001_2025-12-31.xbrl",
+       "line": 736
+      },
+      {
+       "label": "당기순이익",
+       "weight": "1",
+       "value": "11825000000",
+       "file": "entity00000001_2025-12-31.xbrl",
+       "line": 780
+      }
+     ],
+     "missing": []
+    },
+    {
+     "rule": "xbrl-calculation-linkbase",
+     "period": "2024-01-01~2024-12-31",
+     "verdict": "불일치 가능성",
+     "reason": "비교한 모든 기간의 합계가 맞지 않아 계산식이 잘못됐을 수 있음",
+     "reported": "13960000000",
+     "computed": "25030000000",
+     "difference": "-11070000000",
+     "tolerance": "2500000",
+     "expression": "14,510,000,000 + 760,000,000 - 1,310,000,000 + 11,070,000,000 = 25,030,000,000",
+     "lines": [
+      {
+       "label": "법인세비용차감전순이익",
+       "weight": "1",
+       "value": "13960000000",
+       "file": "entity00000001_2025-12-31.xbrl",
+       "line": 761
+      },
+      {
+       "label": "영업이익",
+       "weight": "1",
+       "value": "14510000000",
+       "file": "entity00000001_2025-12-31.xbrl",
+       "line": 721
+      },
+      {
+       "label": "금융수익",
+       "weight": "1",
+       "value": "760000000",
+       "file": "entity00000001_2025-12-31.xbrl",
+       "line": 729
+      },
+      {
+       "label": "금융비용",
+       "weight": "-1",
+       "value": "1310000000",
+       "file": "entity00000001_2025-12-31.xbrl",
+       "line": 737
+      },
+      {
+       "label": "당기순이익",
+       "weight": "1",
+       "value": "11070000000",
+       "file": "entity00000001_2025-12-31.xbrl",
+       "line": 781
+      }
+     ],
+     "missing": []
+    }
+   ]
+  },
+  {
+   "id": 6,
+   "verdict": "불일치 가능성",
+   "group": "확인 필요",
+   "cause": "범위·표시 차이",
+   "account": "현금및현금성자산",
+   "statement": "현금흐름표 ↔ 재무상태표 - 연결",
+   "scope": "연결",
+   "rule": "closing-cash-balance",
+   "kind": "pair",
+   "coverage": null,
+   "explanation": null,
+   "link": null,
+   "periods": [
+    {
+     "rule": "closing-cash-balance",
+     "period": "2025-12-31",
+     "verdict": "불일치 가능성",
+     "reason": "두 금액의 차이가 허용 오차를 넘음. 당좌차월이나 매각예정으로 분류한 현금이 있으면 다를 수 있으므로 조정내용 확인이 필요함 (제1007호 문단 8, 45)",
+     "reported": "17920000000",
+     "computed": "18420000000",
+     "difference": "-500000000",
+     "tolerance": "1000000",
+     "expression": "재무상태표 18,420,000,000",
+     "lines": [
+      {
+       "label": "기말현금및현금성자산",
+       "weight": "1",
+       "value": "17920000000",
+       "file": "entity00000001_2025-12-31.xbrl",
+       "line": 1288
+      },
+      {
+       "label": "현금및현금성자산",
+       "weight": "1",
+       "value": "18420000000",
+       "file": "entity00000001_2025-12-31.xbrl",
+       "line": 302
+      }
+     ],
+     "missing": []
+    },
+    {
+     "rule": "closing-cash-balance",
+     "period": "2024-12-31",
+     "verdict": "일치",
+     "reason": "두 금액이 허용 오차 안에서 같음",
+     "reported": "15237000000",
+     "computed": "15237000000",
+     "difference": "0",
+     "tolerance": "1000000",
+     "expression": "재무상태표 15,237,000,000",
+     "lines": [
+      {
+       "label": "기말현금및현금성자산",
+       "weight": "1",
+       "value": "15237000000",
+       "file": "entity00000001_2025-12-31.xbrl",
+       "line": 1289
+      },
+      {
+       "label": "현금및현금성자산",
+       "weight": "1",
+       "value": "15237000000",
+       "file": "entity00000001_2025-12-31.xbrl",
+       "line": 303
+      }
+     ],
+     "missing": []
+    }
+   ]
+  },
+  {
+   "id": 7,
+   "verdict": "검토 필요",
+   "group": "확인 필요",
+   "cause": "범위·표시 차이",
+   "account": "기타유동자산",
+   "statement": "보고서와 감사보고서의 재무상태표 - 연결",
+   "scope": "연결",
+   "rule": "audited-statement-amount",
+   "kind": "pair",
+   "coverage": null,
+   "explanation": {
+    "state": "가능한 원인",
+    "reason": "",
+    "cause": null,
+    "label": "",
+    "note": "",
+    "text": "",
+    "coverage": {
+     "note": "본문의 기타유동자산 = 감사보고서의 선급금 + 선급비용 + 기타유동자산. 두 기간 모두 맞음",
+     "lines": [
+      {
+       "label": "기타유동자산",
+       "weight": "1",
+       "value": "5610000000",
+       "file": "20260399000001.xml",
+       "line": 1805
+      },
+      {
+       "label": "선급금",
+       "weight": "1",
+       "value": "2140000000",
+       "file": "20260399000001_00761.xml",
+       "line": 306
+      },
+      {
+       "label": "선급비용",
+       "weight": "1",
+       "value": "1385000000",
+       "file": "20260399000001_00761.xml",
+       "line": 307
+      },
+      {
+       "label": "기타유동자산",
+       "weight": "1",
+       "value": "2085000000",
+       "file": "20260399000001_00761.xml",
+       "line": 308
+      }
+     ]
+    }
+   },
+   "link": null,
+   "periods": [
+    {
+     "rule": "audited-statement-amount",
+     "period": "2025-12-31",
+     "verdict": "검토 필요",
+     "reason": "감사보고서의 금액과 다름. 이름이나 합계에 담은 범위가 다를 수 있음",
+     "reported": "5610000000",
+     "computed": "2085000000",
+     "difference": "3525000000",
+     "tolerance": "1000000",
+     "expression": "감사보고서 기타유동자산 = 2,085,000,000",
+     "lines": [
+      {
+       "label": "기타유동자산",
+       "weight": "1",
+       "value": "5610000000",
+       "file": "20260399000001.xml",
+       "line": 1805
+      },
+      {
+       "label": "감사보고서 기타유동자산",
+       "weight": "1",
+       "value": "2085000000",
+       "file": "20260399000001_00761.xml",
+       "line": 308
+      }
+     ],
+     "missing": []
+    },
+    {
+     "rule": "audited-statement-amount",
+     "period": "2024-12-31",
+     "verdict": "검토 필요",
+     "reason": "감사보고서의 금액과 다름. 이름이나 합계에 담은 범위가 다를 수 있음",
+     "reported": "5920000000",
+     "computed": "2290000000",
+     "difference": "3630000000",
+     "tolerance": "1000000",
+     "expression": "감사보고서 기타유동자산 = 2,290,000,000",
+     "lines": [
+      {
+       "label": "기타유동자산",
+       "weight": "1",
+       "value": "5920000000",
+       "file": "20260399000001.xml",
+       "line": 1805
+      },
+      {
+       "label": "감사보고서 기타유동자산",
+       "weight": "1",
+       "value": "2290000000",
+       "file": "20260399000001_00761.xml",
+       "line": 308
+      }
+     ],
+     "missing": []
+    }
+   ]
+  }
+ ],
+ "matrix": {
+  "scope": "연결",
+  "period": "2025-12-31",
+  "rows": [
+   {
+    "account": "현금및현금성자산",
+    "amount": "18420000000",
+    "cells": {
+     "cross": {
+      "verdict": "불일치 가능성",
+      "issue": 6
+     },
+     "audited": {
+      "verdict": "일치",
+      "issue": null
+     },
+     "note": {
+      "verdict": "검증 불가",
+      "issue": null
+     },
+     "xbrl": {
+      "verdict": "일치",
+      "issue": null
+     }
+    }
+   },
+   {
+    "account": "매출채권",
+    "amount": "31745000000",
+    "cells": {
+     "audited": {
+      "verdict": "일치",
+      "issue": null
+     },
+     "note": {
+      "verdict": "일치",
+      "issue": null
+     },
+     "xbrl": {
+      "verdict": "일치",
+      "issue": null
+     }
+    }
+   },
+   {
+    "account": "재고자산",
+    "amount": "28435000000",
+    "cells": {
+     "audited": {
+      "verdict": "일치",
+      "issue": null
+     },
+     "note": {
+      "verdict": "일치",
+      "issue": null
+     },
+     "xbrl": {
+      "verdict": "일치",
+      "issue": null
+     }
+    }
+   },
+   {
+    "account": "기타유동자산",
+    "amount": "5610000000",
+    "cells": {
+     "audited": {
+      "verdict": "검토 필요",
+      "issue": 7
+     },
+     "note": {
+      "verdict": "검증 불가",
+      "issue": null
+     },
+     "xbrl": {
+      "verdict": "일치",
+      "issue": null
+     }
+    }
+   },
+   {
+    "account": "유동자산",
+    "amount": "84210000000",
+    "cells": {
+     "sum": {
+      "verdict": "일치",
+      "issue": null
+     },
+     "audited": {
+      "verdict": "일치",
+      "issue": null
+     },
+     "xbrl": {
+      "verdict": "일치",
+      "issue": null
+     }
+    }
+   },
+   {
+    "account": "유형자산",
+    "amount": "98350000000",
+    "cells": {
+     "audited": {
+      "verdict": "일치",
+      "issue": null
+     },
+     "note": {
+      "verdict": "일치",
+      "issue": null
+     },
+     "xbrl": {
+      "verdict": "일치",
+      "issue": null
+     }
+    }
+   },
+   {
+    "account": "무형자산",
+    "amount": "12480000000",
+    "cells": {
+     "audited": {
+      "verdict": "불일치 가능성",
+      "issue": 3
+     },
+     "note": {
+      "verdict": "검증 불가",
+      "issue": null
+     },
+     "xbrl": {
+      "verdict": "일치",
+      "issue": null
+     }
+    }
+   },
+   {
+    "account": "자산총계",
+    "amount": "211190000000",
+    "cells": {
+     "sum": {
+      "verdict": "일치",
+      "issue": null
+     },
+     "cross": {
+      "verdict": "일치",
+      "issue": null
+     },
+     "audited": {
+      "verdict": "일치",
+      "issue": null
+     },
+     "xbrl": {
+      "verdict": "일치",
+      "issue": null
+     }
+    }
+   },
+   {
+    "account": "부채총계",
+    "amount": "91555000000",
+    "cells": {
+     "sum": {
+      "verdict": "일치",
+      "issue": null
+     },
+     "audited": {
+      "verdict": "일치",
+      "issue": null
+     },
+     "xbrl": {
+      "verdict": "일치",
+      "issue": null
+     }
+    }
+   },
+   {
+    "account": "이익잉여금",
+    "amount": "79835000000",
+    "cells": {
+     "cross": {
+      "verdict": "오류",
+      "issue": 1
+     },
+     "audited": {
+      "verdict": "일치",
+      "issue": null
+     },
+     "note": {
+      "verdict": "검증 불가",
+      "issue": null
+     },
+     "xbrl": {
+      "verdict": "일치",
+      "issue": null
+     }
+    }
+   },
+   {
+    "account": "자본총계",
+    "amount": "119635000000",
+    "cells": {
+     "sum": {
+      "verdict": "일치",
+      "issue": null
+     },
+     "cross": {
+      "verdict": "일치",
+      "issue": null
+     },
+     "audited": {
+      "verdict": "일치",
+      "issue": null
+     },
+     "xbrl": {
+      "verdict": "일치",
+      "issue": null
+     }
+    }
+   },
+   {
+    "account": "세전이익",
+    "amount": "14905000000",
+    "cells": {
+     "sum": {
+      "verdict": "불일치 가능성",
+      "issue": 5
+     },
+     "audited": {
+      "verdict": "일치",
+      "issue": null
+     },
+     "xbrl": {
+      "verdict": "일치",
+      "issue": null
+     }
+    }
+   },
+   {
+    "account": "당기순이익",
+    "amount": "11825000000",
+    "cells": {
+     "sum": {
+      "verdict": "일치",
+      "issue": null
+     },
+     "cross": {
+      "verdict": "일치",
+      "issue": null
+     },
+     "audited": {
+      "verdict": "일치",
+      "issue": null
+     },
+     "xbrl": {
+      "verdict": "일치",
+      "issue": null
+     }
+    }
+   },
+   {
+    "account": "영업활동현금흐름",
+    "amount": "11010000000",
+    "cells": {
+     "sum": {
+      "verdict": "불일치 가능성",
+      "issue": 4
+     },
+     "audited": {
+      "verdict": "일치",
+      "issue": null
+     },
+     "xbrl": {
+      "verdict": "일치",
+      "issue": null
+     }
+    }
+   },
+   {
+    "account": "영업이익",
+    "amount": "15360000000",
+    "cells": {
+     "sum": {
+      "verdict": "일치",
+      "issue": null
+     },
+     "audited": {
+      "verdict": "일치",
+      "issue": null
+     },
+     "xbrl": {
+      "verdict": "일치",
+      "issue": null
+     }
+    }
+   }
+  ]
+ },
+ "consistent": [
+  {
+   "rule": "xbrl-source-amount",
+   "count": 96
+  },
+  {
+   "rule": "audited-statement-amount",
+   "count": 41
+  },
+  {
+   "rule": "xbrl-calculation-linkbase",
+   "count": 18
+  },
+  {
+   "rule": "note-amount",
+   "count": 7
+  },
+  {
+   "rule": "equity-component-balance",
+   "count": 5
+  },
+  {
+   "rule": "statement-unit",
+   "count": 2
+  },
+  {
+   "rule": "opening-equity-balance",
+   "count": 2
+  }
+ ],
+ "unverifiable": [
+  {
+   "rule": "note-amount",
+   "reason": "주석에서 해당 계정을 찾을 수 없음",
+   "count": 23,
+   "items": [
+    "현금및현금성자산 (연결)",
+    "기타유동자산 (연결)",
+    "이익잉여금 (연결)",
+    "판매비와관리비 (별도)",
+    "미지급금 (연결)",
+    "선수금 (연결)"
+   ]
+  },
+  {
+   "rule": "audited-statement-amount",
+   "reason": "감사보고서 표를 읽을 수 없음",
+   "count": 6,
+   "items": [
+    "판매비와관리비 (별도)",
+    "급여 (별도)",
+    "감가상각비 (별도)",
+    "지급수수료 (별도)",
+    "기타판매비와관리비 (별도)",
+    "영업이익 (별도)"
+   ]
+  },
+  {
+   "rule": "xbrl-calculation-linkbase",
+   "reason": "XBRL에 세부 금액이 없음",
+   "count": 4,
+   "items": [
+    "기타수익 (연결)",
+    "기타비용 (연결)",
+    "금융원가 (연결)",
+    "지분법손익 (연결)"
+   ]
+  },
+  {
+   "rule": "opening-cash-balance",
+   "reason": "전기 현금흐름표에 2023-12-31 값이 없음",
+   "count": 3,
+   "items": [
+    "기초 현금및현금성자산 (연결)",
+    "기초 현금및현금성자산 (별도)"
+   ]
+  }
+ ]
+}
