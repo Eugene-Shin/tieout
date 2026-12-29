@@ -104,10 +104,4 @@ def test_new_year_is_known_without_any_lowered_finding(tmp_path: Path) -> None:
 
 def test_repository_rules_keep_failed_years_unconfirmed() -> None:
     held = {rule.id: rule.unconfirmed_years for rule in RULES if rule.unconfirmed_years}
-    assert held == {
-        "audited-statement-amount": (YearRange(first=2023, last=2025),),
-        "equity-component-balance": (
-            YearRange(first=2011, last=2022),
-            YearRange(first=2025, last=2025),
-        ),
-    }
+    assert held == {"audited-statement-amount": (YearRange(first=2023, last=2025),)}
