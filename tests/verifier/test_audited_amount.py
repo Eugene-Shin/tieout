@@ -188,6 +188,43 @@ def test_attribution_lines_that_agree_in_one_year(tmp_path: Path, rule: Rule) ->
     assert {f.verdict for f in _verify(tmp_path, rule, printed, report)} == {OK}
 
 
+def test_line_of_another_attribution_that_agrees_in_one_year(tmp_path: Path, rule: Rule) -> None:
+    """총포괄손익 쪽의 이름이 같은 줄이 아니라, 앞뒤 줄까지 맞는 순이익 쪽의 줄과 비교한다."""
+    comprehensive = [
+        ("지배기업소유주지분", "934,000", "278,000"),
+        ("비지배지분", "546,000", "409,000"),
+    ]
+    printed = [("지배기업소유주지분", "939,000", "321,000"), ("비지배지분", "549,000", "409,000")]
+    report = [
+        ("지배회사지분순손익", "939,000", "321,000"),
+        ("비지배지분손익", "549,000", "409,000"),
+    ]
+    found = _verify(
+        tmp_path,
+        rule,
+        [*printed, ("기타포괄손익", "-8,000", "-43,000"), *comprehensive],
+        [*report, ("세후기타포괄손익", "-8,000", "-43,000"), *comprehensive],
+        code="IS_S",
+    )
+    assert [f.verdict for f in found] == [OK] * 10
+
+
+def test_total_that_differs_from_its_only_part_is_still_reported(
+    tmp_path: Path, rule: Rule
+) -> None:
+    """바로 아래 줄에 맞는 금액이 있어도 앞뒤 줄이 모두 맞지 않으면 이름이 같은 줄과 비교한다."""
+    whole = ("총포괄손익", "1,325,000", "390,000")
+    printed = [("당기순이익", "830,000", "218,000"), ("기타포괄손익", "495,000", "172,000"), whole]
+    report = [
+        ("당기순이익", "830,000", "218,000"),
+        ("기타포괄손익", "495,000", "127,000"),
+        ("재분류되지 않는 항목", "495,000", "172,000"),
+        whole,
+    ]
+    found = _verify(tmp_path, rule, printed, report, code="IS_S")
+    assert ("기타포괄손익", PRIOR, DIFFERENT) in _brief(found)
+
+
 def test_line_that_joins_two_printed_lines_with_amounts_cut_off(tmp_path: Path, rule: Rule) -> None:
     """감사보고서가 전입과 환입을 한 줄로 적고 백만원 아래를 버린 경우."""
     printed = [
