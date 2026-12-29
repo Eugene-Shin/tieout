@@ -222,7 +222,7 @@ def test_drafts_are_verified_without_xbrl(
     (issue,) = result["issues"]
     assert (issue["rule"], issue["verdict"], issue["account"]) == (
         "audited-statement-amount",
-        "오류",
+        "불일치 가능성",
         "부채총계",
     )
     files = [line["file"] for line in issue["periods"][0]["lines"]]

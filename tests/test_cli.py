@@ -60,14 +60,16 @@ def test_not_a_zip(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
 def test_verify_compares_with_the_body(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     facts = [
         FactSpec(
-            "ifrs-full_Equity", "17", "0", SEPARATE, component="ifrs-full_IssuedCapitalMember"
+            "ifrs-full_Equity", "17", "0", SEPARATE, "2024-12-31", "ifrs-full_IssuedCapitalMember"
         ),
-        FactSpec("ifrs-full_IssuedCapital", "170", "0", SEPARATE),
+        FactSpec("ifrs-full_IssuedCapital", "170", "0", SEPARATE, "2024-12-31"),
     ]
-    path = build(tmp_path / "r.zip", ReportSpec(facts, []))
+    # "오류"를 낼 수 있는 사업연도의 공시.
+    spec = ReportSpec(facts, [], document_period="2024-01-01~2024-12-31")
+    path = build(tmp_path / "r.zip", spec)
     body = build_body(
         tmp_path / "b.zip",
-        equity_statement(("자본금",), ("2025.12.31 (기말자본)", "17")),
+        equity_statement(("자본금",), ("2024.12.31 (기말자본)", "17")),
         balance_sheet(("자본금", "170", "170")),
     )
     assert main(["verify", str(path)]) == 0
@@ -109,9 +111,9 @@ def test_verify_compares_the_statements_and_the_audit_report(
     printed = tagged("BS_S", Tagged("자산총계", ASSETS, ("990,000", "700,000")))
     audit = audited("재무상태표", ("자산총계", "", "990,000", "770,000"))
     body = build_filing(tmp_path / "b.zip", "<TITLE>재무제표</TITLE>", printed, separate=[audit])
-    assert main(["verify", str(path), "--body", str(body)]) == 1
+    assert main(["verify", str(path), "--body", str(body)]) == 0
     out = capsys.readouterr().out
-    assert "[오류] 자산총계" in out
+    assert "[불일치 가능성] 자산총계" in out
     assert "감사보고서의 금액은 보고서 본문과 같아 XBRL 값이 잘못된 것일 수 있음" in out
     assert "감사보고서 자산총계 = 770,000" in out
 
