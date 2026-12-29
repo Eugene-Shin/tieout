@@ -153,12 +153,15 @@ export interface Matching {
   note: string;
 }
 
+/** AI가 이은 계정에 붙이는 설명. */
+export const MATCHED_NOTE = "계정명을 보고 AI가 연결. 금액 비교에는 AI를 쓰지 않음";
+
 export function matchingOf(issue: Issue): Matching {
   if (issue.link) {
     return {
       text: `${issue.account}, ${issue.link.target}`,
       mark: "AI 매칭",
-      note: "계정명을 보고 AI가 연결. 금액 비교에는 AI를 쓰지 않음",
+      note: MATCHED_NOTE,
     };
   }
   const chosen = issue.explanation?.coverage;

@@ -1,6 +1,6 @@
 import type { Result } from "./result";
 import { type CatalogRule, ruleText } from "./rules";
-import { causeOf, describeIssue, GROUP_NAME, reportName, shownPeriod, summary } from "./view";
+import { causeOf, describeIssue, GROUP_NAME, MATCHED_NOTE, reportName, shownPeriod, summary } from "./view";
 import type { Cell, Sheet } from "./xlsx";
 import { withoutSign } from "./amount";
 
@@ -64,6 +64,18 @@ export function resultWorkbook(result: Result, { company, rceptNo, rules }: Work
         }),
       ],
     },
+    ...(result.matched?.length
+      ? [
+          {
+            name: "AI 매칭",
+            widths: [28, 28, 22, 24, 50],
+            rows: [
+              ["계정과목", "AI가 이은 이름", "재무제표", "규칙", "안내"],
+              ...result.matched.map((row): Cell[] => [row.account, row.target, [row.scope, row.statement].filter(Boolean).join(" "), ruleText(row.rule).name, `일치. ${MATCHED_NOTE}`]),
+            ],
+          },
+        ]
+      : []),
     {
       name: "검증 불가",
       widths: [24, 50, 8, 80],

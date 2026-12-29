@@ -12,6 +12,7 @@ import {
   barTicks,
   describeIssue,
   groupIssues,
+  MATCHED_NOTE,
   reportName,
   summary,
   unmatchedOf,
@@ -214,6 +215,7 @@ export function ResultView({ result, info }: { result: Result; info: ResultInfo 
 }
 
 function Issues({ result, hrefOf }: { result: Result; hrefOf: (id: number) => string }) {
+  const matched = result.matched ?? [];
   return (
     <>
       <div className="tape sheet">
@@ -239,6 +241,21 @@ function Issues({ result, hrefOf }: { result: Result; hrefOf: (id: number) => st
                 <b className="num">{row.count.toLocaleString("en-US")}</b>
               </div>
             ))}
+          </>
+        )}
+        {matched.length > 0 && (
+          <>
+            <h2 className="section-title">
+              일치한 계정과목 <span className="ai-mark">AI 매칭</span> <span className="num">{matched.length}</span>
+            </h2>
+            {matched.map((row, index) => (
+              <div key={index} className="matched">
+                <b>{row.account}</b>
+                <span>{row.target}</span>
+                <small>{[ruleText(row.rule).name, [row.scope, row.statement].filter(Boolean).join(" ")].join(", ")}</small>
+              </div>
+            ))}
+            <p className="matched-note">{MATCHED_NOTE}.</p>
           </>
         )}
       </div>

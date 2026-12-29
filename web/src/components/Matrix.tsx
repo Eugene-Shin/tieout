@@ -41,6 +41,7 @@ export function Matrix({ result, hrefOf }: { result: Result; hrefOf: (id: number
     if (cell.verdict === "일치") {
       return (
         <td key={key}>
+          {cell.linked && <small className={`ai-cell ${faint}`}>AI 매칭</small>}
           <Check className={faint} />
         </td>
       );

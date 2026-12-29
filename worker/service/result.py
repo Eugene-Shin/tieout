@@ -100,7 +100,8 @@ def to_json(verification: Verification, rules: Sequence[Rule], *, model: str | N
         "model": model,
         # 질문의 상한을 넘어 모델에 묻지 않은 항목의 수. 판정은 모델이 없을 때와 같다.
         "modelUnasked": unanswered(verification.explanations, verification.links).count(OVER_LIMIT),
-        "matrix": _matrix(findings, checks, ids),
+        "matched": _matched(verification.links, checks, ids),
+        "matrix": _matrix(findings, checks, ids, linked),
     }
 
 
@@ -141,6 +142,7 @@ def security_to_json(findings: Sequence[Finding], rules: Sequence[Rule]) -> Json
         "newYear": None,
         "model": None,
         "modelUnasked": 0,
+        "matched": [],
         "matrix": None,
     }
 
@@ -292,16 +294,41 @@ def _link(linked: Mapping[Finding, Link], finding: Finding, check: Check) -> Jso
     link = linked.get(finding)
     if link is None:
         return None
+    return {"target": _linked_name(link, check), "text": link.text}
+
+
+def _linked_name(link: Link, check: Check) -> str:
     # 주석은 주석 줄에서 본문 계정을 고른다. 고른 이름이 지적의 이름이라 주석 줄을 보인다.
-    other = link.label if check is Check.NOTE_AMOUNT else link.target
-    return {"target": clean_label(other), "text": link.text}
+    return clean_label(link.label if check is Check.NOTE_AMOUNT else link.target)
+
+
+def _matched(
+    links: Iterable[Link], checks: Mapping[str, Check], ids: Mapping[Finding, int]
+) -> list[Json]:
+    """모델이 이은 두 줄의 금액이 일치한 것. 지적이 된 것은 그 지적에 적혀 있어 뺀다."""
+    return [
+        {
+            "rule": first.rule_id,
+            "account": clean_label(first.total_label),
+            "statement": first.statement.split("|")[0].strip(),
+            "scope": first.scope,
+            "target": _linked_name(link, checks[first.rule_id]),
+        }
+        for link in links
+        if link.state is LinkState.LINKED
+        and not any(finding in ids for finding in link.findings)
+        and (first := next((f for f in link.findings if f.verdict is Verdict.CONSISTENT), None))
+    ]
 
 
 # ── 대조표 ────────────────────────────────────────────────
 
 
 def _matrix(
-    findings: Sequence[Finding], checks: Mapping[str, Check], ids: Mapping[Finding, int]
+    findings: Sequence[Finding],
+    checks: Mapping[str, Check],
+    ids: Mapping[Finding, int],
+    linked: Mapping[Finding, Link],
 ) -> Json | None:
     """연결(없으면 별도) 재무제표의 마지막 기간에서 계정마다 비교 방법별 판정을 모은다."""
     compared = [f for f in findings if checks[f.rule_id] in _COLUMNS and f.scope and f.period]
@@ -346,7 +373,7 @@ def _matrix(
                 "account": name,
                 "amount": _amount(amounts[concept]) if concept in amounts else None,
                 "cells": {
-                    column: {"verdict": f.verdict, "issue": ids.get(f)}
+                    column: {"verdict": f.verdict, "issue": ids.get(f), "linked": f in linked}
                     for column, f in cells[concept].items()
                 },
             }

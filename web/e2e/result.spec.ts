@@ -1,4 +1,4 @@
-import { ANONYMOUS, expect, MEMBER, problem, CODE_RESULT, test, UNMATCHED_RESULT, verification } from "./api";
+import { ANONYMOUS, expect, MEMBER, problem, CODE_RESULT, RESULT, test, UNMATCHED_RESULT, verification } from "./api";
 
 const FILING = "/api/filings/20260318000001";
 const JOB = "/api/verifications/11111111-1111-4111-8111-111111111111";
@@ -161,4 +161,18 @@ test("AI 분석이 끝나지 못하면 코드 검증 결과와 이유를 보이�
   await page.getByRole("button", { name: "AI 분석 다시 시도" }).click();
   await expect(page).toHaveURL(/22222222/);
   expect(api.sent[0]!.body).toMatchObject({ withModel: true });
+});
+
+test("AI가 이어서 일치한 계정과목에 AI 매칭이라고 적는다", async ({ page, api }) => {
+  const [first, ...rest] = RESULT.matrix.rows;
+  const cells = { ...first!.cells, audited: { verdict: "일치", issue: null, linked: true } };
+  const matched = [{ rule: "audited-statement-amount", account: "현금및현금성자산", statement: "재무상태표", scope: "연결", target: "현금 및 현금성자산과 단기예금" }];
+  api
+    .on(`GET ${FILING}`, () => verification())
+    .on(`GET ${FILING}/result`, () => ({ ...RESULT, matched, matrix: { ...RESULT.matrix, rows: [{ ...first, cells }, ...rest] } }));
+  await page.goto("/filings/20260318000001");
+  await expect(page.getByRole("heading", { name: "일치한 계정과목 AI 매칭 1" })).toBeVisible();
+  await expect(page.getByText("현금 및 현금성자산과 단기예금")).toBeVisible();
+  await page.getByRole("tab", { name: "대조표" }).or(page.getByRole("button", { name: "대조표" })).first().click();
+  await expect(page.getByRole("row", { name: /^현금및현금성자산/ })).toContainText("AI 매칭");
 });
