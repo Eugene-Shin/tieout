@@ -379,7 +379,17 @@ a.item:hover { background: #f3f6f6; }
 .plain { min-width: 0; margin: 0; padding: 0; border: 0; }
 .address { display: block; overflow-wrap: anywhere; }
 .terms p { margin: 8px 0 0; line-height: 1.7; word-break: keep-all; }
-.terms h2 { margin-top: 30px; }
+.terms h2 { margin-top: 38px; font-size: 21px; font-weight: 800; letter-spacing: -.02em; }
+.terms h3 { margin: 24px 0 0; font-size: 17px; }
+.terms :is(ol, ul) { margin: 8px 0 0; padding-left: 22px; line-height: 1.7; word-break: keep-all; }
+.terms li + li { margin-top: 6px; }
+.terms ol ol { list-style: hangul; }
+.legal-table { margin-top: 12px; overflow-x: auto; }
+.legal-table table { width: 100%; border-collapse: collapse; font-size: 14px; line-height: 1.55; word-break: keep-all; }
+.legal-table :is(th, td) { min-width: 96px; padding: 9px 10px; border: 1px solid var(--line); text-align: left; vertical-align: top; }
+.legal-table thead th { background: var(--ai-pale); }
+.bottom { margin-top: 24px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }
+.bottom .wrap { display: flex; flex-wrap: wrap; gap: 6px 18px; padding-block: 18px 28px; }
 .test-notice { margin: 4px 0 0; padding: 12px 14px; border: 1.5px dashed var(--ink); font-size: 14px; line-height: 1.6; word-break: keep-all; }
 .test-notice p { margin: 0; }
 .agree { display: flex; align-items: center; gap: 10px; min-height: 44px; margin-top: 6px; font-weight: 650; cursor: pointer; }

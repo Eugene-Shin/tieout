@@ -134,12 +134,16 @@ test("외부 모델을 쓰는 동안 공시 내용이 어디로 전송되는지 
   await expect(page.getByText("테스트 중인 서비스입니다.")).toHaveCount(0);
 });
 
-test("첫 화면에서 이용약관을 연다", async ({ page, api }) => {
+test("화면 아래에서 이용약관과 개인정보 처리방침을 연다", async ({ page, api }) => {
   api.session({ ...ANONYMOUS, modelProvider: "Google" });
   await page.goto("/");
   await page.getByRole("link", { name: "이용약관" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("이용약관");
-  await expect(page.getByText("만 18세 이상")).toBeVisible();
+  await expect(page.getByText("서비스는 만 18세 이상만 이용할 수 있습니다.")).toBeVisible();
+  await page.getByRole("link", { name: "개인정보 처리방침" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("개인정보 처리방침");
+  await expect(page.getByRole("contentinfo").getByRole("link", { name: "tieout.help@gmail.com" })).toHaveAttribute("href", "mailto:tieout.help@gmail.com");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
 test("공시 전 파일은 어디로 전송되는지 확인해야 올릴 수 있다", async ({ page, api }) => {
