@@ -37,6 +37,7 @@ MAIN = [
     "eval-sft",
     "grpo",
     "eval-final",
+    "same-1110",
 ]
 PLAN = (
     'if [[ "$*" == *training.plan* && "$*" != *--out* ]]; then mkdir -p data/training/runs/plan; '
@@ -225,6 +226,8 @@ def test_the_main_run_continues_where_it_stopped(machine: Machine) -> None:
         "training.preflight",
         "training.grpo",
         "training.sample",
+        "training.first_answers",
+        "training.first_answers",
     ]
 
 
@@ -411,6 +414,7 @@ def test_the_main_run_adds_mapping_and_long_answers_when_planned(machine: Machin
     assert result.returncode == 0, result.stdout
     states = {path.stem for path in (machine.root / "state").glob("*.done")}
     assert {"sample-mapping", "sample-long", "eval-base-mapping", "eval-final-service"} <= states
+    assert "same-1110" in states
     calls = machine.called()
     assert "data/training/runs/plan/long.jsonl data/training/runs/sample-long" in calls
     assert "--max-tokens 32768" in calls

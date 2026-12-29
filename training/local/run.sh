@@ -456,6 +456,9 @@ print((d.datetime.fromisoformat(sys.argv[1]) - d.timedelta(hours=float(sys.argv[
   [[ -d $final ]] || final=$RUNS/main/adapter
   evaluate eval-final "$length" --adapter "$final" || return
   compare compare-final "$length" --adapter "$final" || return
+  # 학습 전후 평가의 첫 답을 1,110문제 비교 모양으로 옮긴다(GPU를 쓰지 않음).
+  stage same-1110 10m bash -c "$PY training.first_answers $RUNS eval-base $RUNS/same-1110/before.jsonl &&
+    $PY training.first_answers $RUNS eval-final $RUNS/same-1110/after.jsonl" || return
   # 모델이 고른 범위 차이 묶음 전체 측정(학습에 쓰지 않음). 본 학습을 늦추지
   # 않도록 마지막에 한다.
   if [[ -f $COVERAGE ]]; then
