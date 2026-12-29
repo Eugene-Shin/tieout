@@ -87,6 +87,20 @@ class CalculationRelation:
 
 
 @dataclass(frozen=True, slots=True)
+class TaggedTable:
+    """상세 태깅된 주석 표 하나. 어떤 항목과 구성요소가 어느 합계 아래에 있는지 적혀 있다."""
+
+    scope: Scope
+    name: str
+    # 표에 실린 줄 항목.
+    items: frozenset[str]
+    # 줄 항목이나 구성요소와 그 바로 아래의 것. 적힌 순서대로다.
+    children: dict[str, tuple[str, ...]]
+    # 축과 그 기본값. 기본값은 축을 붙이지 않은 금액, 곧 합계를 뜻한다.
+    defaults: dict[str, str]
+
+
+@dataclass(frozen=True, slots=True)
 class ReportMetadata:
     """보고서가 스스로 적은 문서 정보. 적혀 있지 않으면 None이다."""
 
@@ -106,6 +120,7 @@ class XbrlReport:
     # 인스턴스의 접두어 → 이름공간. 택사노미 버전은 이름공간에 들어 있다.
     namespaces: dict[str, str]
     metadata: ReportMetadata
+    note_tables: tuple[TaggedTable, ...] = ()
 
     def label(self, concept: str) -> str:
         return self.labels.get(concept, concept)

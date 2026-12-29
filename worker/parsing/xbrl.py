@@ -7,7 +7,7 @@
 import re
 import zipfile
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -23,6 +23,7 @@ from worker.parsing.linkbase import (
     read_arcs,
     read_labels,
     read_role_names,
+    read_tables,
     required,
     resolve_arcs,
 )
@@ -37,6 +38,7 @@ from worker.parsing.model import (
     ReportMetadata,
     Scope,
     SourceLocation,
+    TaggedTable,
     XbrlReport,
 )
 
@@ -51,14 +53,19 @@ XSI_NIL = "{http://www.w3.org/2001/XMLSchema-instance}nil"
 # 압축 폭탄 방지. 삼성전자 2025 사업보고서의 가장 큰 파일이 약 4.4MB다.
 MAX_MEMBER_BYTES = 200 * 1024 * 1024
 
+# 주석 표의 역할 번호. 끝자리가 연결은 0, 별도는 5다. U는 공식 번호가 없어 회사가 만든 주석이다.
+_NOTE_ROLE = re.compile(r"\[[DU]8\d*([05])[a-z]*\]")
+_NOTE_SCOPES = {"0": Scope.CONSOLIDATED, "5": Scope.SEPARATE}
+
 
 @dataclass(frozen=True, slots=True)
 class _Definitions:
-    """인스턴스 밖에서 읽는 것: 계산 관계, 역할 이름, 레이블."""
+    """인스턴스 밖에서 읽는 것: 계산 관계, 역할 이름, 레이블, 주석 표."""
 
     arcs: list[Arc]
     role_names: dict[str, str]
     labels: dict[str, str]
+    note_tables: list[TaggedTable] = field(default_factory=list)
 
 
 def load_report(path: Path) -> XbrlReport:
@@ -82,6 +89,7 @@ def load_report(path: Path) -> XbrlReport:
         labels=definitions.labels,
         namespaces={prefix: uri for prefix, uri in instance.nsmap.items() if prefix},
         metadata=_read_metadata(instance, contexts, definitions.role_names),
+        note_tables=tuple(definitions.note_tables),
     )
 
 
@@ -92,10 +100,18 @@ def _read_definitions(archive: zipfile.ZipFile) -> _Definitions:
         # 금지 관계는 기본 택사노미와 함께 풀어야 한다. 조용히 틀리지 않게 멈춘다.
         raise XbrlFormatError("prohibited 계산 관계는 아직 지원하지 않는다")
     label_name = _find_optional(archive, "_lab-ko.xml")
+    table_name = _find_optional(archive, "_def.xml")
+    role_names = read_role_names(schema)
+    notes = {
+        uri: (_NOTE_SCOPES[match[1]], name)
+        for uri, name in role_names.items()
+        if (match := _NOTE_ROLE.match(name))
+    }
     return _Definitions(
         arcs=arcs,
-        role_names=read_role_names(schema),
+        role_names=role_names,
         labels=read_labels(_parse(archive, label_name)) if label_name else {},
+        note_tables=read_tables(_parse(archive, table_name), notes) if table_name else [],
     )
 
 

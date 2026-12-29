@@ -35,6 +35,7 @@ from worker.verifier.rule import Check, Report, Rule, load_rules
 from worker.verifier.source_amount import verify_source_amounts
 from worker.verifier.table import SumTables
 from worker.verifier.table_shift import verify_statement_scopes, verify_statement_units
+from worker.verifier.tagged_note import verify_tagged_notes
 from worker.verifier.written_unit import verify_note_units, verify_summary_units
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -133,6 +134,8 @@ def _check(report: XbrlReport, source: _Source, rule: Rule) -> tuple[Finding, ..
         case Check.CROSS_STATEMENT:
             return verify_links(report, rule, source.body)
         case Check.NOTE_AMOUNT:
+            if report.note_tables:
+                return verify_tagged_notes(report, rule)
             return verify_note_amounts(report, rule, source.notes)
         case Check.SOURCE_AMOUNT:
             return verify_source_amounts(report, rule, source.statements, source.audited)

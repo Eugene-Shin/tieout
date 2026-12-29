@@ -7,6 +7,8 @@ from decimal import Decimal, InvalidOperation
 
 from lxml import etree
 
+from worker.parsing.model import Scope, TaggedTable
+
 LINK = "http://www.xbrl.org/2003/linkbase"
 XLINK = "http://www.w3.org/1999/xlink"
 SUMMATION_ARCROLES = frozenset(
@@ -15,6 +17,7 @@ SUMMATION_ARCROLES = frozenset(
         "https://xbrl.org/2023/arcrole/summation-item",
     }
 )
+_DIMENSION_ARCROLE = "http://xbrl.org/int/dim/arcrole/"
 STANDARD_LABEL = "http://www.xbrl.org/2003/role/label"
 
 
@@ -58,6 +61,48 @@ def read_arcs(linkbase: etree._Element) -> list[Arc]:
             except (KeyError, ValueError, InvalidOperation) as error:
                 raise XbrlFormatError(f"{arc.sourceline}행의 계산 관계를 읽을 수 없다") from error
     return arcs
+
+
+def read_tables(linkbase: etree._Element, roles: dict[str, tuple[Scope, str]]) -> list[TaggedTable]:
+    """정의 링크베이스에서 roles에 있는 역할의 표만 읽는다. 역할마다 범위와 이름을 준다."""
+    tables: list[TaggedTable] = []
+    for link in linkbase.iterfind(f"{{{LINK}}}definitionLink"):
+        role_uri = required(link, f"{{{XLINK}}}role")
+        if role_uri not in roles:
+            continue
+        concepts = locators(link)
+        defaults: dict[str, str] = {}
+        ordered: dict[str, list[tuple[Decimal, str]]] = defaultdict(list)
+        for arc in link.iterfind(f"{{{LINK}}}definitionArc"):
+            try:
+                parent = concepts[required(arc, f"{{{XLINK}}}from")]
+                child = concepts[required(arc, f"{{{XLINK}}}to")]
+                order = Decimal(arc.get("order", "1"))
+            except (KeyError, InvalidOperation) as error:
+                raise XbrlFormatError(f"{arc.sourceline}행의 정의 관계를 읽을 수 없다") from error
+            kind = arc.get(f"{{{XLINK}}}arcrole", "").removeprefix(_DIMENSION_ARCROLE)
+            if kind == "dimension-default":
+                defaults[parent] = child
+            elif kind == "domain-member":
+                ordered[parent].append((order, child))
+        children = {
+            parent: tuple(dict.fromkeys(child for _, child in sorted(found)))
+            for parent, found in ordered.items()
+        }
+        tables.append(
+            TaggedTable(*roles[role_uri], _below(children, defaults.values()), children, defaults)
+        )
+    return tables
+
+
+def _below(children: dict[str, tuple[str, ...]], domains: Iterable[str]) -> frozenset[str]:
+    """줄 항목. 관계의 종류가 구성요소와 같아서 축에 딸린 것을 빼고 남긴다."""
+    members, left = set(domains), list(domains)
+    while left:
+        below = [child for child in children.get(left.pop(), ()) if child not in members]
+        members.update(below)
+        left += below
+    return frozenset(child for found in children.values() for child in found) - members
 
 
 def resolve_arcs(arcs: Iterable[Arc]) -> list[Arc]:

@@ -9,6 +9,7 @@ from tests.xbrl_builder import (
     ROOT,
     SEPARATE,
     FactSpec,
+    NoteTableSpec,
     RelationSpec,
     ReportSpec,
     build,
@@ -202,3 +203,13 @@ def test_total_assets_prefers_consolidated_at_period_end(
 def test_total_assets_needs_the_report_period(tmp_path: Path) -> None:
     spec = ReportSpec([FactSpec("ifrs-full_Assets", "1")], [], document={})
     assert total_assets(load_report(build(tmp_path / "r.zip", spec))) is None
+
+
+def test_note_tables_use_the_same_names_as_facts(tmp_path: Path) -> None:
+    old = "dart_OtherCurrentAssets"
+    table = NoteTableSpec({old: ["dart_Part"]}, {"dart_Axis": {"dart_All": ["dart_Member"]}})
+    spec = ReportSpec([FactSpec(old, "1")], [], namespaces=OLD_NAMESPACES, note_tables=[table])
+    (found,) = _normalize(tmp_path, spec).report.note_tables
+    assert found.items == {"ifrs-full_OtherCurrentAssets", "dart_Part"}
+    assert found.children["ifrs-full_OtherCurrentAssets"] == ("dart_Part",)
+    assert found.defaults == {"dart_Axis": "dart_All"}
