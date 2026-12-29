@@ -1,0 +1,43 @@
+# 배포한 서버에서 저장소의 compose.yaml 위에 덮어쓴다(deploy.sh가 부른다).
+# 기록은 날짜로 지울 수 있게 journald에 남긴다(journald.conf).
+x-logging: &journald
+  logging: !override {driver: journald}
+
+services:
+  proxy:
+    <<: *journald
+    environment:
+      TIEOUT_SITE_HASH: ${TIEOUT_SITE_HASH:?}
+    volumes:
+      - ./infra/server/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ${TIEOUT_HOME:?}/blocked:/etc/caddy/blocked:ro
+    # 공시 전 파일이나 거기서 뽑은 질문이 지나가는 네 곳(proxy, api, reader, worker)은 스왑을 쓰지 않는다.
+    # 스왑은 디스크에 남는다.
+    mem_limit: 256m
+    memswap_limit: 256m
+
+  web:
+    <<: *journald
+    build: !reset null
+    image: ${TIEOUT_REGISTRY:?}/tieout/web:${TIEOUT_VERSION:?}
+
+  api:
+    <<: *journald
+    build: !reset null
+    image: ${TIEOUT_REGISTRY}/tieout/api:${TIEOUT_VERSION}
+    memswap_limit: 1536m
+
+  worker:
+    <<: *journald
+    build: !reset null
+    image: ${TIEOUT_REGISTRY}/tieout/worker:${TIEOUT_VERSION}
+    memswap_limit: ${TIEOUT_WORKER_MEMORY:?}
+
+  reader:
+    <<: *journald
+    build: !reset null
+    image: ${TIEOUT_REGISTRY}/tieout/worker:${TIEOUT_VERSION}
+    memswap_limit: ${TIEOUT_READER_MEMORY:?}
+
+  db:
+    <<: *journald
