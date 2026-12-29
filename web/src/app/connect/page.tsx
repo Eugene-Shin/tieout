@@ -3,11 +3,12 @@
 import { useSearchParams } from "next/navigation";
 import { useGet } from "@/lib/useGet";
 
-type Scope = "read" | "verify";
+type Scope = "read" | "verify" | "draft";
 
 const SCOPE_NAMES: Record<Scope, { name: string; note: string }> = {
   read: { name: "결과 보기", note: "내 검증 목록과 검증 결과" },
   verify: { name: "검증 실행", note: "공시 검증과 AI 분석 요청. 내 하루 이용량에서 차감됩니다." },
+  draft: { name: "공시 전 파일 검증", note: "올리기 링크를 만들고 지적사항의 수와 종류를 봅니다. 파일은 앱에 전달되지 않고, 금액과 근거는 파일을 올릴 때 허용한 것만 전달됩니다." },
 };
 
 interface Asking {
@@ -86,7 +87,7 @@ export default function Page() {
                 </label>
               ))}
             </fieldset>
-            <p className="asking-note">계정 변경과 삭제, 공시 전 파일은 앱에서 할 수 없습니다. 연결은 계정 화면에서 해제할 수 있습니다.</p>
+            <p className="asking-note">계정 변경과 삭제는 앱에서 할 수 없습니다. 연결은 계정 화면에서 해제할 수 있습니다.</p>
             <p className="problem">
               {data.local
                 ? "방금 이 컴퓨터의 앱에서 직접 시작한 연결일 때만 허용하세요. 다른 프로그램이 이 앱인 척할 수 있습니다."

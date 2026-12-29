@@ -90,7 +90,7 @@ class ConnectTest {
     void anAppIsConnectedRefreshedAndRemoved() throws Exception {
         JsonNode first = tokens(code(allow(me, state(me, LOCAL)), LOCAL), LOCAL);
         String access = first.path("access_token").asString();
-        assertThat(connections.access(access)).contains(new Access(me, Set.of("read", "verify")));
+        assertThat(connections.access(access)).contains(new Access(me, APP, "예시 앱", Set.of("read", "verify")));
         assertThat(first.path("expires_in").asInt()).isLessThanOrEqualTo(900);
         assertThat(as(me, "/api/account/apps")).hasStatusOk().bodyText()
                 .contains("\"name\":\"예시 앱\"", "\"host\":\"app.example.com\"").doesNotContain("token");
@@ -113,7 +113,7 @@ class ConnectTest {
         JsonNode tokens = tokens(code(location(consent(me, state, "read")), HOSTED), HOSTED);
         assertThat(tokens.path("scope").asString()).isEqualTo("read");
         assertThat(connections.access(tokens.path("access_token").asString()))
-                .contains(new Access(me, Set.of("read")));
+                .contains(new Access(me, APP, "예시 앱", Set.of("read")));
         // 허락받지 않은 권한은 갱신할 때도 늘릴 수 없다.
         assertThat(post("grant_type", "refresh_token", "client_id", APP, "scope", "read verify",
                 "refresh_token", tokens.path("refresh_token").asString())).hasStatus(400);

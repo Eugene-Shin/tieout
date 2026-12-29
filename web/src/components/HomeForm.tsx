@@ -5,10 +5,10 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { type FormEvent, useState } from "react";
 import { call, type Company, type Filing, messageOf, REPORT_NAMES, type ReportType, type Target, type VerificationPage } from "@/lib/api";
 import { saveIntent } from "@/lib/intent";
-import type { Result } from "@/lib/result";
 import { keepUploaded } from "@/lib/uploaded";
 import { useGet } from "@/lib/useGet";
 import { CompanyInput } from "./CompanyInput";
+import { FileForm } from "./FileForm";
 import { useSession } from "./SessionProvider";
 import { Tabs } from "./Tabs";
 
@@ -20,11 +20,10 @@ const EXAMPLE_NUMBER = "20260399000001";
 const SAMSUNG = "20260310002820";
 const FIRST_YEAR = 2011;
 const MAX_LINES = 50;
-const MAX_FILES = 2;
-const MAX_BYTES = 30 * 1024 * 1024;
 
 /** counts는 가상 회사 예시의 결과다. */
 export function HomeForm({ thisYear, counts }: { thisYear: number; counts: { issues: number; errors: number } }) {
+  const router = useRouter();
   const [tab, setTab] = useState<Tab>(useSearchParams().get("tab") === "many" ? "many" : "one");
   return (
     <div className="receipt">
@@ -41,7 +40,12 @@ export function HomeForm({ thisYear, counts }: { thisYear: number; counts: { iss
         />
         {tab === "one" && <One thisYear={thisYear} counts={counts} />}
         {tab === "many" && <Many thisYear={thisYear} />}
-        {tab === "file" && <File />}
+        {tab === "file" && <FileForm path="/api/uploads" onDone={(result) => {
+          keepUploaded(result);
+          router.push("/file");
+        }}>
+          <p style={{ wordBreak: "keep-all" }}>아직 DART에 제출하지 않은 공시 파일을 미리 검증합니다.</p>
+        </FileForm>}
       </div>
     </div>
   );
@@ -293,79 +297,6 @@ function Many({ thisYear }: { thisYear: number }) {
       {problem && (
         <p role="alert" className="problem">
           {problem}
-        </p>
-      )}
-    </form>
-  );
-}
-
-function File() {
-  const router = useRouter();
-  const [files, setFiles] = useState<globalThis.File[]>([]);
-  const [over, setOver] = useState(false);
-  const [problem, setProblem] = useState("");
-  const [sending, setSending] = useState(false);
-
-  const choose = (chosen: FileList | null) => {
-    setOver(false);
-    setProblem("");
-    if (chosen?.length) setFiles([...chosen]);
-  };
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    if (!files.length) return setProblem("파일을 선택해 주세요.");
-    if (files.length > MAX_FILES) return setProblem("XBRL 파일과 DART 원본 XML 파일을 하나씩 선택해 주세요.");
-    if (files.some((file) => file.size > MAX_BYTES)) return setProblem("파일은 하나에 30MB보다 작아야 합니다.");
-    const form = new FormData();
-    for (const file of files) form.append("file", file);
-    setSending(true);
-    setProblem("");
-    try {
-      keepUploaded(await call<Result>("/api/uploads", { method: "POST", body: form }));
-      router.push("/file");
-    } catch (error) {
-      setProblem(messageOf(error));
-      setSending(false);
-    }
-  };
-
-  return (
-    <form className="form" onSubmit={submit}>
-      <p style={{ wordBreak: "keep-all" }}>아직 DART에 제출하지 않은 공시 파일을 미리 검증합니다.</p>
-      <label
-        className={over ? "drop drop-over" : "drop"}
-        onDragOver={(event) => {
-          event.preventDefault();
-          setOver(true);
-        }}
-        onDragLeave={() => setOver(false)}
-        onDrop={(event) => {
-          event.preventDefault();
-          choose(event.dataTransfer.files);
-        }}
-      >
-        {files.length ? files.map((file) => <b key={file.name}>{file.name}</b>) : <b>파일 선택</b>}
-        <span>또는 여기에 끌어다 놓기</span>
-        <input type="file" className="sr" multiple accept=".zip,.xlsx,.dsd" onChange={(event) => choose(event.target.files)} />
-      </label>
-      <dl className="facts">
-        <dt>지원 형식</dt>
-        <dd>XBRL(zip), 정보보호 공시(xlsx). XBRL에 DART 원본 XML(zip)을 함께 올리면 본문, 주석, 감사보고서도 비교.</dd>
-        <dt>검증 방식</dt>
-        <dd>규칙과 계산으로만 검증. AI 분석 제외.</dd>
-        <dt>검증 결과</dt>
-        <dd>목록에 저장하지 않음. 필요하면 결과 화면에서 내려받기.</dd>
-        <dt>파일 처리</dt>
-        <dd>
-          <b>검증 후 즉시 삭제.</b> 로그에 남기지 않고 AI에 보내지 않음.
-        </dd>
-      </dl>
-      <button type="submit" className="primary" disabled={sending}>
-        {sending ? "검증 중" : "검증하기"}
-      </button>
-      {problem && (
-        <p role="alert" className="problem">
-          <span className="v v-n">검증 불가</span> {problem}
         </p>
       )}
     </form>

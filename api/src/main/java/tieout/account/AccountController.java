@@ -19,6 +19,7 @@ import tieout.Limits;
 import tieout.Problem;
 import tieout.ReportType;
 import tieout.account.Accounts.Login;
+import tieout.upload.Drafts;
 import tieout.usage.AccountUsage;
 import tieout.usage.ModelBudget;
 import tieout.usage.Usage;
@@ -35,10 +36,12 @@ class AccountController {
     private final AccountUsage usage;
     private final ModelBudget budget;
     private final Limits limits;
+    private final Drafts drafts;
     private final FindByIndexNameSessionRepository<? extends Session> sessions;
 
     AccountController(Accounts accounts, LoginSettings settings, LoginHandler handler, Unlinker unlinker,
             VisitorUsage visitors, AccountUsage usage, ModelBudget budget, Limits limits,
+            Drafts drafts,
             FindByIndexNameSessionRepository<? extends Session> sessions) {
         this.accounts = accounts;
         this.settings = settings;
@@ -48,6 +51,7 @@ class AccountController {
         this.usage = usage;
         this.budget = budget;
         this.limits = limits;
+        this.drafts = drafts;
         this.sessions = sessions;
     }
 
@@ -95,6 +99,7 @@ class AccountController {
     @DeleteMapping("/api/account")
     Unlinked delete(@AuthenticationPrincipal UUID account) {
         List<Accounts.Removed> removed = accounts.delete(account);
+        drafts.removeAll(account);
         sessions.findByPrincipalName(account.toString()).keySet().forEach(sessions::deleteById);
         return new Unlinked(unlinker.unlink(removed));
     }

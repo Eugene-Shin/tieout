@@ -88,7 +88,7 @@ class McpController {
         Optional<String> scope = scope(body);
         // 앱은 401과 403을 받아야 이용자에게 연결 화면을 연다. 도구의 오류로 답하면 열지 않는다.
         if (access == null && (authorization != null || scope.isPresent())) {
-            response.setHeader(HttpHeaders.WWW_AUTHENTICATE, settings.challenge("invalid_token", "read verify"));
+            response.setHeader(HttpHeaders.WWW_AUTHENTICATE, settings.challenge("invalid_token", "read verify draft"));
             response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
             return;
         }
@@ -140,8 +140,9 @@ class McpController {
         }
     }
 
-    private static boolean isVerify(Tool tool) {
-        return "verify".equals(tool.scope());
+    /** 이용량을 쓰거나 새로 만드는 도구인지. */
+    private static boolean changes(Tool tool) {
+        return tool.scope() != null && !"read".equals(tool.scope());
     }
 
     /** 어떤 도구가 계정 연결을 필요로 하는지 ChatGPT에 알린다. */
@@ -186,9 +187,9 @@ class McpController {
                 .description(tool.description())
                 .annotations(io.modelcontextprotocol.modern.McpSchema.ToolAnnotations.builder()
                         .title(tool.title())
-                        .readOnlyHint(!isVerify(tool))
+                        .readOnlyHint(!changes(tool))
                         .destructiveHint(false)
-                        .openWorldHint(isVerify(tool))
+                        .openWorldHint(changes(tool))
                         .build())
                 .meta(meta(tool))
                 .build();
@@ -227,9 +228,9 @@ class McpController {
                 .description(tool.description())
                 .annotations(McpSchema.ToolAnnotations.builder()
                         .title(tool.title())
-                        .readOnlyHint(!isVerify(tool))
+                        .readOnlyHint(!changes(tool))
                         .destructiveHint(false)
-                        .openWorldHint(isVerify(tool))
+                        .openWorldHint(changes(tool))
                         .build())
                 .meta(meta(tool))
                 .build();

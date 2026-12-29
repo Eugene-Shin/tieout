@@ -1,0 +1,81 @@
+"use client";
+
+import { type FormEvent, type ReactNode, useState } from "react";
+import { call, messageOf } from "@/lib/api";
+import type { Result } from "@/lib/result";
+
+const MAX_FILES = 2;
+const MAX_BYTES = 30 * 1024 * 1024;
+
+/** 공시 전 파일을 올린다. children은 맨 위의 설명, options는 버튼 위의 선택. */
+export function FileForm({ path, onDone, options, children }: { path: string; onDone: (result: Result) => void; options?: ReactNode; children: ReactNode }) {
+  const [files, setFiles] = useState<globalThis.File[]>([]);
+  const [over, setOver] = useState(false);
+  const [problem, setProblem] = useState("");
+  const [sending, setSending] = useState(false);
+
+  const choose = (chosen: FileList | null) => {
+    setOver(false);
+    setProblem("");
+    if (chosen?.length) setFiles([...chosen]);
+  };
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!files.length) return setProblem("파일을 선택해 주세요.");
+    if (files.length > MAX_FILES) return setProblem("XBRL 파일과 DART 원본 XML 파일을 하나씩 선택해 주세요.");
+    if (files.some((file) => file.size > MAX_BYTES)) return setProblem("파일은 하나에 30MB보다 작아야 합니다.");
+    const form = new FormData();
+    for (const file of files) form.append("file", file);
+    setSending(true);
+    setProblem("");
+    try {
+      onDone(await call<Result>(path, { method: "POST", body: form }));
+    } catch (error) {
+      setProblem(messageOf(error));
+      setSending(false);
+    }
+  };
+
+  return (
+    <form className="form" onSubmit={submit}>
+      {children}
+      <label
+        className={over ? "drop drop-over" : "drop"}
+        onDragOver={(event) => {
+          event.preventDefault();
+          setOver(true);
+        }}
+        onDragLeave={() => setOver(false)}
+        onDrop={(event) => {
+          event.preventDefault();
+          choose(event.dataTransfer.files);
+        }}
+      >
+        {files.length ? files.map((file) => <b key={file.name}>{file.name}</b>) : <b>파일 선택</b>}
+        <span>또는 여기에 끌어다 놓기</span>
+        <input type="file" className="sr" multiple accept=".zip,.xlsx,.dsd" onChange={(event) => choose(event.target.files)} />
+      </label>
+      <dl className="facts">
+        <dt>지원 형식</dt>
+        <dd>XBRL(zip), 정보보호 공시(xlsx). XBRL에 DART 원본 XML(zip)을 함께 올리면 본문, 주석, 감사보고서도 비교.</dd>
+        <dt>검증 방식</dt>
+        <dd>규칙과 계산으로만 검증. AI 분석 제외.</dd>
+        <dt>검증 결과</dt>
+        <dd>목록에 저장하지 않음. 필요하면 결과 화면에서 내려받기.</dd>
+        <dt>파일 처리</dt>
+        <dd>
+          <b>검증 후 즉시 삭제.</b> 로그에 남기지 않고 AI에 보내지 않음.
+        </dd>
+      </dl>
+      {options}
+      <button type="submit" className="primary" disabled={sending}>
+        {sending ? "검증 중" : "검증하기"}
+      </button>
+      {problem && (
+        <p role="alert" className="problem">
+          <span className="v v-n">검증 불가</span> {problem}
+        </p>
+      )}
+    </form>
+  );
+}

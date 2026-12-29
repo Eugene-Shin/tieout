@@ -45,7 +45,9 @@ class ConnectConfig {
     static final String READ = "read";
     /** 내 이용량으로 검증과 AI 분석을 요청할 권한. 계정을 바꾸거나 지우는 권한은 만들지 않는다. */
     static final String VERIFY = "verify";
-    static final List<String> SCOPES = List.of(READ, VERIFY);
+    /** 공시 전 파일을 올릴 링크를 만들고 그 결과를 볼 권한. 미공개 정보라 따로 둔다. */
+    static final String DRAFT = "draft";
+    static final List<String> SCOPES = List.of(READ, VERIFY, DRAFT);
 
     static final String AUTHORIZE = "/oauth2/authorize";
     static final String TOKEN = "/oauth2/token";

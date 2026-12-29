@@ -1,4 +1,5 @@
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -43,6 +44,11 @@ def filing(tmp_path: Path, document_period: str = "2025-01-01~2025-12-31") -> Pa
     relations = [RelationSpec(TOTAL, WEIGHTS)]
     spec = ReportSpec(facts, relations, labels=labels, document_period=document_period)
     return build(tmp_path / "비공개회사.zip", spec)
+
+
+def recorded(trace: Trace) -> str:
+    """기록에 남은 글. 돌릴 때마다 바뀌어 우연히 겹칠 수 있는 번호와 시각, 걸린 시간은 뺀다."""
+    return re.sub(r'"(id|started_at|seconds)": [^,\n]+', "", trace.dumps())
 
 
 def steps(trace: Trace, name: str) -> list[dict[str, Any]]:
@@ -107,7 +113,7 @@ def test_a_private_trace_keeps_nothing_from_the_file(tmp_path: Path) -> None:
     trace = Trace(private=True)
     result = verify_filing(filing(tmp_path), None, trace, Named(text(row="R02"), text()))
     assert result.explanations
-    written = trace.dumps()
+    written = recorded(trace)
     for secret in ("비공개회사", "자산합계", "재고", "ifrs", "1204", "377", "1,1", "R0", "2025-12"):
         assert secret not in written
     assert "00000001" not in written

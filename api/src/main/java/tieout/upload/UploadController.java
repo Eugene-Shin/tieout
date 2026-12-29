@@ -37,9 +37,7 @@ class UploadController {
     @PostMapping(value = "/api/uploads", produces = MediaType.APPLICATION_JSON_VALUE)
     String verify(@AuthenticationPrincipal UUID account, @RequestParam("file") List<MultipartFile> files,
             HttpServletRequest request, HttpServletResponse response) {
-        if (files.size() > MAX_FILES || files.stream().anyMatch(MultipartFile::isEmpty)) {
-            throw new Problem(HttpStatus.BAD_REQUEST, "파일은 두 개까지 올릴 수 있습니다. 빈 파일은 검증할 수 없습니다.");
-        }
+        check(files);
         if (account == null) {
             visitors.take(request, response);
         } else {
@@ -47,5 +45,11 @@ class UploadController {
         }
         // 미공개 정보라 브라우저와 중간 서버에도 남기지 않는다(Spring Security가 no-store를 붙인다).
         return reader.verify(files);
+    }
+
+    static void check(List<MultipartFile> files) {
+        if (files.size() > MAX_FILES || files.stream().anyMatch(MultipartFile::isEmpty)) {
+            throw new Problem(HttpStatus.BAD_REQUEST, "파일은 두 개까지 올릴 수 있습니다. 빈 파일은 검증할 수 없습니다.");
+        }
     }
 }

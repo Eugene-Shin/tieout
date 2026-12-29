@@ -45,9 +45,10 @@ class SecurityConfig {
                         // 새 계정은 로그인 서비스를 다녀온 세션에서만 만들어진다(AccountController).
                         .requestMatchers(HttpMethod.POST, "/api/verifications", "/api/uploads", "/api/account")
                         .permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/verifications", "/api/connect", "/api/account/apps")
+                        .requestMatchers(HttpMethod.GET, "/api/verifications", "/api/connect", "/api/account/apps",
+                                "/api/drafts/{id}")
                         .hasRole(AccountAuthentication.ROLE)
-                        .requestMatchers(HttpMethod.POST, "/api/verifications/batch")
+                        .requestMatchers(HttpMethod.POST, "/api/verifications/batch", "/api/drafts/{id}")
                         .hasRole(AccountAuthentication.ROLE)
                         .requestMatchers(HttpMethod.DELETE, "/api/account", "/api/account/logins/{provider}",
                                 "/api/account/apps")

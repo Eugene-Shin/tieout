@@ -28,21 +28,22 @@ public class Connections {
     record Connection(String id, String name, String host, Instant connectedAt) {
     }
 
-    /** 앱이 어느 계정으로 무엇을 할 수 있는지. */
-    public record Access(UUID account, Set<String> scopes) {
+    /** 어느 앱이 어느 계정으로 무엇을 할 수 있는지. appName은 앱이 스스로 적은 이름이다. */
+    public record Access(UUID account, String app, String appName, Set<String> scopes) {
     }
 
     /** 앱이 보낸 접근 토큰이 허락하는 것. 계정을 지웠거나 연결을 해제했으면 비어 있다. */
     public Optional<Access> access(String accessToken) {
         return jdbc.sql("""
-                SELECT a.id, o.access_token_scopes
+                SELECT a.id, c.id AS app, c.name, o.access_token_scopes
                 FROM oauth2_authorization o JOIN account a ON a.id::text = o.principal_name
+                    JOIN connected_app c ON c.id = o.registered_client_id
                 WHERE o.access_token_value = :token AND o.access_token_expires_at > now()
                   AND NOT (o.access_token_metadata::jsonb -> 'metadata.token.invalidated')::boolean
                 """)
                 .param("token", HashedAuthorizations.hash(accessToken))
-                .query((row, number) -> new Access(row.getObject("id", UUID.class),
-                        Set.of(row.getString("access_token_scopes").split(","))))
+                .query((row, number) -> new Access(row.getObject("id", UUID.class), row.getString("app"),
+                        row.getString("name"), Set.of(row.getString("access_token_scopes").split(","))))
                 .optional();
     }
 
