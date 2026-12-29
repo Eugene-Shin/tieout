@@ -293,6 +293,17 @@ class McpTest {
         assertThat(count()).isZero();
     }
 
+    @ParameterizedTest
+    @EnumSource
+    void aHalfYearReportCanBeAskedFor(Spec spec) throws Exception {
+        jdbc.sql("INSERT INTO company VALUES ('00000009', '반기회사', '000009') ON CONFLICT DO NOTHING").update();
+        String input = "{\"company\": \"반기회사\", \"year\": 2025, \"report\": \"%s\"}";
+        assertThat(result(call(spec, mine, "verify_filing", input.formatted("half"))).path("isError").asBoolean())
+                .isTrue();
+        answer(call(spec, mine, "verify_filing", input.formatted("HALF")));
+        assertThat(jdbc.sql("SELECT report FROM request").query(String.class).single()).isEqualTo("HALF");
+    }
+
     @Test
     void aLargeBodyAndAWebPageAreRefused() {
         assertThat(send(Spec.EARLIER, null, "tools/list", "{\"x\": \"" + "a".repeat(70_000) + "\"}")).hasStatus(413);

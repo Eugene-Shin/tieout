@@ -10,6 +10,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.function.BiFunction;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import tieout.Problem;
@@ -59,13 +60,16 @@ class Tools {
     private final JsonMapper json;
     private final List<Tool> all = List.of(
             new Tool("verify_filing", "공시 검증 요청", """
-                    상장사 사업보고서의 금액이 재무제표, 주석, 감사보고서, XBRL 사이에서 서로 맞는지 검증을 맡긴다. \
+                    상장사 사업보고서나 분기·반기보고서의 금액이 재무제표, 주석, 감사보고서, XBRL 사이에서 서로 맞는지 검증을 맡긴다. \
                     rcept_no를 적거나 company와 year를 함께 적는다. 검증 번호를 바로 돌려주고 검증은 뒤에서 한다. \
                     보통 1~2분 걸리므로 잠시 뒤 get_findings로 확인한다. 계정의 하루 이용량을 쓴다.""",
                     "verify", schema(Map.of(
                             "rcept_no", Map.of("type", "string", "description", "DART 접수번호 14자리"),
                             "company", Map.of("type", "string", "description", "상장사 이름"),
                             "year", Map.of("type", "integer", "description", "사업연도. 예: 2025"),
+                            "report", Map.of("type", "string",
+                                    "enum", Stream.of(ReportType.values()).map(ReportType::name).toList(),
+                                    "description", "사업(ANNUAL), 반기(HALF), 1분기(Q1), 3분기(Q3)보고서. 적지 않으면 사업보고서"),
                             "ai", Map.of("type", "boolean", "description",
                                     "AI 분석도 할지. 금액을 가리고 원인과 계정 짝을 찾는다. 적지 않으면 한다."))),
                     this::verify),
@@ -152,14 +156,21 @@ class Tools {
         String rceptNo = text(input, "rcept_no");
         Target target = rceptNo == null
                 ? new Target(null, text(input, "company"), null,
-                        input.path("year").isInt() ? input.path("year").intValue() : null, ReportType.ANNUAL,
+                        input.path("year").isInt() ? input.path("year").intValue() : null, report(input),
                         input.path("ai").asBoolean(true))
                 : new Target(rceptNo, null, null, null, null, input.path("ai").asBoolean(true));
         if (!validator.validate(target).isEmpty()) {
             throw new Problem(HttpStatus.BAD_REQUEST,
-                    "rcept_no에 접수번호 14자리를 적거나, company에 상장사 이름과 year에 2011년 이후의 사업연도를 적어 주세요.");
+                    "rcept_no에 접수번호 14자리를 적거나, company에 상장사 이름과 year에 2011년 이후의 사업연도를 적어 주세요. "
+                            + "report는 ANNUAL, HALF, Q1, Q3 가운데 하나입니다.");
         }
         return status(find(access, verifications.request(access.account(), target)));
+    }
+
+    private static ReportType report(JsonNode input) {
+        String name = text(input, "report");
+        return name == null ? ReportType.ANNUAL
+                : Stream.of(ReportType.values()).filter(type -> type.name().equals(name)).findFirst().orElse(null);
     }
 
     private JsonNode findings(Access access, JsonNode input) {

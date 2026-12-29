@@ -68,6 +68,7 @@ def test_a_filing_is_verified_and_forgotten(port: int, tmp_path: Path) -> None:
 def test_a_report_not_yet_opened_is_refused(
     port: int, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    monkeypatch.setenv("TIEOUT_REPORTS", "ANNUAL")
     fact = FactSpec("ifrs-full_Assets", "1", period="2025-06-30")
     spec = ReportSpec([fact], [], document={"DocumentTitle": [("ko", "반기보고서")]})
     half = build(tmp_path / "반기.zip", spec).read_bytes()
@@ -78,8 +79,8 @@ def test_a_report_not_yet_opened_is_refused(
     spec = ReportSpec([fact], [], document={"DocumentTitle": [("ko", "1분기보고서")]})
     quarter = build(tmp_path / "분기.zip", spec).read_bytes()
     assert "사업보고서만" in send(port, quarter)[1]["failure"]
-    monkeypatch.setenv("TIEOUT_REPORTS", "ANNUAL,HALF")
-    assert "result" in send(port, half)[1]
+    monkeypatch.delenv("TIEOUT_REPORTS")
+    assert all("result" in send(port, each)[1] for each in (half, quarter))
 
 
 def test_each_line_of_a_security_disclosure_is_its_own_issue(port: int, tmp_path: Path) -> None:
@@ -251,7 +252,10 @@ def test_files_of_different_reports_are_not_compared(port: int, tmp_path: Path) 
     assert "회사가 서로" in send(port, body, filing(tmp_path).read_bytes())[1]["failure"]
 
 
-def test_other_documents_are_refused(port: int, tmp_path: Path) -> None:
+def test_other_documents_are_refused(
+    port: int, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("TIEOUT_REPORTS", "ANNUAL")
     half = draft(tmp_path / "반기.dsd", document(code="11012"))
     assert send(port, half)[1] == {
         "failure": "지금은 사업보고서만 검증할 수 있습니다.",

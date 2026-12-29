@@ -81,10 +81,11 @@ export type Target =
   | { rceptNo: string; withModel?: boolean }
   | { company: string; corpCode?: string; year: number; report: ReportType; withModel?: boolean };
 
+/** 고르는 칸에도 이 순서로 보인다. */
 export const REPORT_NAMES: Record<ReportType, string> = {
   ANNUAL: "사업보고서",
-  HALF: "반기보고서",
   Q1: "1분기보고서",
+  HALF: "반기보고서",
   Q3: "3분기보고서",
 };
 

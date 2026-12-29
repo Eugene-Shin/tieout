@@ -33,14 +33,14 @@ const TEXTS: Record<string, RuleText> = {
     sides: ["공시 금액", "세부 계정 합계"],
     matching: "XBRL 계산식에 포함된 계정",
     caution:
-      '부호를 바꾸면 합계가 맞거나, 세부 계정이 빠졌거나, 비교한 모든 기간의 합계가 맞지 않으면 "불일치 가능성"으로 판정합니다.',
+      '부호를 바꾸면 합계가 맞거나, 세부 계정이 빠졌거나, 비교한 모든 기간의 합계가 맞지 않으면 "불일치 가능성"으로 판정합니다. 반기·분기보고서는 "불일치 가능성"으로 판정합니다.',
   },
   "equity-component-balance": {
     name: "자본 항목 기말잔액",
     pair: "자본변동표 기말잔액 = 재무상태표의 같은 계정",
     sides: ["자본변동표", "재무상태표"],
     matching: "같은 표준계정 사용",
-    caution: '공시 본문에서도 두 금액이 다를 때만 "오류"로 판정합니다.',
+    caution: '공시 본문에서도 두 금액이 다를 때만 "오류"로 판정합니다. 반기·분기보고서는 "불일치 가능성"으로 판정합니다.',
   },
   "audited-statement-amount": {
     name: "감사보고서 금액 대사",
@@ -134,7 +134,7 @@ const TEXTS: Record<string, RuleText> = {
     pair: "당기 기초 = 전기 기말",
     sides: ["당기 기초", "전기 기말"],
     matching: "같은 표준계정 사용",
-    caution: RESTATED,
+    caution: `${RESTATED} 반기·분기보고서에는 비교할 전기 말 금액이 없어 "검증 불가"로 표시합니다.`,
   },
   "opening-equity-balance": {
     name: "기초 자본총계",
