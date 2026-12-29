@@ -346,7 +346,7 @@ function File() {
       >
         {files.length ? files.map((file) => <b key={file.name}>{file.name}</b>) : <b>파일 선택</b>}
         <span>또는 여기에 끌어다 놓기</span>
-        <input type="file" className="sr" multiple accept=".zip,.xlsx" onChange={(event) => choose(event.target.files)} />
+        <input type="file" className="sr" multiple accept=".zip,.xlsx,.dsd" onChange={(event) => choose(event.target.files)} />
       </label>
       <dl className="facts">
         <dt>지원 형식</dt>

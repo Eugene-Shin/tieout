@@ -10,13 +10,14 @@ from tests.body_builder import (
     RCEPT_NO,
     balance_sheet,
     build_body,
+    build_draft,
     document,
     equity_statement,
     table_group,
 )
 from tests.xbrl_builder import write_zip
 from worker.parsing.body import Statement, load_body
-from worker.parsing.document import DocumentFormatError, read_document
+from worker.parsing.document import AuditReportOnlyError, DocumentFormatError, read_document
 from worker.parsing.model import Scope
 
 BS = (Statement.FINANCIAL_POSITION, Scope.SEPARATE)
@@ -256,3 +257,13 @@ def test_reads_a_member_name_that_starts_with_a_slash(tmp_path: Path) -> None:
     files = {f"/{RCEPT_NO}_00760.xml": document(), f"/{RCEPT_NO}.xml": document()}
     name, _ = read_document(write_zip(tmp_path / "b.zip", files))
     assert name == f"{RCEPT_NO}.xml"
+
+
+def test_a_draft_has_a_fixed_name_and_tells_its_kind_inside(tmp_path: Path) -> None:
+    table = balance_sheet(("자본금", "1,700,000", "500"))
+    draft = load_body(build_draft(tmp_path / "a.dsd", table))
+    assert draft.file == "contents.xml"
+    assert draft.tables == load_body(build_body(tmp_path / "b.zip", table)).tables
+    for code in ("00760", "00761"):
+        with pytest.raises(AuditReportOnlyError):
+            load_body(build_draft(tmp_path / "c.dsd", code=code))
