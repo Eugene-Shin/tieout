@@ -37,6 +37,7 @@ MAIN = [
     "eval-sft",
     "grpo",
     "eval-final",
+    "same-1110",
 ]
 PLAN = (
     'if [[ "$*" == *training.plan* && "$*" != *--out* ]]; then mkdir -p data/training/runs/plan; '
@@ -225,6 +226,8 @@ def test_the_main_run_continues_where_it_stopped(machine: Machine) -> None:
         "training.preflight",
         "training.grpo",
         "training.sample",
+        "training.first_answers",
+        "training.first_answers",
     ]
 
 
@@ -397,6 +400,8 @@ def test_the_main_run_adds_mapping_and_long_answers_when_planned(machine: Machin
     (machine.root / "data/training/mapping/eval-service.jsonl").write_text("{}", encoding="utf-8")
     (machine.root / "data/training/coverage").mkdir(parents=True)
     (machine.root / "data/training/coverage/questions-206.jsonl").write_text("{}", encoding="utf-8")
+    (machine.root / "data/training/full-flow").mkdir(parents=True)
+    (machine.root / "data/training/full-flow/questions.jsonl").write_text("{}", encoding="utf-8")
     (machine.root / "training/local").mkdir(parents=True)
     (machine.root / "training/local/measure_coverage.sh").write_text(
         'echo "$@" > coverage.args', encoding="utf-8"
@@ -411,10 +416,12 @@ def test_the_main_run_adds_mapping_and_long_answers_when_planned(machine: Machin
     assert result.returncode == 0, result.stdout
     states = {path.stem for path in (machine.root / "state").glob("*.done")}
     assert {"sample-mapping", "sample-long", "eval-base-mapping", "eval-final-service"} <= states
+    assert {"same-1110", "flow-base", "flow-final"} <= states
     calls = machine.called()
     assert "data/training/runs/plan/long.jsonl data/training/runs/sample-long" in calls
     assert "--max-tokens 32768" in calls
     assert "--role 항목 매핑" in calls
+    assert "full-flow/questions.jsonl data/training/runs/flow-final --adapter" in calls
     assert "coverage" in states
     assert (machine.root / "coverage.args").read_text(encoding="utf-8").split() == [
         "data/training/coverage/questions-206.jsonl",

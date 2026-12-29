@@ -27,6 +27,8 @@ MAIN=data/training/main
 # 항목 매핑 문제. 있으면 본 학습에서 원인 추정과 섞는다(training/roles.py).
 MAPPING=data/training/mapping
 COVERAGE=data/training/coverage/questions-206.jsonl
+# 공시를 서비스 코드로 돌려 모은 질문. 학습 전후 모델의 답을 받아 코드와 함께 견준다(학습에 쓰지 않음).
+FLOW=data/training/full-flow/questions.jsonl
 # 시험에서 답을 만들어 볼 학습 문제 수. 본 학습의 풀이 예시에도 그대로 쓴다.
 PILOT_PROBLEMS=128
 
@@ -456,6 +458,13 @@ print((d.datetime.fromisoformat(sys.argv[1]) - d.timedelta(hours=float(sys.argv[
   [[ -d $final ]] || final=$RUNS/main/adapter
   evaluate eval-final "$length" --adapter "$final" || return
   compare compare-final "$length" --adapter "$final" || return
+  # 학습 전후 평가의 첫 답을 1,110문제 비교 모양으로 옮긴다(GPU를 쓰지 않음).
+  stage same-1110 10m bash -c "$PY training.first_answers $RUNS eval-base $RUNS/same-1110/before.jsonl &&
+    $PY training.first_answers $RUNS eval-final $RUNS/same-1110/after.jsonl" || return
+  if [[ -f $FLOW ]]; then
+    gpu_stage flow-base 1d $PY training.ask $FLOW $RUNS/flow-base || return
+    gpu_stage flow-final 1d $PY training.ask $FLOW $RUNS/flow-final --adapter "$final" || return
+  fi
   # 모델이 고른 범위 차이 묶음 전체 측정(학습에 쓰지 않음). 본 학습을 늦추지
   # 않도록 마지막에 한다.
   if [[ -f $COVERAGE ]]; then
