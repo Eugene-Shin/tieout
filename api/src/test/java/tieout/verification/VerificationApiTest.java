@@ -118,7 +118,8 @@ class VerificationApiTest {
         assertThat(mvc.get().uri("/api/verifications/{id}/result", id)).hasStatus(404);
         finish(id);
         assertThat(mvc.get().uri("/api/verifications/{id}", id)).bodyJson().isLenientlyEqualTo("""
-                {"company": "예시전자", "title": "사업보고서 (2025.12)", "state": "DONE", "issues": 2, "errors": 1}
+                {"company": "예시전자", "title": "사업보고서 (2025.12)", "state": "DONE", "issues": 2, "errors": 1,
+                 "newYear": 2026}
                 """);
         assertThat(mvc.get().uri("/api/verifications/{id}/result", id)).hasStatusOk().bodyJson()
                 .extractingPath("$.schema").isEqualTo(1);
@@ -171,7 +172,7 @@ class VerificationApiTest {
         jdbc.sql("INSERT INTO filing VALUES (:no, '예시전자', '사업보고서 (2025.12)')").param("no", RCEPT_NO).update();
         jdbc.sql("""
                 INSERT INTO verification (id, rcept_no, engine, issues, errors, unverifiable, result)
-                VALUES (:id, :no, 'e', 2, 1, 3, '{"schema":1}')
+                VALUES (:id, :no, 'e', 2, 1, 3, '{"schema":1,"newYear":2026}')
                 """).param("id", verification).param("no", RCEPT_NO).update();
         jdbc.sql("UPDATE request SET state = 'DONE', verification_id = :v WHERE id = :id")
                 .param("v", verification).param("id", id).update();

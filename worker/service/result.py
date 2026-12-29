@@ -11,6 +11,7 @@ from worker.harness.link import Link, LinkState
 from worker.harness.pipeline import Verification
 from worker.parsing.model import Period, Scope
 from worker.summary import Issue, issues, unverified
+from worker.verifier.confirmed_year import is_new_year
 from worker.verifier.finding import Evidence, Finding, Verdict
 from worker.verifier.rule import Check, Report, Rule
 
@@ -84,12 +85,17 @@ def to_json(verification: Verification, rules: Sequence[Rule], *, model: str | N
     checks = {rule.id: rule.check for rule in rules}
     found = issues(findings)
     ids = {finding: number for number, issue in enumerate(found, 1) for finding in issue}
-    metadata = verification.normalized.report.metadata
+    report = verification.normalized.report
+    metadata = report.metadata
     return _result(findings, found, rules, verification.explanations, linked) | {
         "report": metadata.report_type,
         "period": _period(metadata.period),
         "taxonomy": verification.normalized.version,
         "bodyProblem": verification.body_problem,
+        # 아직 확인하지 않은 새 사업연도. 이런 공시에는 "오류"를 내지 않는다고 알린다.
+        "newYear": metadata.period.end.year
+        if metadata.period and is_new_year(report, rules)
+        else None,
         "model": model,
         "matrix": _matrix(findings, checks, ids),
     }
@@ -129,6 +135,7 @@ def security_to_json(findings: Sequence[Finding], rules: Sequence[Rule]) -> Json
         "period": None,
         "taxonomy": None,
         "bodyProblem": "",
+        "newYear": None,
         "model": None,
         "matrix": None,
     }

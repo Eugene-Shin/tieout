@@ -170,6 +170,10 @@ class Tools {
         ObjectNode answer = loaded.about();
         JsonNode result = loaded.result();
         answer.set("counts", result.path("counts"));
+        if (result.path("newYear").isInt()) {
+            answer.put("new_year_note", result.path("newYear").asInt() + " 사업연도 공시의 특성을 분석해 규칙에 반영하고 "
+                    + "있습니다. 이 결과의 지적은 '불일치 가능성'까지만 표시됩니다.");
+        }
         ArrayNode findings = answer.putArray("findings");
         JsonNode issues = result.path("issues");
         for (JsonNode issue : issues) {

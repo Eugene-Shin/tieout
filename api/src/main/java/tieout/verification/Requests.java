@@ -26,7 +26,7 @@ public class Requests {
     private static final String SELECT = """
             SELECT r.id, coalesce(f.company, r.company) AS company, f.title, r.year, r.report, r.rcept_no,
                    r.with_model, r.stage, r.state, r.step, r.failure, r.model_failure,
-                   v.issues, v.errors, v.unverifiable, v.model, r.created_at
+                   v.issues, v.errors, v.unverifiable, v.model, v.new_year, r.created_at
             FROM request r
             LEFT JOIN filing f USING (rcept_no)
             LEFT JOIN verification v ON v.id = r.verification_id
@@ -47,7 +47,8 @@ public class Requests {
         this.jdbc = jdbc;
     }
 
-    /** issues부터 model까지는 결과가 나온 뒤에 채워진다. model은 결과에 쓴 모델이다. */
+    /** issues부터 model까지는 결과가 나온 뒤에 채워진다. model은 결과에 쓴 모델, newYear는 아직 확인하지 않은
+     * 새 사업연도의 공시이면 그 연도다. */
     public record Request(
             UUID id,
             String company,
@@ -65,6 +66,7 @@ public class Requests {
             Integer errors,
             Integer unverifiable,
             String model,
+            Integer newYear,
             Instant createdAt) {
     }
 

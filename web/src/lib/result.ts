@@ -82,6 +82,8 @@ export interface Result {
   period: string | null;
   taxonomy: string | null;
   bodyProblem: string;
+  /** 아직 확인하지 않은 새 사업연도의 공시이면 그 연도. */
+  newYear: number | null;
   /** AI 분석에 쓴 모델. 하지 않았으면 null. */
   model: string | null;
   rules: { id: string; version: number }[];

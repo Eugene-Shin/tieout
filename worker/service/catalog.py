@@ -27,6 +27,9 @@ def to_catalog(rules: Iterable[Rule]) -> list[dict[str, Any]]:
             },
             "validFrom": str(rule.valid_from),
             "validTo": str(rule.valid_to) if rule.valid_to else None,
+            # 이 사업연도까지만 "오류"를 낸다. 그 안에서도 unconfirmedYears는 뺀다.
+            "confirmedThrough": rule.confirmed_through,
+            "unconfirmedYears": [[years.first, years.last] for years in rule.unconfirmed_years],
             "reports": list(rule.applies_to.reports),
         }
         for rule in rules

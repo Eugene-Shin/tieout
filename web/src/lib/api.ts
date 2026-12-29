@@ -52,6 +52,7 @@ export interface Verification {
   errors: number | null;
   unverifiable: number | null;
   model: string | null;
+  newYear: number | null;
   createdAt: string;
 }
 
