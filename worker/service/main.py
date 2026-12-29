@@ -25,6 +25,8 @@ from worker.harness.model import load_endpoints
 from worker.harness.pipeline import ROOT
 from worker.service import sandbox
 from worker.service.catalog import to_catalog
+from worker.service.draft import Drafts, asker_of
+from worker.service.draft import serve as serve_drafts
 from worker.service.filing import Dart, FetchFailed, fetch, find, open_reports
 from worker.service.sandbox import Job, Listener, Outcome, Reason, VerificationFailed
 from worker.service.store import LEASE_SECONDS, MAX_ATTEMPTS, Request, Store
@@ -257,6 +259,10 @@ def main() -> int:
     engine = engine_digest(most_questions=os.environ.get("TIEOUT_MODEL_QUESTIONS", ""))
     check_notice(model)
     open_reports()  # 설정이 틀렸으면 요청을 받기 전에 멈춘다.
+    drafts = Drafts()
+    opened = model is not None and os.environ.get("TIEOUT_DRAFT_ANALYSIS") == "true"
+    if opened:
+        threading.Thread(target=serve_drafts(drafts).serve_forever, daemon=True).start()
     stop = threading.Event()
     for number in (signal.SIGTERM, signal.SIGINT):
         signal.signal(number, lambda *_: stop.set())
@@ -266,6 +272,18 @@ def main() -> int:
             worker = Worker(store, dart, engine, model, traces=traces)
             while not stop.is_set():
                 if not worker.run_one(stage):
+                    stop.wait(_POLL_SECONDS)
+
+    def serve_model() -> None:
+        """공시 전 파일의 질문도 이 스레드에서 번갈아 묻는다. 그래야 분당 한도를 함께 지킨다."""
+        asker = asker_of(model, drafts.is_wanted) if opened and model else None
+        with Store(dsn) as store:
+            worker = Worker(store, dart, engine, model, traces=traces)
+            while not stop.is_set():
+                spent = drafts.run_one(asker) if asker else None
+                if spent:
+                    store.spend(spent)
+                if not worker.run_one("MODEL") and spent is None:
                     stop.wait(_POLL_SECONDS)
 
     def refresh() -> None:
@@ -285,7 +303,7 @@ def main() -> int:
                 stop.wait(wait)
 
     stages = ["CODE"] * int(os.environ.get("TIEOUT_CODE_WORKERS", "2"))
-    jobs = [partial(serve, stage) for stage in (*stages, "MODEL")]
+    jobs = [*(partial(serve, stage) for stage in stages), serve_model]
     threads = [threading.Thread(target=_keep_running, args=(job, stop)) for job in (*jobs, refresh)]
     for thread in threads:
         thread.start()

@@ -42,6 +42,9 @@ export interface ResultInfo {
   note: string | null;
   /** 이 공시의 AI 분석을 새로 맡길 수 있는지. */
   canAnalyze: boolean;
+  /** 저장하지 않는 공시 전 파일의 AI 분석을 시작한다. */
+  onAnalyze?: () => void;
+  onStop?: () => void;
   /** 맡긴 AI 분석이 끝나지 못했는지. 까닭은 note에 있다. */
   analysisFailed?: boolean;
   showAd: boolean;
@@ -84,8 +87,9 @@ export function ResultView({ result, info }: { result: Result; info: ResultInfo 
   }
 
   const analyze = async () => {
-    if (!info.rceptNo) return;
     if (!session?.logins) return setAsking(true);
+    if (info.onAnalyze) return info.onAnalyze();
+    if (!info.rceptNo) return;
     setSending(true);
     setProblem("");
     try {
@@ -130,9 +134,14 @@ export function ResultView({ result, info }: { result: Result; info: ResultInfo 
             {result.model && <span className="chip">AI 분석 포함</span>}
           </div>
           <div className="result-actions">
-            {info.canAnalyze && session?.modelReady && (
+            {(info.canAnalyze || info.onAnalyze) && session?.modelReady && (
               <button type="button" className="ai-button" disabled={sending} onClick={analyze}>
                 {info.analysisFailed ? "AI 분석 다시 시도" : "AI 분석하기"}
+              </button>
+            )}
+            {info.onStop && (
+              <button type="button" className="button" onClick={info.onStop}>
+                분석 그만두기
               </button>
             )}
             <button
@@ -194,7 +203,7 @@ export function ResultView({ result, info }: { result: Result; info: ResultInfo 
         {tab === "matrix" && <Matrix result={result} hrefOf={(id) => address(tab, id)} />}
         {tab === "unverifiable" && <Unverifiable result={result} />}
       </main>
-      {asking && <LoginDialog onLogin={remember} onClose={() => setAsking(false)} />}
+      {asking && <LoginDialog isFile={!info.rceptNo} onLogin={remember} onClose={() => setAsking(false)} />}
     </>
   );
 }

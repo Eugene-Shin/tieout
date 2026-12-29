@@ -11,7 +11,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
 
 from worker.harness.explain import Model
-from worker.harness.model import Endpoint, ModelError, Reply
+from worker.harness.model import COLLECTED, Endpoint, ModelError, Reply
 
 OVER_LIMIT = "한 공시에 묻는 질문의 상한을 넘어 묻지 않음"
 OUT_OF_TIME = "정한 시간이 지나 묻지 못함"
@@ -20,6 +20,17 @@ OUT_OF_TIME = "정한 시간이 지나 묻지 못함"
 def question_key(endpoint: Endpoint, messages: Sequence[Mapping[str, str]]) -> str:
     asked = [endpoint.name, endpoint.max_tokens, endpoint.options, list(messages)]
     return hashlib.sha256(json.dumps(asked, ensure_ascii=False).encode()).hexdigest()
+
+
+class Collector:
+    """묻지 않고 물을 것을 모으기만 한다. 밖으로 나갈 수 없는 곳에서 쓴다."""
+
+    def __init__(self) -> None:
+        self.asked: list[list[dict[str, str]]] = []
+
+    def ask(self, messages: list[dict[str, str]]) -> Reply:
+        self.asked.append(messages)
+        raise ModelError(COLLECTED)
 
 
 class PatientModel:

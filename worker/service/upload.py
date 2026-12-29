@@ -4,10 +4,13 @@
 밖으로 나가는 네트워크와 디스크가 없는 컨테이너에서 띄운다(compose.yaml). API 서버만 부른다.
 
 요청: POST /verify, 본문은 파일들을 이어 붙인 것, X-Sizes는 파일마다의 크기(예: 1200,3400).
+POST /analyze는 이용자가 AI 분석에 동의한 파일이다. 본문 끝에 지금까지 받은 모델의 답(JSON)을 붙이고
+X-Answers에 그 크기를 적는다. 물을 것이 남았으면 결과 대신 questions를 돌려준다.
 """
 
 import json
 import logging
+import os
 import sys
 import tempfile
 import threading
@@ -44,18 +47,20 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:
         sizes = _sizes(self.headers.get("X-Sizes", ""))
-        if self.path != "/verify" or not sizes:
+        answers = _sizes(self.headers.get("X-Answers", ""))
+        model = os.environ.get("TIEOUT_MODEL") if self.path == "/analyze" and answers else None
+        if (self.path != "/verify" and not model) or not sizes:
             self._answer(400, {})
             return
         if not self._turns.acquire(timeout=_WAIT_SECONDS):
             self._answer(503, {})
             return
         try:
-            self._answer(200, self._verify(sizes))
+            self._answer(200, self._verify(sizes, model, answers))
         finally:
             self._turns.release()
 
-    def _verify(self, sizes: list[int]) -> dict[str, Any]:
+    def _verify(self, sizes: list[int], model: str | None, answers: list[int]) -> dict[str, Any]:
         with tempfile.TemporaryDirectory() as folder:
             paths = []
             for number, size in enumerate(sizes, 1):
@@ -63,7 +68,8 @@ class Handler(BaseHTTPRequestHandler):
                 path.write_bytes(self.rfile.read(size))
                 paths.append(path)
             try:
-                done = sandbox.verify(Job(uploaded=tuple(paths)))
+                known = json.loads(self.rfile.read(answers[0])) if model else {}
+                done = sandbox.verify(Job(uploaded=tuple(paths), model=model, answers=known))
             except VerificationFailed as error:
                 logger.info("검증하지 못함: %s", error.reason)
                 refused = error.reason is Reason.REFUSED
@@ -75,6 +81,8 @@ class Handler(BaseHTTPRequestHandler):
             if done.gaps:
                 # 어떤 파일에서 막히는지 알아야 고칠 수 있다. 정해 둔 이름만 적는다.
                 logger.info("본문에서 찾지 못함: %s", ", ".join(done.gaps))
+            if done.questions:
+                return {"questions": done.questions}
             return {"result": done.result}
 
     def _answer(self, status: int, body: dict[str, Any]) -> None:

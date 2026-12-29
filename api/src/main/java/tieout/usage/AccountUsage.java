@@ -58,20 +58,41 @@ public class AccountUsage {
     public Runnable take(UUID account) {
         lock(account);
         check(account, 1);
+        return carry(account, 1, 0);
+    }
+
+    /** 공시 전 파일의 AI 분석 하나를 쓴다. 되돌리는 일을 돌려준다. */
+    @Transactional
+    public Runnable takeModel(UUID account) {
+        lock(account);
+        Usage left = model(account);
+        if (left.left() == 0) {
+            throw new Problem(HttpStatus.TOO_MANY_REQUESTS,
+                    "오늘 할 수 있는 AI 분석 " + left.limit() + "건을 모두 썼습니다. 내일 다시 이용해 주세요.");
+        }
+        return carry(account, 0, 1);
+    }
+
+    private Runnable carry(UUID account, int code, int model) {
         jdbc.sql("""
                 UPDATE account SET
-                    carried = CASE WHEN carried_on = d.today THEN carried ELSE 0 END + 1,
-                    carried_model = CASE WHEN carried_on = d.today THEN carried_model ELSE 0 END,
+                    carried = CASE WHEN carried_on = d.today THEN carried ELSE 0 END + :code,
+                    carried_model = CASE WHEN carried_on = d.today THEN carried_model ELSE 0 END + :model,
                     carried_on = d.today
                 FROM (SELECT (now() AT TIME ZONE 'Asia/Seoul')::date AS today) d
                 WHERE id = :account
                 """)
+                .param("code", code)
+                .param("model", model)
                 .param("account", account)
                 .update();
         return () -> jdbc.sql("""
-                UPDATE account SET carried = carried - 1
-                WHERE id = :account AND carried > 0 AND carried_on = (now() AT TIME ZONE 'Asia/Seoul')::date
+                UPDATE account SET carried = greatest(carried - :code, 0),
+                    carried_model = greatest(carried_model - :model, 0)
+                WHERE id = :account AND carried_on = (now() AT TIME ZONE 'Asia/Seoul')::date
                 """)
+                .param("code", code)
+                .param("model", model)
                 .param("account", account)
                 .update();
     }
@@ -84,6 +105,14 @@ public class AccountUsage {
                     ? "오늘 검증할 수 있는 " + left.limit() + "건을 모두 썼습니다. 내일 다시 이용해 주세요."
                     : "오늘은 " + left.left() + "건까지 더 검증할 수 있습니다.");
         }
+    }
+
+    public boolean exists(UUID account) {
+        return jdbc.sql("SELECT id FROM account WHERE id = :account")
+                .param("account", account)
+                .query(UUID.class)
+                .optional()
+                .isPresent();
     }
 
     /** 같은 계정의 요청이 동시에 와도 한도를 넘지 않게 줄을 세운다. 트랜잭션 안에서 부른다. */

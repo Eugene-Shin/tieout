@@ -423,10 +423,13 @@ export function dateText(time: string): string {
 }
 
 /** AI 분석을 기다리거나 하고 있는 동안 결과 위에 보이는 말. */
-export function modelProgress(item: Pick<Verification, "stage" | "state" | "modelQuestions" | "modelAsked" | "ahead" | "secondsLeft">): string {
+export function modelProgress(
+  item: Pick<Verification, "stage" | "state" | "modelQuestions" | "modelAsked" | "ahead" | "secondsLeft">,
+  closing = "화면을 닫아도 계속됩니다",
+): string {
   const left = item.secondsLeft === null ? null : `약 ${Math.max(1, Math.ceil(item.secondsLeft / 60))}분`;
   if (item.stage === "MODEL" && item.state === "QUEUED" && item.ahead)
-    return `AI 분석 대기 중. 앞에 ${item.ahead}건이 있으며 ${left} 뒤에 시작할 것으로 예상됩니다.`;
+    return `AI 분석 대기 중. 앞에 ${item.ahead}건이 있${left ? `으며 ${left} 뒤에 시작할 것으로 예상됩니다` : "습니다"}.`;
   const done = item.state === "RUNNING" && item.modelQuestions ? ` 질문 ${item.modelQuestions}개 중 ${item.modelAsked ?? 0}개 완료${left ? `, ${left} 남음` : ""}.` : "";
-  return `AI 분석 중.${done} AI 서버가 붐비면 더 걸릴 수 있으며, 화면을 닫아도 계속됩니다.`;
+  return `AI 분석 중.${done} AI 서버가 붐비면 더 걸릴 수 있으며, ${closing}.`;
 }

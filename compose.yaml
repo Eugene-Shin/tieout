@@ -57,6 +57,10 @@ services:
       TIEOUT_APPS: ${TIEOUT_APPS:-false}
       TIEOUT_MODEL_DAILY: ${TIEOUT_MODEL_DAILY:-1000}
       TIEOUT_MODEL_PROVIDER: ${TIEOUT_MODEL_PROVIDER:-}
+      TIEOUT_MODEL_EXPECTED_SECONDS: ${TIEOUT_MODEL_EXPECTED_SECONDS:-120}
+      TIEOUT_ACCOUNT_MODEL_DAILY: ${TIEOUT_ACCOUNT_MODEL_DAILY:-10}
+      TIEOUT_DRAFT_ANALYSIS: ${TIEOUT_DRAFT_ANALYSIS:-false}
+      TIEOUT_ASKER_URL: http://worker:8091
     tmpfs: [/tmp]
     # public은 로그인 서비스와 연결할 앱의 설명 문서를 읽는 데 쓴다.
     networks: [public, front, data, upload]
@@ -84,6 +88,7 @@ services:
       TIEOUT_MODEL_QUESTIONS: ${TIEOUT_MODEL_QUESTIONS:-100}
       TIEOUT_MODEL_TOKENS_PER_MINUTE: ${TIEOUT_MODEL_TOKENS_PER_MINUTE:-0}
       TIEOUT_MODEL_PROVIDER: ${TIEOUT_MODEL_PROVIDER:-}
+      TIEOUT_DRAFT_ANALYSIS: ${TIEOUT_DRAFT_ANALYSIS:-false}
     tmpfs: [/tmp]
     volumes: ["filings:/data"]
     networks: [public, data]
@@ -100,6 +105,9 @@ services:
     command: [python, -m, worker.service.upload]
     environment:
       TIEOUT_REPORTS: ${TIEOUT_REPORTS:-ANNUAL,HALF,Q1,Q3}
+      # 무엇을 물을지 고르는 데 쓴다. 묻는 일은 worker가 한다.
+      TIEOUT_MODEL: ${TIEOUT_MODEL:-}
+      TIEOUT_MODEL_QUESTIONS: ${TIEOUT_MODEL_QUESTIONS:-100}
     tmpfs: ["/tmp:size=256m,noexec"]
     networks: [upload]
     pids_limit: 64

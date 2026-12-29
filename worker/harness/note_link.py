@@ -11,6 +11,7 @@ from dataclasses import replace
 from worker.harness.explain import Model
 from worker.harness.link import Link, LinkState, ask_link
 from worker.harness.mapping import note_question
+from worker.harness.model import COLLECTED
 from worker.parsing.body import Statement
 from worker.parsing.model import Scope, XbrlReport
 from worker.parsing.notes import FilingNotes
@@ -63,7 +64,7 @@ def link_notes(
             continue
         asked.add((*where, spot.key))
         link = _ask(tables, statement, rows, wanted, spot, model, failure)
-        if link.state is LinkState.FAILED:
+        if link.state is LinkState.FAILED and link.reason != COLLECTED:
             # 답하지 않는 서버에 남은 자리를 되풀이해 묻지 않는다.
             failure = link.reason
         if link.state is LinkState.LINKED and link.target_index is not None:

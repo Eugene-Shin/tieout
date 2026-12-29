@@ -21,6 +21,7 @@ import tieout.Problem;
 import tieout.ReportType;
 import tieout.account.Accounts.Login;
 import tieout.connect.Connections;
+import tieout.upload.Asker;
 import tieout.upload.Drafts;
 import tieout.usage.AccountUsage;
 import tieout.usage.ModelBudget;
@@ -38,16 +39,19 @@ class AccountController {
     private final AccountUsage usage;
     private final ModelBudget budget;
     private final Limits limits;
+    private final boolean draftAnalysis;
     private final boolean appsOpen;
     private final String location;
     private final Connections connections;
     private final Drafts drafts;
+    private final Asker asker;
     private final FindByIndexNameSessionRepository<? extends Session> sessions;
 
     AccountController(Accounts accounts, LoginSettings settings, LoginHandler handler, Unlinker unlinker,
             VisitorUsage visitors, AccountUsage usage, ModelBudget budget, Limits limits,
+            @Value("${tieout.draft-analysis}") boolean draftAnalysis,
             @Value("${tieout.apps}") boolean appsOpen, @Value("${tieout.server-location}") String location,
-            Connections connections, Drafts drafts,
+            Connections connections, Drafts drafts, Asker asker,
             FindByIndexNameSessionRepository<? extends Session> sessions) {
         this.accounts = accounts;
         this.settings = settings;
@@ -57,10 +61,12 @@ class AccountController {
         this.usage = usage;
         this.budget = budget;
         this.limits = limits;
+        this.draftAnalysis = draftAnalysis;
         this.appsOpen = appsOpen;
         this.location = location.isBlank() ? null : location;
         this.connections = connections;
         this.drafts = drafts;
+        this.asker = asker;
         this.sessions = sessions;
     }
 
@@ -72,6 +78,7 @@ class AccountController {
      * @param pending 새 계정을 만들지 연결할지 아직 고르지 않은 로그인
      * @param modelReady 지금 AI 분석을 받을 수 있는지
      * @param modelProvider AI 분석을 하면 공시 내용을 받는 외부 회사. 없으면 null
+     * @param draftAnalysis 공시 전 파일도 동의하면 AI로 분석하는지
      * @param serverLocation 올린 파일이 전송되는 서버가 있는 곳. 적지 않았으면 null
      * @param appsOpen AI 앱을 계정에 연결할 수 있는지
      * @param reports 지금 받는 보고서
@@ -79,8 +86,8 @@ class AccountController {
      * @param model 오늘 남은 AI 분석. 로그인하지 않았으면 null
      */
     record SessionView(List<Login> logins, List<Provider> providers, Provider pending, boolean modelReady,
-            String modelProvider, boolean appsOpen, String serverLocation, Set<ReportType> reports, Usage code,
-            Usage model) {
+            String modelProvider, boolean draftAnalysis, boolean appsOpen, String serverLocation,
+            Set<ReportType> reports, Usage code, Usage model) {
     }
 
     /** 로그인 서비스에 연결 해제를 알리지 못한 것들. */
@@ -93,9 +100,9 @@ class AccountController {
         String provider = limits.model().provider().isBlank() ? null : limits.model().provider();
         return account == null
                 ? new SessionView(null, settings.providers(), pending, budget.isOpen(), provider,
-                        appsOpen, location, limits.reports(), visitors.of(request), null)
+                        draftAnalysis, appsOpen, location, limits.reports(), visitors.of(request), null)
                 : new SessionView(accounts.logins(account), settings.providers(), null, budget.isOpen(), provider,
-                        appsOpen, location, limits.reports(), usage.code(account), usage.model(account));
+                        draftAnalysis, appsOpen, location, limits.reports(), usage.code(account), usage.model(account));
     }
 
     /** 처음 보는 로그인으로 새 계정을 만든다. */
@@ -114,6 +121,7 @@ class AccountController {
     Unlinked delete(@AuthenticationPrincipal UUID account) {
         List<Accounts.Removed> removed = accounts.delete(account);
         drafts.removeAll(account);
+        asker.forgetAll(account);
         sessions.findByPrincipalName(account.toString()).keySet().forEach(sessions::deleteById);
         return new Unlinked(unlinker.unlink(removed));
     }

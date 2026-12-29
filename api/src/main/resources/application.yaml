@@ -83,6 +83,9 @@ tieout:
     provider: ${TIEOUT_MODEL_PROVIDER:}
   # 공시 전 파일을 여는 서버(python -m worker.service.upload).
   reader-url: ${TIEOUT_READER_URL:http://localhost:8090}
+  # 공시 전 파일도 이용자가 파일마다 동의하면 AI로 분석하는지. 묻는 일은 워커(worker/service/draft.py)가 한다.
+  draft-analysis: ${TIEOUT_DRAFT_ANALYSIS:false}
+  asker-url: ${TIEOUT_ASKER_URL:http://localhost:8091}
   login:
     base-url: ${TIEOUT_BASE_URL:http://localhost:3000}
     # openssl rand -base64 32

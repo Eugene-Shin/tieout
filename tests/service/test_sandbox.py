@@ -40,7 +40,7 @@ def test_secrets_are_not_passed_to_the_process(monkeypatch: pytest.MonkeyPatch) 
     assert not {"OPENDART_API_KEY", "TIEOUT_DB_DSN", "PGPASSWORD"} & passed
     monkeypatch.setenv("TIEOUT_MODEL_URL", "http://gpu.test/v1/chat/completions")
     monkeypatch.setenv("TIEOUT_MODEL_KEY", "k")
-    endpoint = verify_once._endpoint("local")
+    endpoint = verify_once.endpoint_of("local")
     assert (endpoint.url, endpoint.key_env) == (
         "http://gpu.test/v1/chat/completions",
         "TIEOUT_MODEL_KEY",

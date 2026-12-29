@@ -12,6 +12,7 @@ export const ANONYMOUS: Session = {
   pending: null,
   modelReady: true,
   modelProvider: null,
+  draftAnalysis: false,
   appsOpen: true,
   serverLocation: "호주 시드니",
   reports: ["ANNUAL", "HALF", "Q1", "Q3"],
