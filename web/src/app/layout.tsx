@@ -8,6 +8,7 @@ import "./globals.css";
 import type { Metadata, Viewport } from "next";
 import { connection } from "next/server";
 import type { ReactNode } from "react";
+import { Footer } from "@/components/Footer";
 import { Header } from "@/components/Header";
 import { SessionProvider } from "@/components/SessionProvider";
 
@@ -27,6 +28,7 @@ export default async function Layout({ children }: { children: ReactNode }) {
         <SessionProvider>
           <Header />
           {children}
+          <Footer />
         </SessionProvider>
       </body>
     </html>

@@ -1,0 +1,19 @@
+import Link from "next/link";
+import { EMAIL, OPERATOR } from "@/lib/operator";
+
+export function Footer() {
+  return (
+    <footer className="bottom">
+      <div className="wrap">
+        <Link href="/terms">이용약관</Link>
+        <Link href="/privacy">
+          <b>개인정보 처리방침</b>
+        </Link>
+        <span>운영자 {OPERATOR}</span>
+        <span>
+          문의 <a href={`mailto:${EMAIL}`}>{EMAIL}</a>
+        </span>
+      </div>
+    </footer>
+  );
+}

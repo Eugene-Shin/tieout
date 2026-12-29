@@ -72,7 +72,7 @@ export default function Page() {
         </div>
       </div>
       <p className="fine">
-        로그인하면 <Link href="/terms">이용약관</Link>에 동의하게 됩니다.
+        로그인하면 <Link href="/terms">이용약관</Link>에 동의하게 됩니다. 로그인 식별자를 처리하는 방법은 <Link href="/privacy">개인정보 처리방침</Link>에 있습니다.
       </p>
     </main>
   );
