@@ -18,7 +18,7 @@
 
 1. CloudFormation(시드니)에서 `infra/aws/bootstrap.yaml`로 `tieout-bootstrap` 스택을 만든다. 상태 버킷, GitHub 로그인 권한, 비용 알림이 생긴다.
 2. CloudShell에 `infra/aws/secrets.sh`를 올려 `bash secrets.sh`로 비밀 값을 넣는다.
-3. 저장소 변수 `AWS_ROLE_ARN`에 스택 출력의 `DeployRoleArn`을 넣는다.
+3. 저장소 비밀 값(Settings → Secrets and variables → Actions → Secrets) `AWS_ROLE_ARN`에 스택 출력의 `DeployRoleArn`을 넣는다. 변수(Variables)에 넣어도 돌지만, 계정 번호가 실행 기록에 남는다.
 4. `deploy` 워크플로를 `plan`으로 돌려 만들 것을 확인하고, `apply`로 만든다. 끝에 주소가 나온다.
 5. `release`로 서비스를 띄운다. 새 서버는 설치가 끝날 때까지 몇 분 걸린다.
 6. 사이트 아이디는 `tieout`, 비밀번호는 Parameter Store의 `/tieout/secret/TIEOUT_SITE_PASSWORD`에 있다.
@@ -111,7 +111,7 @@ AWS에 묶인 것은 `infra/aws`와, 스크립트에서 `aws`를 부르는 세 �
 2. Parameter Store에서 `/tieout/secret/` 값을 지운다.
 3. CloudFormation에서 `tieout-bootstrap` 스택을 지운다.
 4. S3에서 `tieout-state-계정번호`를 비우고 지운다. 실수로 지우지 않게 스택이 남겨 둔다.
-5. 저장소 변수 `AWS_ROLE_ARN`과 Gemini, 로그인 앱의 키를 지운다.
+5. 저장소 비밀 값 `AWS_ROLE_ARN`과 Gemini, 로그인 앱의 키를 지운다.
 
 ## 공개하기 전에
 
