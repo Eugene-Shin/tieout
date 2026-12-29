@@ -16,6 +16,7 @@ from training import grpo, rollout
 from training.grpo import main, read_tokenizer
 from training.rollout import Answers, VllmRollout
 
+ADAPTER_REQUEST = rollout.adapter_request
 PROMPT_A = [{"role": "user", "content": "가"}]
 PROMPT_B = [{"role": "user", "content": "나"}]
 
@@ -91,7 +92,7 @@ def test_a_new_adapter_is_sent_after_each_step(tmp_path: Path) -> None:
 
 def test_each_step_gets_its_own_lora_number(tmp_path: Path) -> None:
     pytest.importorskip("vllm")
-    first, second = (rollout.adapter_request(tmp_path, step) for step in (0, 1))
+    first, second = (ADAPTER_REQUEST(tmp_path, step) for step in (0, 1))
     assert first.lora_int_id != second.lora_int_id
 
 

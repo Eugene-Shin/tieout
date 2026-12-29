@@ -111,7 +111,7 @@ def start_vllm(
     max_model_len: int, memory: float, stop_ids: Sequence[int], *, lora: bool = True
 ) -> tuple[Generate, Callable[[], None], Callable[[], None]]:
     """학습 모델보다 먼저 올린다. vLLM은 시작할 때 비어 있는 GPU 메모리로 KV 캐시 크기를 정한다."""
-    from trl.import_utils import ensure_master_addr_port
+    from trl.trainer.utils import ensure_master_addr_port
     from vllm import LLM, SamplingParams
 
     # 엔진을 별도 프로세스로 띄우지 않고 이 프로세스에서 돌린다(TRL colocate와 같은 방식).
