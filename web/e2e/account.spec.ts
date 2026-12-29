@@ -27,6 +27,21 @@ for (const next of ["https://example.com", "//example.com", "/\\example.com", "/
   });
 }
 
+test("운영자의 알림을 모든 화면 위에 글자로 보인다", async ({ page, api }) => {
+  const notices = [
+    { id: 1, title: "2027년 2월 1일부터 이용약관이 바뀝니다.", body: "바뀌는 내용: <b>제11조</b>", link: "/terms" },
+    { id: 2, title: "이용이 제한되었습니다.", body: "문의처로 이의를 제기할 수 있습니다.", link: null },
+  ];
+  api.session({ ...ANONYMOUS, notices });
+  await page.goto("/rules");
+  const shown = page.getByRole("region", { name: "알림" });
+  await expect(shown.getByRole("paragraph")).toHaveCount(2);
+  await expect(shown).toContainText("<b>제11조</b>");
+  await shown.getByRole("link", { name: "자세히 보기" }).click();
+  await expect(page).toHaveURL(/\/terms/);
+  await expect(shown).toBeVisible();
+});
+
 test("로그인하지 않으면 목록과 계정은 로그인 화면으로 보낸다", async ({ page }) => {
   await page.goto("/list");
   await expect(page).toHaveURL(/\/login\?next=\/list/);

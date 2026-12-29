@@ -47,6 +47,7 @@ class AccountController {
     private final Drafts drafts;
     private final Asker asker;
     private final Consents consents;
+    private final Notices notices;
     private final FindByIndexNameSessionRepository<? extends Session> sessions;
 
     AccountController(Accounts accounts, LoginSettings settings, LoginHandler handler, Unlinker unlinker,
@@ -54,7 +55,7 @@ class AccountController {
             @Value("${tieout.draft-analysis}") boolean draftAnalysis,
             @Value("${tieout.apps}") boolean appsOpen, @Value("${tieout.server-location}") String location,
             Connections connections, Drafts drafts, Asker asker, Consents consents,
-            FindByIndexNameSessionRepository<? extends Session> sessions) {
+            Notices notices, FindByIndexNameSessionRepository<? extends Session> sessions) {
         this.accounts = accounts;
         this.settings = settings;
         this.handler = handler;
@@ -70,6 +71,7 @@ class AccountController {
         this.drafts = drafts;
         this.asker = asker;
         this.consents = consents;
+        this.notices = notices;
         this.sessions = sessions;
     }
 
@@ -84,13 +86,14 @@ class AccountController {
      * @param draftAnalysis 공시 전 파일도 동의하면 AI로 분석하는지
      * @param serverLocation 올린 파일이 전송되는 서버가 있는 곳. 적지 않았으면 null
      * @param appsOpen AI 앱을 계정에 연결할 수 있는지
+     * @param notices 화면 위에 띄울 알림
      * @param reports 지금 받는 보고서
      * @param code 오늘 남은 검증
      * @param model 오늘 남은 AI 분석. 로그인하지 않았으면 null
      */
     record SessionView(List<Login> logins, List<Provider> providers, Provider pending, boolean modelReady,
             String modelProvider, boolean draftAnalysis, boolean appsOpen, String serverLocation,
-            Set<ReportType> reports, Usage code, Usage model) {
+            List<Notices.Notice> notices, Set<ReportType> reports, Usage code, Usage model) {
     }
 
     /** 로그인 서비스에 연결 해제를 알리지 못한 것들. */
@@ -101,11 +104,14 @@ class AccountController {
     SessionView session(@AuthenticationPrincipal UUID account, HttpServletRequest request) {
         Provider pending = LoginAttempt.pending(request).map(Identity::provider).orElse(null);
         String provider = limits.model().provider().isBlank() ? null : limits.model().provider();
+        List<Notices.Notice> shown = notices.shown(account);
         return account == null
                 ? new SessionView(null, settings.providers(), pending, budget.isOpen(), provider,
-                        draftAnalysis, appsOpen, location, limits.reports(), visitors.of(request), null)
+                        draftAnalysis, appsOpen, location, shown, limits.reports(),
+                        visitors.of(request), null)
                 : new SessionView(accounts.logins(account), settings.providers(), null, budget.isOpen(), provider,
-                        draftAnalysis, appsOpen, location, limits.reports(), usage.code(account), usage.model(account));
+                        draftAnalysis, appsOpen, location, shown, limits.reports(),
+                        usage.code(account), usage.model(account));
     }
 
     /** 처음 보는 로그인으로 새 계정을 만든다. terms는 동의한 이용약관의 버전. */
