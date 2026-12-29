@@ -1,0 +1,27 @@
+# 한 달에 한 번 묶어서 올린다. 보안 수정은 저장소 설정에서 켜면 바로 올라온다.
+version: 2
+updates:
+  - package-ecosystem: uv
+    directory: /
+    schedule: {interval: monthly, time: "20:00", timezone: Asia/Seoul}
+    commit-message: {prefix: "[Chore] "}
+    groups:
+      all: {patterns: ["*"]}
+  - package-ecosystem: gradle
+    directory: /api
+    schedule: {interval: monthly, time: "20:00", timezone: Asia/Seoul}
+    commit-message: {prefix: "[Chore] "}
+    groups:
+      all: {patterns: ["*"]}
+  - package-ecosystem: npm
+    directory: /web
+    schedule: {interval: monthly, time: "20:00", timezone: Asia/Seoul}
+    commit-message: {prefix: "[Chore] "}
+    groups:
+      all: {patterns: ["*"]}
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: {interval: monthly, time: "20:00", timezone: Asia/Seoul}
+    commit-message: {prefix: "[Chore] "}
+    groups:
+      all: {patterns: ["*"]}
