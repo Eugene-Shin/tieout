@@ -2,9 +2,11 @@ package tieout.security;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestResolver;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
@@ -14,6 +16,20 @@ import tieout.account.LoginHandler;
 
 @Configuration
 class SecurityConfig {
+
+    /** MCP는 쿠키를 보지 않고 앱이 보낸 토큰만 본다(McpController). 그래서 세션도 CSRF 확인도 없다. */
+    @Bean
+    @Order(2)
+    SecurityFilterChain mcp(HttpSecurity http) throws Exception {
+        return http
+                .securityMatcher("/mcp")
+                .authorizeHttpRequests(requests -> requests.anyRequest().permitAll())
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .requestCache(cache -> cache.disable())
+                .csrf(csrf -> csrf.disable())
+                .logout(logout -> logout.disable())
+                .build();
+    }
 
     @Bean
     SecurityFilterChain api(HttpSecurity http, OAuth2AuthorizationRequestResolver loginStart, LoginHandler login)

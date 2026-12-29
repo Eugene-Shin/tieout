@@ -8,7 +8,7 @@ import jakarta.validation.constraints.Size;
 import tieout.ReportType;
 
 /** 검증할 공시 하나. 접수번호만 적거나, 회사와 사업연도와 보고서를 적는다. withModel은 AI 분석까지 할지이고, 적지 않으면 하지 않는다. */
-record Target(
+public record Target(
         @Pattern(regexp = "\\d{14}", message = "접수번호는 숫자 14자리입니다.") String rceptNo,
         @Size(max = 100) String company,
         @Pattern(regexp = "\\d{8}") String corpCode,

@@ -23,4 +23,14 @@
     <Class name="tieout.connect.HashedAuthorizations"/>
     <Bug pattern="UNSAFE_HASH_EQUALS"/>
   </Match>
+  <!-- /mcp만 끈다. 쿠키를 보지 않아 다른 사이트가 이용자 대신 요청할 수 없다. -->
+  <Match>
+    <Class name="tieout.security.SecurityConfig"/>
+    <Bug pattern="SPRING_CSRF_PROTECTION_DISABLED"/>
+  </Match>
+  <!-- 세션 번호를 바꾸는 것이 하는 일이다. -->
+  <Match>
+    <Class name="tieout.account.AccountController"/>
+    <Bug pattern="RV_RETURN_VALUE_IGNORED_NO_SIDE_EFFECT"/>
+  </Match>
 </FindBugsFilter>

@@ -25,6 +25,7 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-security-oauth2-client")
     implementation("org.springframework.security:spring-security-oauth2-authorization-server")
     implementation("org.apache.httpcomponents.client5:httpclient5")
+    implementation("io.modelcontextprotocol.sdk:mcp:2.2.1")
     implementation("org.springframework.boot:spring-boot-starter-session-jdbc")
     implementation("org.springframework.boot:spring-boot-starter-restclient")
     implementation("org.springframework.boot:spring-boot-starter-jdbc")
