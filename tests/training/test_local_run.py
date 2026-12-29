@@ -188,6 +188,7 @@ def test_the_main_run_continues_where_it_stopped(machine: Machine) -> None:
     machine.python("")
     assert machine.run("main").returncode == 0
     assert [line.split()[2] for line in machine.called().splitlines()] == [
+        "training.preflight",
         "training.grpo",
         "training.sample",
     ]
@@ -292,6 +293,16 @@ def test_the_packed_folder_is_enough_to_build_the_prompts(tmp_path: Path) -> Non
         "    p.messages(), score(p, '{}')\n"
     )
     subprocess.run([sys.executable, "-c", code], cwd=moved, check=True)  # noqa: S603
+
+
+def test_nothing_runs_on_the_gpu_when_a_package_name_is_missing(machine: Machine) -> None:
+    machine.python('[[ "$*" == *training.preflight* ]] && { echo "rollout.py:114 없음"; exit 1; }')
+    result = machine.run()
+    assert result.returncode != 0
+    assert "rollout.py:114 없음" in result.stdout
+    assert "결과 파일을 보내 주세요" in result.stdout
+    assert machine.done() == ["install"]
+    assert (machine.windows / "result.zip").exists()
 
 
 def test_packages_are_installed_again_only_when_the_lock_changes(machine: Machine) -> None:

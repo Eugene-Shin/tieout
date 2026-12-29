@@ -201,6 +201,9 @@ lock=$(cat pyproject.toml uv.lock 2> /dev/null | sha256sum | cut -c 1-16)
 [[ $(cat state/install.done 2> /dev/null) == "$lock" ]] || rm -f state/install.done
 stage install 2h bash -c install || exit 1
 echo "$lock" > state/install.done
+# 함수 안에서 가져오는 이름은 GPU 단계를 시작해야 실행된다. 패키지 버전과 맞지 않으면 미리 멈춘다.
+$PY training.preflight > result/preflight.log 2>&1 ||
+  { cat result/preflight.log; stop "설치된 패키지에 학습 코드가 쓰는 이름이 없습니다. 결과 파일을 보내 주세요."; }
 
 pilot() {
   stage download-26b 12h bash -c "download $MODEL" || return
