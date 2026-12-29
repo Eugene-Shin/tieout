@@ -1,5 +1,6 @@
 package tieout.security;
 
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
@@ -16,6 +17,24 @@ import tieout.account.LoginHandler;
 
 @Configuration
 class SecurityConfig {
+
+    /** 앱 연결을 열기 전에는 앱이 쓰는 주소를 모두 없는 것처럼 답한다. 로그인에 쓰는 주소는 그대로다. */
+    @Bean
+    @Order(0)
+    @ConditionalOnProperty(name = "tieout.apps", havingValue = "false")
+    SecurityFilterChain closedApps(HttpSecurity http) throws Exception {
+        return http
+                .securityMatcher("/mcp", "/mcp/**", "/oauth2/authorize", "/oauth2/token", "/oauth2/revoke",
+                        "/.well-known/**", "/api/connect", "/api/drafts/**")
+                .authorizeHttpRequests(requests -> requests.anyRequest().denyAll())
+                .exceptionHandling(errors -> errors
+                        .authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.NOT_FOUND))
+                        .accessDeniedHandler((request, response, error) ->
+                                response.setStatus(HttpStatus.NOT_FOUND.value())))
+                .requestCache(cache -> cache.disable())
+                .csrf(csrf -> csrf.disable())
+                .build();
+    }
 
     /** MCP는 쿠키를 보지 않고 앱이 보낸 토큰만 본다(McpController). 그래서 세션도 CSRF 확인도 없다. */
     @Bean

@@ -18,6 +18,8 @@ export interface Session {
   modelReady: boolean;
   /** AI 분석을 하면 공시 내용을 받는 외부 회사. */
   modelProvider: string | null;
+  /** AI 앱을 계정에 연결할 수 있는지. */
+  appsOpen: boolean;
   reports: ReportType[];
   code: Usage;
   model: Usage | null;
