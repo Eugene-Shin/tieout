@@ -129,6 +129,13 @@ def test_tables_that_cannot_be_judged(
     assert (found.verdict, found.reason, found.total_label) == (UNKNOWN, FEW, "주석 표 1개")
 
 
+def test_profit_of_the_owners_is_used(tmp_path: Path) -> None:
+    """주당이익을 계산하는 주석에는 지배주주의 당기순이익이 첫 줄에 있다."""
+    profit = [("지배주주당기순이익", "7,253,791,604", "8,512,340,217")]
+    (found,) = _verify(tmp_path, profit, "천원", statement=profit, audit=profit)
+    assert (found.verdict, found.cause) == (POSSIBLE, Cause.UNIT)
+
+
 def test_unread_note_tables_are_counted(tmp_path: Path) -> None:
     (found,) = _verify(tmp_path, DEBT, "USD")
     assert (found.total_label, found.reason) == ("주석 표 1개", "금액 단위를 알 수 없음: USD")

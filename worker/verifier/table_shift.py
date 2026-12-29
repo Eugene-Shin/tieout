@@ -11,6 +11,7 @@ from decimal import Decimal
 
 from worker.parsing.audited import YEARS, AuditedRow, AuditedStatements
 from worker.parsing.statements import FilingStatements
+from worker.parsing.table import PER_SHARE
 from worker.verifier.audited_table import (
     OPPOSITE,
     Pair,
@@ -217,7 +218,7 @@ def _shown(table: Table, year: int) -> list[Pair]:
         if (found := pair.years.get(year))
         and found.printed.value
         and found.audited.value
-        and "주당" not in pair.printed.label
+        and not PER_SHARE.search(pair.printed.label)
     ]
 
 

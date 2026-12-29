@@ -124,6 +124,12 @@ def test_earnings_per_share_do_not_count(tmp_path: Path) -> None:
     assert [f.verdict for f in found] == [UNKNOWN, UNKNOWN]
 
 
+def test_profit_of_the_owners_counts(tmp_path: Path) -> None:
+    rows = [("지배주주당기순이익", "610,250", "512,340"), *ASSETS[1:]]
+    found = _units(_filing(tmp_path, rows, rows, "천원"))
+    assert [f.verdict for f in found] == [POSSIBLE, POSSIBLE]
+
+
 def test_missing_document_is_not_verifiable() -> None:
     (found,) = verify_statement_units(UNIT, None, None)
     assert found.verdict is UNKNOWN
