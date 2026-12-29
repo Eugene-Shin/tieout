@@ -4,7 +4,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import tieout.Limits;
 
-/** 이번 달 GPU 지출. 한도에 닿으면 AI 분석만 멈추고 코드 검증은 계속한다. */
+/** 이번 달 GPU 지출과 오늘 받은 AI 분석의 수. 한도에 닿으면 AI 분석만 멈추고 코드 검증은 계속한다. */
 @Repository
 public class ModelBudget {
 
@@ -24,8 +24,23 @@ public class ModelBudget {
         return isOpen();
     }
 
-    /** 이미 쓴 시간에, 받아 두고 아직 끝나지 않은 분석이 쓸 시간을 어림해 더한다. */
     public boolean isOpen() {
+        return isWithinSpending() && countToday() < limits.daily();
+    }
+
+    /** 저장된 AI 분석을 다시 연 것은 세지 않는다. */
+    private int countToday() {
+        return jdbc.sql("""
+                SELECT count(*) FROM request
+                WHERE with_model AND created_at >= date_trunc('day', now(), 'Asia/Seoul')
+                    AND (state IN ('QUEUED', 'RUNNING') OR model_used)
+                """)
+                .query(Integer.class)
+                .single();
+    }
+
+    /** 이미 쓴 시간에, 받아 두고 아직 끝나지 않은 분석이 쓸 시간을 어림해 더한다. */
+    private boolean isWithinSpending() {
         double seconds = jdbc.sql("""
                 SELECT (SELECT coalesce(sum(seconds), 0) FROM model_usage
                         WHERE day >= date_trunc('month', now() AT TIME ZONE 'Asia/Seoul'))

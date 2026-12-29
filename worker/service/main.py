@@ -20,6 +20,7 @@ from uuid import UUID
 import psycopg
 
 from worker.collectors.opendart import KST, DartError, OpenDartClient
+from worker.harness.model import load_endpoints
 from worker.harness.pipeline import ROOT
 from worker.service import sandbox
 from worker.service.catalog import to_catalog
@@ -37,6 +38,10 @@ _KEPT_DAYS = 7
 _CRASHED = "검증을 끝내지 못했습니다. 잠시 뒤 다시 시도해 주세요."
 _UNREADABLE = "원본 파일의 재무제표를 읽지 못했습니다."
 _MODEL_FAILED = "AI 분석을 끝내지 못했습니다. 코드로 검증한 결과만 보여 드립니다."
+_MODEL_LIMITED = (
+    "AI 분석의 하루 사용량이 모두 차서 끝내지 못했습니다. 내일 다시 분석해 주세요. "
+    "코드로 검증한 결과만 보여 드립니다."
+)
 
 
 class Worker:
@@ -167,7 +172,8 @@ class Worker:
         outcome = self._verify(Job(fetched.xbrl, fetched.body, self._model))
         if outcome.model_failed:
             # 일부만 물은 결과를 저장하면 다음 사람도 그 결과를 보게 된다.
-            self._store.finish_model(request, None, outcome.model_seconds, _MODEL_FAILED)
+            message = _MODEL_LIMITED if outcome.model_limited else _MODEL_FAILED
+            self._store.finish_model(request, None, outcome.model_seconds, message)
             return
         saved = self._save(request.rcept_no, self._model, outcome)
         self._store.finish_model(request, saved, outcome.model_seconds, None)
@@ -198,6 +204,12 @@ def engine_digest(root: Path = ROOT) -> str:
     return digest.hexdigest()[:16]
 
 
+def check_notice(model: str | None) -> None:
+    """공시 내용이 외부로 나가는데 화면에 알리지 않는 일이 없게 한다."""
+    if model and load_endpoints()[model].external and not os.environ.get("TIEOUT_MODEL_PROVIDER"):
+        raise ValueError(f"{model}은 외부 서버다. TIEOUT_MODEL_PROVIDER에 받는 회사를 적는다")
+
+
 def main() -> int:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     # 비어 있으면 PGHOST 같은 PostgreSQL의 환경 변수를 쓴다.
@@ -207,6 +219,7 @@ def main() -> int:
     model = os.environ.get("TIEOUT_MODEL") or None
     dart = OpenDartClient(os.environ["OPENDART_API_KEY"], cache)
     engine = engine_digest()
+    check_notice(model)
     open_reports()  # 설정이 틀렸으면 요청을 받기 전에 멈춘다.
     stop = threading.Event()
     for number in (signal.SIGTERM, signal.SIGINT):

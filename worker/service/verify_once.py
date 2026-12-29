@@ -11,7 +11,7 @@ from typing import Any
 
 from worker.harness.explain import Attempt, State
 from worker.harness.link import LinkState
-from worker.harness.model import ChatModel, Endpoint, load_endpoints
+from worker.harness.model import DAILY_LIMIT, ChatModel, Endpoint, load_endpoints
 from worker.harness.pipeline import ROOT, Gap, Verification, verify_filing
 from worker.harness.trace import Trace
 from worker.parsing.document import DocumentFormatError
@@ -65,13 +65,15 @@ def _verify(arguments: dict[str, Any]) -> dict[str, Any]:
     body = Path(arguments["body"]) if arguments["body"] else None
     found = verify_filing(Path(arguments["xbrl"]), body, trace, model)
     attempts = list(_attempts(found))
+    failures = [e.reason for e in found.explanations.values() if e.state is State.FAILED]
+    failures += [link.reason for link in found.links if link.state is LinkState.FAILED]
     return {
         "result": to_json(found, load_rules(ROOT), model=name),
         "traceId": trace.id,
         "trace": trace.dumps(),
         "modelSeconds": sum(attempt.reply.seconds for attempt in attempts),
-        "modelFailed": any(e.state is State.FAILED for e in found.explanations.values())
-        or any(link.state is LinkState.FAILED for link in found.links),
+        "modelFailed": bool(failures),
+        "modelLimited": DAILY_LIMIT in failures,
     }
 
 

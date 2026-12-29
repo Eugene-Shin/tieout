@@ -65,6 +65,8 @@ class Outcome:
     model_failed: bool
     # 올린 파일에서 찾지 못한 것(pipeline.Gap). 파일의 내용은 없다.
     gaps: tuple[str, ...] = ()
+    # 묻지 못한 까닭이 모델 서버의 하루 한도인지.
+    model_limited: bool = False
 
 
 def verify(job: Job) -> Outcome:
@@ -108,4 +110,5 @@ def verify(job: Job) -> Outcome:
         model_seconds=output["modelSeconds"],
         model_failed=output["modelFailed"],
         gaps=tuple(output.get("gaps", ())),
+        model_limited=output.get("modelLimited", False),
     )

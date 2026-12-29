@@ -11,6 +11,7 @@ import { CompanyInput } from "./CompanyInput";
 import { FileForm } from "./FileForm";
 import { useSession } from "./SessionProvider";
 import { Tabs } from "./Tabs";
+import { TestNotice } from "./TestNotice";
 
 type Tab = "one" | "many" | "file";
 type Mode = "company" | "number";
@@ -166,6 +167,7 @@ function One({ thisYear, counts }: { thisYear: number; counts: { issues: number;
           />
         </label>
       )}
+      <TestNotice />
       <button type="submit" className="primary" disabled={sending}>
         검증하기
       </button>
@@ -292,6 +294,7 @@ function Many({ thisYear }: { thisYear: number }) {
         </label>
       )}
       {mode === "company" && fields(!names)}
+      <TestNotice />
       <button type="submit" className="primary" disabled={!lines.length || sending}>
         <span className="num">{lines.length}</span>건 검증하기
       </button>

@@ -27,6 +27,7 @@ import { Matrix } from "./Matrix";
 import { useSession } from "./SessionProvider";
 import { Tabs } from "./Tabs";
 import { useRules } from "./useRules";
+import { TestNotice } from "./TestNotice";
 
 type Tab = "issues" | "matrix" | "unverifiable";
 
@@ -146,6 +147,7 @@ export function ResultView({ result, info }: { result: Result; info: ResultInfo 
             {problem}
           </p>
         )}
+        {info.canAnalyze && session?.modelReady && <TestNotice className="result-note" />}
         {info.note && <p className="result-note">{info.note}</p>}
         {result.newYear && (
           <p className="result-note">

@@ -16,6 +16,8 @@ export interface Session {
   /** 처음 보는 로그인이라 새 계정을 만들지 연결할지 고르는 중이다. */
   pending: Provider | null;
   modelReady: boolean;
+  /** AI 분석을 하면 공시 내용을 받는 외부 회사. */
+  modelProvider: string | null;
   reports: ReportType[];
   code: Usage;
   model: Usage | null;

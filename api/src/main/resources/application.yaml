@@ -73,6 +73,10 @@ tieout:
     hourly-usd: ${TIEOUT_MODEL_HOURLY_USD:1.22}
     # 아직 끝나지 않은 분석 하나가 쓸 시간의 어림값.
     expected-seconds: ${TIEOUT_MODEL_EXPECTED_SECONDS:120}
+    # 서비스 전체에서 하루에 받는 AI 분석의 수. 하루 요청 수가 정해진 API를 쓸 때 줄인다.
+    daily: ${TIEOUT_MODEL_DAILY:1000}
+    # 외부 회사의 모델을 쓰면 그 회사의 이름. 화면이 공시 내용이 어디로 전송되는지 알린다.
+    provider: ${TIEOUT_MODEL_PROVIDER:}
   # 공시 전 파일을 여는 서버(python -m worker.service.upload).
   reader-url: ${TIEOUT_READER_URL:http://localhost:8090}
   login:

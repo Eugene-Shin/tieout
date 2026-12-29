@@ -80,6 +80,17 @@ test("로그인하지 않고 AI 분석을 누르면 안내하고, 로그인하�
   ]);
 });
 
+test("외부 모델을 쓰면 AI 분석을 누르기 전에 어디로 전송되는지 알린다", async ({ page, api }) => {
+  api.session({ ...ANONYMOUS, modelProvider: "Google" });
+  api
+    .on(`GET ${FILING}`, () => ({ ...verification(), title: "사업보고서" }))
+    .on(`GET ${FILING}/result`, () => CODE_RESULT);
+  await page.goto("/filings/20260318000001");
+  await expect(page.locator(".result-note").getByText(/외부\(Google\)로 전송/)).toBeVisible();
+  await page.getByRole("button", { name: "AI 분석하기" }).click();
+  await expect(page.getByRole("dialog").getByText(/외부\(Google\)로 전송/)).toBeVisible();
+});
+
 test("AI 추론 서버가 꺼져 있으면 AI 분석을 권하지 않는다", async ({ page, api }) => {
   api
     .session({ ...ANONYMOUS, modelReady: false })

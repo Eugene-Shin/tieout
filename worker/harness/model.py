@@ -1,6 +1,7 @@
 """OpenAI 호환 서버의 모델을 부른다. 어떤 모델을 쓸지는 models.yaml이 정한다."""
 
 import os
+import re
 import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
@@ -11,14 +12,24 @@ import httpx
 import yaml
 from pydantic import BaseModel, ConfigDict
 
+DAILY_LIMIT = "모델 서버의 하루 한도를 모두 씀"
 MODELS_FILE = Path(__file__).with_name("models.yaml")
-_MAX_ATTEMPTS = 3
+# 다시 묻기 전에 기다리는 가장 긴 시간. 분당 한도는 1분이면 풀린다.
+_LONGEST_WAIT = 65.0
+_RETRY_AFTER = re.compile(r'(?:retry in |"retryDelay":\s*")([\d.]+)s')
+# Gemini의 OpenAI 호환 주소는 생각한 글을 답 앞에 붙여 보내기도 한다. 답이 아니라 떼어 낸다.
+_THOUGHT = re.compile(r"\A\s*<thought>.*?(?:</thought>|\Z)", re.DOTALL)
+_PER_DAY = re.compile(r"PerDay|per day")
 # 생각이 길면 답 하나에 몇 분이 걸린다.
 _TIMEOUT = httpx.Timeout(600, connect=15)
 
 
 class ModelError(Exception):
     """모델에서 답을 받지 못했다. 메시지에 보낸 내용을 담지 않는다."""
+
+
+class DailyLimitError(ModelError):
+    """모델 서버의 하루 한도를 모두 썼다. 기다려도 오늘은 풀리지 않는다."""
 
 
 class Endpoint(BaseModel):
@@ -31,6 +42,8 @@ class Endpoint(BaseModel):
     # 인증키가 든 환경 변수의 이름.
     key_env: str | None = None
     external: bool = False
+    # 붐비거나 분당 한도에 걸렸을 때 처음까지 합해 몇 번 묻는지.
+    max_attempts: int = 3
     # 요청에 그대로 더하는 값.
     options: dict[str, Any] = {}
 
@@ -79,15 +92,22 @@ class ChatModel:
             **self.endpoint.options,
         }
         problem = ""
-        for attempt in range(_MAX_ATTEMPTS):
+        wait = 0.0
+        for attempt in range(self.endpoint.max_attempts):
             if attempt:
-                self._sleep(5.0 * 2**attempt)
+                self._sleep(min(max(5.0 * 2**attempt, wait), _LONGEST_WAIT))
+                wait = 0.0
             started = time.monotonic()
             try:
                 response = self._http.post(self.endpoint.url, headers=self._headers, json=body)
             except httpx.TransportError as error:
                 problem = type(error).__name__
                 continue
+            if response.status_code == 429:
+                if _PER_DAY.search(response.text):
+                    raise DailyLimitError(DAILY_LIMIT)
+                if told := _RETRY_AFTER.search(response.text):
+                    wait = float(told[1]) + 1
             if response.status_code == 429 or response.status_code >= 500:
                 problem = f"HTTP {response.status_code}"
                 continue
@@ -99,13 +119,13 @@ class ChatModel:
                 return reply
             # 업체 쪽 오류는 HTTP 200에 error만 담겨 오기도 한다.
             problem = "답이 없는 응답"
-        raise ModelError(f"{_MAX_ATTEMPTS}번 실패 ({problem})")
+        raise ModelError(f"{self.endpoint.max_attempts}번 실패 ({problem})")
 
     def _read(self, response: httpx.Response, seconds: float) -> Reply | None:
         try:
             body = response.json()
             choice = body["choices"][0]
-            content = choice["message"].get("content") or ""
+            content = _THOUGHT.sub("", choice["message"].get("content") or "")
         except (ValueError, LookupError, TypeError, AttributeError):
             return None
         return Reply(

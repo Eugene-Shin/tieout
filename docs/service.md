@@ -30,7 +30,12 @@
 
 - `TIEOUT_MODEL`과 `TIEOUT_MODEL_URL`, `TIEOUT_MODEL_KEY`를 넣고 `TIEOUT_MODEL_MONTHLY_USD`를 0보다 크게 두어야 켜진다.
 - 한 달 지출은 `TIEOUT_MODEL_HOURLY_USD`(GPU 한 시간 값)에 모델이 돈 시간을 곱해 센다. GPU를 켜 둔 채 놀린 시간은 세지 않으므로, GPU를 빌린 곳에도 지출 한도를 건다.
-- 모델 서버는 워커의 주소에서만 닿게 막고 인증키를 건다.
+- 한도와 안내에 쓰는 이름
+  - `TIEOUT_MODEL_DAILY`: 서비스 전체에서 하루에 받는 AI 분석의 수. 적지 않으면 1,000건이다.
+  - `TIEOUT_MODEL_PROVIDER`: 공시 내용을 받는 외부 회사의 이름. 화면에 "테스트 중"이라는 말과 함께 어디로 전송되는지 나온다. `models.yaml`에 `external: true`인 모델인데 비어 있으면 워커가 켜지지 않는다.
+- 무료 Gemini API로 띄울 때: `TIEOUT_MODEL=gemma-4-26b-a4b-gemini`, `TIEOUT_MODEL_KEY=키`, `TIEOUT_MODEL_PROVIDER=Google`, `TIEOUT_MODEL_HOURLY_USD=0`, `TIEOUT_MODEL_MONTHLY_USD=1`. `TIEOUT_MODEL_URL`은 비운다. 돈이 들지 않아 지출 한도로는 막히지 않으므로 `TIEOUT_MODEL_DAILY`를 정한다.
+- 모델 서버가 붐비거나 분당 한도에 걸리면 워커가 서버가 알려 준 시간만큼 기다렸다가 다시 묻는다. 서버의 하루 한도가 차면 기다리지 않고 코드 검증 결과만 보여 주며, 그 계정의 하루 횟수에서 빼지 않는다.
+- 직접 띄운 모델 서버는 워커의 주소에서만 닿게 막고 인증키를 건다.
 
 ## 운영
 

@@ -115,3 +115,24 @@ test("규칙마다 근거 문서를 보인다", async ({ page, api }) => {
   await page.goto("/rules");
   await expect(page.getByRole("heading", { level: 1 })).toContainText("규칙");
 });
+
+test("외부 모델을 쓰는 동안 공시 내용이 어디로 전송되는지 알린다", async ({ page, api }) => {
+  api.session({ ...MEMBER, modelProvider: "Google" });
+  await page.goto("/");
+  await expect(page.getByText("테스트 중인 서비스입니다.")).toBeVisible();
+  await expect(page.getByText(/외부\(Google\)로 전송/)).toBeVisible();
+  await page.getByRole("button", { name: "여러 건" }).click();
+  await expect(page.getByText(/외부\(Google\)로 전송/)).toBeVisible();
+  api.session(MEMBER);
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: "검증하기" })).toBeVisible();
+  await expect(page.getByText("테스트 중인 서비스입니다.")).toHaveCount(0);
+});
+
+test("첫 화면에서 이용약관을 연다", async ({ page, api }) => {
+  api.session({ ...ANONYMOUS, modelProvider: "Google" });
+  await page.goto("/");
+  await page.getByRole("link", { name: "이용약관" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("이용약관");
+  await expect(page.getByText("만 18세 이상")).toBeVisible();
+});
