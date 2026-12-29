@@ -174,6 +174,7 @@ for (const detailed of [false, true]) {
     await expect(page.getByText("그 앱을 만든 회사로 넘어갑니다.")).toBeVisible();
     if (detailed) await box.check();
     await page.locator("input[type=file]").setInputFiles({ name: "xbrl.zip", mimeType: "application/zip", buffer: Buffer.from("PK") });
+  await page.getByLabel("위 내용을 확인했습니다.").check();
     // 보내는 동안 바꾸면 앱이 받은 것과 화면의 설명이 달라진다.
     await page.route(`**/api/drafts/${DRAFT}?**`, async (route) => {
       await expect(box).toBeDisabled();

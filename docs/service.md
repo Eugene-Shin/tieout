@@ -44,6 +44,7 @@
 
 - 올리기: `git pull && docker compose up -d --build`. DB 구조는 `api`가 켜질 때 바꾼다. 처리하던 검증은 새 워커가 다시 잡는다.
 - AI 앱 연결(MCP)은 `TIEOUT_APPS=true`일 때만 열린다. 적지 않으면 `/mcp`와 앱이 쓰는 인가 주소가 모두 404로 답하고 계정 화면에도 보이지 않는다.
+- `TIEOUT_SERVER_LOCATION`에 서버가 있는 곳을 적는다(예: `호주 시드니`). 공시 전 파일을 올리기 전에 어디로 전송되는지 알리고, 확인란을 체크해야 올릴 수 있다. 서버를 옮기면 함께 바꾼다.
 - 받는 보고서를 줄이려면 `TIEOUT_REPORTS`에 받을 것만 쉼표로 적는다(`ANNUAL`, `HALF`, `Q1`, `Q3`). 적지 않으면 모두 받는다.
 - 백업: `docker compose exec -T db pg_dump -U postgres -Fc tieout > tieout.dump`. 계정과 검증 결과가 들어 있으므로 서버 밖에 암호를 걸어 둔다. 받아 둔 공시(`filings`)는 다시 받을 수 있다.
 - 로그에는 공시 전 파일의 이름과 내용, 인증키를 남기지 않는다. 본문에서 찾지 못한 것이 있으면 `reader`의 로그에 무엇을 못 찾았는지 종류만 남긴다("본문에서 찾지 못함").
