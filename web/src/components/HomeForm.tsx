@@ -9,6 +9,7 @@ import { keepUploaded } from "@/lib/uploaded";
 import { useGet } from "@/lib/useGet";
 import { CompanyInput } from "./CompanyInput";
 import { FileForm } from "./FileForm";
+import { OngoingFile } from "./OngoingFile";
 import { useSession } from "./SessionProvider";
 import { Tabs } from "./Tabs";
 import { TestNotice } from "./TestNotice";
@@ -39,10 +40,11 @@ export function HomeForm({ thisYear, counts }: { thisYear: number; counts: { iss
           selected={tab}
           onSelect={setTab}
         />
+        <OngoingFile />
         {tab === "one" && <One thisYear={thisYear} counts={counts} />}
         {tab === "many" && <Many thisYear={thisYear} />}
-        {tab === "file" && <FileForm path="/api/uploads" onDone={(result) => {
-          keepUploaded(result);
+        {tab === "file" && <FileForm path="/api/uploads" onDone={(result, files) => {
+          keepUploaded({ result, files });
           router.push("/file");
         }}>
           <p style={{ wordBreak: "keep-all" }}>아직 DART에 제출하지 않은 공시 파일을 미리 검증합니다.</p>

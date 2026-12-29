@@ -65,6 +65,7 @@ class Job:
     # 전에 받아 둔 모델의 답. 같은 질문은 다시 묻지 않는다.
     answers: Mapping[str, Any] = field(default_factory=dict)
     # 무슨 파일인지 모른다. 여는 것부터 따로 띄운 프로세스에서 한다.
+    # model과 함께 주면 묻지 않고 물을 것을 모아 돌려준다.
     uploaded: tuple[Path, ...] = ()
 
 
@@ -81,6 +82,8 @@ class Outcome:
     gaps: tuple[str, ...] = ()
     # 묻지 못한 까닭이 모델 서버의 하루 한도인지.
     model_limited: bool = False
+    # 공시 전 파일에서 모은 질문({"key", "messages"}). 비어 있으면 결과가 끝난 것이다.
+    questions: tuple[Mapping[str, Any], ...] = ()
 
 
 # 검증하는 동안 나오는 소식. 물을 질문의 수({"questions"})이거나
@@ -89,7 +92,8 @@ type Listener = Callable[[Mapping[str, Any]], None]
 
 
 def verify(job: Job, listen: Listener = lambda _: None) -> Outcome:
-    names = _PASSED + (_MODEL_PASSED if job.model else ())
+    asks = job.model is not None and not job.uploaded
+    names = _PASSED + (_MODEL_PASSED if asks else ("TIEOUT_MODEL_QUESTIONS",))
     arguments = {
         "xbrl": str(job.xbrl) if job.xbrl else None,
         "body": str(job.body) if job.body else None,
@@ -101,7 +105,7 @@ def verify(job: Job, listen: Listener = lambda _: None) -> Outcome:
     started = time.monotonic()
 
     def crashed(detail: str) -> VerificationFailed:
-        spent = time.monotonic() - started if job.model else 0
+        spent = time.monotonic() - started if asks else 0
         return VerificationFailed(Reason.CRASHED, detail, spent)
 
     process = subprocess.Popen(
@@ -118,7 +122,7 @@ def verify(job: Job, listen: Listener = lambda _: None) -> Outcome:
         is_late.set()
         process.kill()
 
-    timer = threading.Timer(MODEL_TIMEOUT if job.model else CODE_TIMEOUT, stop)
+    timer = threading.Timer(MODEL_TIMEOUT if asks else CODE_TIMEOUT, stop)
     timer.start()
     output: dict[str, Any] = {}
     try:
@@ -146,6 +150,7 @@ def verify(job: Job, listen: Listener = lambda _: None) -> Outcome:
         model_failed=output["modelFailed"],
         gaps=tuple(output.get("gaps", ())),
         model_limited=output.get("modelLimited", False),
+        questions=tuple(output.get("questions", ())),
     )
 
 

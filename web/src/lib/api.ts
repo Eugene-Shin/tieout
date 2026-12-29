@@ -18,6 +18,8 @@ export interface Session {
   modelReady: boolean;
   /** AI 분석을 하면 공시 내용을 받는 외부 회사. */
   modelProvider: string | null;
+  /** 공시 전 파일도 이용자가 동의하면 AI로 분석하는지. */
+  draftAnalysis: boolean;
   /** AI 앱을 계정에 연결할 수 있는지. */
   appsOpen: boolean;
   /** 올린 파일이 전송되는 서버가 있는 곳. */
@@ -71,6 +73,22 @@ export interface Verification {
   ahead: number | null;
   /** 기다릴 때는 시작까지, 분석할 때는 끝까지 남은 시간의 어림(초). */
   secondsLeft: number | null;
+}
+
+/** 공시 전 파일의 AI 분석. */
+export interface Analysis {
+  id: string;
+  /** 같은 파일인지 알아보는 SHA-256. */
+  file: string;
+  /** 이만큼 지나면 서버에서 지운다(초). */
+  keptSeconds: number;
+  /** ANSWERED이면 파일을 다시 보내 결과를 만든다. */
+  state: "WAITING" | "RUNNING" | "ANSWERED" | "FAILED";
+  questions: number;
+  asked: number;
+  ahead: number | null;
+  secondsLeft: number | null;
+  failure: string | null;
 }
 
 export interface VerificationPage {

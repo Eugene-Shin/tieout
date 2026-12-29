@@ -11,6 +11,7 @@ from enum import StrEnum
 
 from worker.harness.explain import Attempt, Model, converse
 from worker.harness.mapping import MappingAnswer, Question, audited_titles, messages, parse, places
+from worker.harness.model import COLLECTED
 from worker.parsing.audited import AuditedStatements
 from worker.parsing.body import Statement
 from worker.parsing.model import Scope
@@ -67,7 +68,7 @@ def link_rows(
         links = []
         for index in rows:
             link = _ask(table, index, model, failure)
-            if link.state is LinkState.FAILED:
+            if link.state is LinkState.FAILED and link.reason != COLLECTED:
                 # 답하지 않는 서버에 남은 줄을 되풀이해 묻지 않는다.
                 failure = link.reason
             links.append(link)

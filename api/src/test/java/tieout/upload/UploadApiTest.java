@@ -73,6 +73,13 @@ class UploadApiTest {
     }
 
     @Test
+    void theAnalysisIsClosedUnlessItIsTurnedOn() {
+        assertThat(mvc.post().uri("/api/analyses").multipart().with(csrf())
+                .file(new MockMultipartFile("file", "a.zip", null, new byte[] {1})).param("consent", "true")
+                .with(authentication(new AccountAuthentication(UUID.randomUUID())))).hasStatus(404);
+    }
+
+    @Test
     void aFailureIsExplained() {
         willAnswer(200, "{\"failure\":\"알고 있는 형식이 아닙니다.\"}");
         assertThat(upload("a")).hasStatus(422).bodyText().contains("알고 있는 형식이 아닙니다.");

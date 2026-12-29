@@ -1,4 +1,6 @@
-import { ANONYMOUS, expect, MEMBER, problem, RESULT, test, verification } from "./api";
+import { createHash } from "node:crypto";
+import type { Page } from "@playwright/test";
+import { ANONYMOUS, CODE_RESULT, expect, type FakeApi, MEMBER, problem, RESULT, test, verification } from "./api";
 
 const JOB = `/api/verifications/${verification().id}`;
 
@@ -148,4 +150,125 @@ test("공시 전 파일은 어디로 전송되는지 확인해야 올릴 수 있
   await expect(page.getByRole("button", { name: "검증하기" })).toBeDisabled();
   await page.getByLabel("위 내용을 확인했습니다.").check();
   await expect(page.getByRole("button", { name: "검증하기" })).toBeEnabled();
+});
+
+test.describe("공시 전 파일의 AI 분석", () => {
+  const open = async (page: Page) => {
+    await page.goto("/");
+    await page.getByRole("button", { name: "공시 전 파일" }).click();
+    await page.locator("input[type=file]").setInputFiles({ name: "xbrl.zip", mimeType: "application/zip", buffer: Buffer.from("PK") });
+    await page.getByLabel("위 내용을 확인했습니다.").check();
+    await page.getByRole("button", { name: "검증하기" }).click();
+  };
+  const sha = (text: string) => createHash("sha256").update(text).digest("hex");
+  const STATUS = { id: "a1", file: sha(sha("PK")), keptSeconds: 80_000, state: "RUNNING", questions: 8, asked: 3, ahead: 0, secondsLeft: 200, failure: null };
+  const posts = (api: FakeApi) => api.sent.filter((sent) => sent.path === "/api/analyses").length;
+  const google = { ...MEMBER, modelProvider: "Google", draftAnalysis: true };
+  const agree = async (page: Page) => {
+    await page.getByRole("button", { name: "AI 분석하기" }).click();
+    await page.getByLabel(/Google 전송에 동의합니다/).check();
+    await page.getByRole("button", { name: "동의하고 분석하기" }).click();
+  };
+
+  test("동의해야 보내고, 답이 모이면 결과를 보인 뒤 지운다", async ({ page, api }) => {
+    let status: object = STATUS;
+    let result: object = { id: "a1" };
+    api.session(google).on("GET /api/analyses", () => ({ analysis: null })).on("DELETE /api/analyses/a1", () => undefined);
+    api.on("POST /api/uploads", () => CODE_RESULT).on("POST /api/analyses", () => result).on("GET /api/analyses/a1", () => status);
+    await open(page);
+    await page.getByRole("button", { name: "AI 분석하기" }).click();
+    await expect(page.getByText("AI 분석을 시작하면 파일 내용이 Google로 전송됩니다.")).toBeVisible();
+    await expect(page.getByRole("button", { name: "동의하고 분석하기" })).toBeDisabled();
+    await page.getByRole("button", { name: "코드 검증 결과만 보기" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    expect(posts(api)).toBe(0);
+    await agree(page);
+    await expect(page.getByText(/질문 8개 중 3개 완료.*화면을 닫아도 계속되고/)).toBeVisible();
+    status = { ...STATUS, state: "ANSWERED" };
+    result = { result: RESULT };
+    await expect(page.getByText("AI 분석 포함")).toBeVisible();
+    await expect(page.getByRole("button", { name: /분석/ })).toHaveCount(0);
+    expect(posts(api)).toBe(2);
+    await expect.poll(() => api.sent.at(-1)).toMatchObject({ method: "DELETE", path: "/api/analyses/a1" });
+  });
+
+  test("서버에 닿지 않는 동안에도 멈추지 않고, 닿으면 이어서 보인다", async ({ page, api }) => {
+    test.setTimeout(20_000);
+    let status: unknown = STATUS;
+    api.session(google).on("GET /api/analyses", () => ({ analysis: null })).on("GET /api/analyses/a1", () => status);
+    api.on("POST /api/uploads", () => CODE_RESULT).on("POST /api/analyses", () => ({ id: "a1" }));
+    await open(page);
+    await agree(page);
+    await expect(page.getByText(/8개 중 3개 완료/)).toBeVisible();
+    status = problem(502, "닿지 않음");
+    await page.waitForResponse((response) => response.status() === 502);
+    await expect(page.getByText(/8개 중 3개 완료/)).toBeVisible();
+    status = { ...STATUS, asked: 5 };
+    await expect(page.getByText(/8개 중 5개 완료/)).toBeVisible();
+    expect(posts(api)).toBe(1);
+  });
+
+  test("탭이 닫혀도 같은 파일을 다시 올리면 묻지 않고 이어진다", async ({ page, api }) => {
+    const done = { ...STATUS, state: "ANSWERED", keptSeconds: 3000 };
+    api.session(google).on("GET /api/analyses", () => ({ analysis: done })).on("GET /api/analyses/a1", () => done);
+    api.on("POST /api/uploads", () => CODE_RESULT).on("POST /api/analyses", () => ({ result: RESULT })).on("DELETE /api/analyses/a1", () => undefined);
+    await page.goto("/");
+    await expect(page.getByText(/분석이 끝났습니다.*서버에 보관하지 않습니다.*같은 파일을 다시 올려 주세요.*50분 뒤 삭제/)).toBeVisible();
+    await open(page);
+    await expect(page.getByText("AI 분석 포함")).toBeVisible();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  });
+
+  test("다른 화면에 다녀와도 이어 보고, 그만두면 지운다", async ({ page, api }) => {
+    let analysis: object | null = null;
+    api.session(google).on("GET /api/analyses", () => ({ analysis })).on("GET /api/analyses/a1", () => STATUS);
+    api.on("POST /api/uploads", () => CODE_RESULT).on("POST /api/analyses", () => ({ id: "a1" }));
+    api.on("DELETE /api/analyses/a1", () => {
+      analysis = null;
+    });
+    await open(page);
+    await agree(page);
+    await expect(page.getByText(/8개 중 3개 완료/)).toBeVisible();
+    analysis = STATUS;
+    await page.getByRole("link", { name: "새 검증" }).first().click();
+    await page.getByRole("link", { name: "이어 보기" }).click();
+    await expect(page.getByText(/8개 중 3개 완료/)).toBeVisible();
+    await page.getByRole("button", { name: "분석 그만두기" }).click();
+    await expect(page.getByRole("button", { name: "AI 분석하기" })).toBeVisible();
+    expect(api.sent.at(-1)).toMatchObject({ method: "DELETE", path: "/api/analyses/a1" });
+  });
+
+  test("다른 파일을 분석하고 있으면 알리고, 동의하면 바꾼다", async ({ page, api }) => {
+    api.session(google).on("GET /api/analyses", () => ({ analysis: { ...STATUS, id: "b1", file: "x" } })).on("GET /api/analyses/a1", () => STATUS);
+    api.on("POST /api/uploads", () => CODE_RESULT).on("POST /api/analyses", () => ({ id: "a1" })).on("DELETE /api/analyses/b1", () => undefined);
+    await open(page);
+    await expect(page.getByRole("button", { name: "분석 그만두기" })).toHaveCount(0);
+    await page.getByRole("button", { name: "AI 분석하기" }).click();
+    await expect(page.getByText(/다른 파일의 분석은 중단하고 삭제합니다/)).toBeVisible();
+    await page.getByRole("button", { name: "코드 검증 결과만 보기" }).click();
+    await agree(page);
+    await expect(page.getByText(/8개 중 3개 완료/)).toBeVisible();
+    expect(api.sent.slice(-2).map((sent) => sent.path)).toEqual(["/api/analyses/b1", "/api/analyses"]);
+  });
+
+  test("끝내지 못하면 이유를 보이고 이어서 한다", async ({ page, api }) => {
+    let status: object = { ...STATUS, state: "FAILED", failure: "AI 서버가 붐빕니다." };
+    api.session(google).on("GET /api/analyses", () => ({ analysis: null })).on("GET /api/analyses/a1", () => status);
+    api.on("POST /api/uploads", () => CODE_RESULT).on("POST /api/analyses", () => ({ id: "a1" })).on("POST /api/analyses/a1/again", () => undefined);
+    await open(page);
+    await agree(page);
+    await expect(page.getByText("AI 서버가 붐빕니다.")).toBeVisible();
+    status = STATUS;
+    await page.getByRole("button", { name: "AI 분석 다시 시도" }).click();
+    await expect(page.getByText(/8개 중 3개 완료/)).toBeVisible();
+    expect(posts(api)).toBe(1);
+  });
+
+  test("로그인해야 할 수 있고 결과가 사라진다고 알린다", async ({ page, api }) => {
+    api.session({ ...ANONYMOUS, modelProvider: "Google", draftAnalysis: true });
+    api.on("POST /api/uploads", () => CODE_RESULT);
+    await open(page);
+    await page.getByRole("button", { name: "AI 분석하기" }).click();
+    await expect(page.getByText(/로그인한 뒤 파일을 다시 올려 주세요/)).toBeVisible();
+  });
 });

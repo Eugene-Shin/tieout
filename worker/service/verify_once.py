@@ -12,7 +12,7 @@ from typing import Any
 
 from worker.harness.explain import Attempt
 from worker.harness.model import DAILY_LIMIT, ChatModel, Endpoint, Reply, load_endpoints
-from worker.harness.patience import OVER_LIMIT, PatientModel
+from worker.harness.patience import OVER_LIMIT, Collector, PatientModel, question_key
 from worker.harness.pipeline import ROOT, Gap, Verification, unanswered, verify_filing
 from worker.harness.trace import Trace
 from worker.parsing.document import DocumentFormatError
@@ -30,7 +30,7 @@ from worker.verifier.rule import Check, Report, Rule, load_rules
 _MEMORY = 3 * 1024**3
 _CPU_SECONDS = 150
 # 공시 하나에 모델에 묻는 질문의 수. 0이면 모두 묻는다.
-_MOST_QUESTIONS = int(os.environ.get("TIEOUT_MODEL_QUESTIONS") or 100)
+MOST_QUESTIONS = int(os.environ.get("TIEOUT_MODEL_QUESTIONS") or 100)
 
 # 파일에 적힌 보고서를 받으려면 켜야 하는 설정(filing.open_reports).
 _SETTINGS = {Report.HALF: {"HALF"}, Report.QUARTER: {"Q1", "Q3"}}
@@ -38,7 +38,7 @@ _SETTINGS = {Report.HALF: {"HALF"}, Report.QUARTER: {"Q1", "Q3"}}
 
 def main() -> int:
     arguments = json.load(sys.stdin)
-    _limit(with_model=arguments["model"] is not None)
+    _limit(asks=arguments["model"] is not None and not arguments["uploaded"])
     try:
         output = _verify(arguments)
     except UploadRefused as error:
@@ -50,18 +50,19 @@ def main() -> int:
     return 0
 
 
-def _limit(*, with_model: bool) -> None:
+def _limit(*, asks: bool) -> None:
     resource.setrlimit(resource.RLIMIT_AS, (_MEMORY, _MEMORY))
     # 파일을 만들지 못하게 한다. 표준 출력은 파이프라 영향이 없다.
     resource.setrlimit(resource.RLIMIT_FSIZE, (0, 0))
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
-    if not with_model:
+    if not asks:
         resource.setrlimit(resource.RLIMIT_CPU, (_CPU_SECONDS, _CPU_SECONDS))
 
 
 def _verify(arguments: dict[str, Any]) -> dict[str, Any]:
     if arguments["uploaded"]:
-        return _verify_upload(classify([Path(path) for path in arguments["uploaded"]]))
+        upload = classify([Path(path) for path in arguments["uploaded"]])
+        return _verify_upload(upload, arguments["model"], _known(arguments))
     name = arguments["model"]
     model = _model(name, arguments) if name else None
     trace = Trace()
@@ -71,7 +72,7 @@ def _verify(arguments: dict[str, Any]) -> dict[str, Any]:
         body,
         trace,
         model,
-        expect=lambda questions: _say({"questions": min(questions, _MOST_QUESTIONS or questions)}),
+        expect=lambda questions: _say({"questions": min(questions, MOST_QUESTIONS or questions)}),
     )
     attempts = list(_attempts(found))
     failures = set(unanswered(found.explanations, found.links)) - {OVER_LIMIT}
@@ -85,12 +86,25 @@ def _verify(arguments: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _verify_upload(upload: Upload) -> dict[str, Any]:
-    """아직 공시하지 않은 파일. 모델에 묻지 않고 기록도 남기지 않는다."""
+def _verify_upload(upload: Upload, name: str | None, known: dict[str, Reply]) -> dict[str, Any]:
+    """아직 공시하지 않은 파일. 기록을 남기지 않는다.
+
+    이용자가 AI 분석에 동의했으면 name이 있다. 여기서 묻지는 않고 물을 것을 모아 돌려주면, 동의를
+    확인한 서비스가 묻고(draft.py) 받은 답을 known에 담아 다시 부른다.
+    """
     rules = load_rules(ROOT)
+    collector, model = Collector(), None
+    if name:
+        # 이 모델은 모으기만 하고 밖으로 보내지 않는다.
+        endpoint = load_endpoints()[name].model_copy(update={"external": False})
+        model = PatientModel(
+            collector, endpoint, known=known, keep=lambda *_: None, most=MOST_QUESTIONS
+        )
     gaps: tuple[Gap, ...] = ()
     if upload.xbrl or upload.body:
-        found = verify_filing(upload.xbrl, upload.body, Trace(private=True), audits=upload.audits)
+        found = verify_filing(
+            upload.xbrl, upload.body, Trace(private=True), model, audits=upload.audits
+        )
         report, gaps = found.normalized.report, found.gaps
         kind = report_kind(report)
         if kind in _SETTINGS and _SETTINGS[kind].isdisjoint(open_reports()):
@@ -98,7 +112,7 @@ def _verify_upload(upload: Upload) -> dict[str, Any]:
         if upload.cover:
             mine = (report.entity, report.metadata.period)
             refuse_different([mine, (upload.cover.company, upload.cover.period)])
-        result = to_json(found, rules)
+        result = to_json(found, rules, model=name)
     else:
         rows = load_disclosures(upload.security) if upload.security else ()
         security = [rule for rule in rules if Report.SECURITY in rule.applies_to.reports]
@@ -111,6 +125,12 @@ def _verify_upload(upload: Upload) -> dict[str, Any]:
         "modelSeconds": 0,
         "modelFailed": False,
         "gaps": gaps,
+        "questions": [
+            {"key": question_key(model.endpoint, asked), "messages": asked}
+            for asked in collector.asked
+        ]
+        if model
+        else [],
     }
 
 
@@ -121,7 +141,7 @@ def _verify_security(rows: Sequence[SecurityDisclosure], rule: Rule) -> tuple[Fi
 
 
 def _model(name: str, arguments: dict[str, Any]) -> PatientModel:
-    endpoint = _endpoint(name)
+    endpoint = endpoint_of(name)
 
     def keep(key: str, reply: Reply) -> None:
         _say({"asked": model.questions, "key": key, "reply": asdict(reply)})
@@ -129,13 +149,17 @@ def _model(name: str, arguments: dict[str, Any]) -> PatientModel:
     model = PatientModel(
         ChatModel(endpoint),
         endpoint,
-        known={key: Reply(**reply) for key, reply in arguments["answers"].items()},
+        known=_known(arguments),
         keep=keep,
-        most=_MOST_QUESTIONS,
+        most=MOST_QUESTIONS,
         tokens_per_minute=int(os.environ.get("TIEOUT_MODEL_TOKENS_PER_MINUTE") or 0),
         seconds=arguments["seconds"],
     )
     return model
+
+
+def _known(arguments: dict[str, Any]) -> dict[str, Reply]:
+    return {key: Reply(**reply) for key, reply in arguments["answers"].items()}
 
 
 def _say(message: dict[str, Any]) -> None:
@@ -143,7 +167,7 @@ def _say(message: dict[str, Any]) -> None:
     print(json.dumps(message, ensure_ascii=False), flush=True)
 
 
-def _endpoint(name: str) -> Endpoint:
+def endpoint_of(name: str) -> Endpoint:
     """주소와 키는 배포할 때마다 달라 환경 변수로 바꿀 수 있다."""
     endpoint = load_endpoints()[name]
     if url := os.environ.get("TIEOUT_MODEL_URL"):

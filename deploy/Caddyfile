@@ -12,11 +12,11 @@
 {$TIEOUT_DOMAIN} {
 	header Strict-Transport-Security "max-age=31536000"
 	# 공시 전 파일을 모두 합해 60MB까지. 나머지 요청은 작다.
-	@upload path /api/uploads /api/drafts/*
+	@upload path /api/uploads /api/analyses /api/drafts/*
 	request_body @upload {
 		max_size 62MiB
 	}
-	@small not path /api/uploads /api/drafts/*
+	@small not path /api/uploads /api/analyses /api/drafts/*
 	request_body @small {
 		max_size 1MB
 	}

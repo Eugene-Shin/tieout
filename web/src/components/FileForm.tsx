@@ -10,7 +10,7 @@ const MAX_BYTES = 30 * 1024 * 1024;
 const MAX_TOTAL = 60 * 1024 * 1024;
 
 /** 공시 전 파일을 올린다. children은 맨 위의 설명, options는 버튼 위의 선택. */
-export function FileForm({ path, onDone, options, children }: { path: string; onDone: (result: Result) => void; options?: ReactNode; children: ReactNode }) {
+export function FileForm({ path, onDone, options, children }: { path: string; onDone: (result: Result, files: globalThis.File[]) => void; options?: ReactNode; children: ReactNode }) {
   const [files, setFiles] = useState<globalThis.File[]>([]);
   const [over, setOver] = useState(false);
   const [problem, setProblem] = useState("");
@@ -34,7 +34,7 @@ export function FileForm({ path, onDone, options, children }: { path: string; on
     setSending(true);
     setProblem("");
     try {
-      onDone(await call<Result>(path, { method: "POST", body: form }));
+      onDone(await call<Result>(path, { method: "POST", body: form }), files);
     } catch (error) {
       setProblem(messageOf(error));
       setSending(false);

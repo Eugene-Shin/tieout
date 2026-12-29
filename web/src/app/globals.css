@@ -385,3 +385,13 @@ a.item:hover { background: #f3f6f6; }
 .agree { display: flex; align-items: center; gap: 10px; min-height: 44px; margin-top: 6px; font-weight: 650; cursor: pointer; }
 .agree input { width: 20px; height: 20px; accent-color: var(--ink); }
 .address-note { margin: 10px 0 0; color: var(--muted); font-size: 14px; word-break: keep-all; }
+.consent { max-width: 480px; }
+.consent .test-notice { margin-top: 14px; font-size: 15px; }
+.consent ul { margin: 8px 0 0; padding-left: 18px; }
+.consent li + li { margin-top: 4px; }
+.consent .agree { margin: 12px 0 16px; line-height: 1.45; word-break: keep-all; }
+.consent .agree input { flex: none; }
+.ongoing { margin: 16px 0 0; padding: 12px 14px; border: 1.5px solid var(--ink); font-size: 15px; line-height: 1.6; word-break: keep-all; }
+.ongoing > div { display: flex; gap: 8px; margin-top: 8px; }
+.ongoing .button { display: grid; place-items: center; text-decoration: none; }
+.ongoing p + p { margin-top: 6px; color: var(--muted); font-size: 14px; }

@@ -21,6 +21,8 @@ from tests.body_builder import (
     document,
     table_group,
 )
+from tests.harness.test_explain import text
+from tests.harness.test_link import CASH, GOODS, RECEIVABLE, STOCK, TRADE, body, picks
 from tests.harness.test_pipeline import filing
 from tests.statements_builder import Tagged, audited, report, tagged
 from tests.xbrl_builder import FactSpec, ReportSpec, build, write_zip
@@ -47,6 +49,17 @@ def send(port: int, *files: bytes, sizes: str | None = None) -> tuple[int, dict[
     connection.request("POST", "/verify", b"".join(files), {"X-Sizes": header})
     response = connection.getresponse()
     return response.status, json.loads(response.read())
+
+
+def analyze(port: int, answers: dict[str, Any], *files: bytes) -> dict[str, Any]:
+    connection = HTTPConnection("127.0.0.1", port, timeout=60)
+    known = json.dumps(answers).encode()
+    headers = {"X-Sizes": ",".join(str(len(file)) for file in files), "X-Answers": str(len(known))}
+    connection.request("POST", "/analyze", b"".join((*files, known)), headers)
+    response = connection.getresponse()
+    assert response.status == 200
+    decoded: dict[str, Any] = json.loads(response.read())
+    return decoded
 
 
 def ratios(folder: Path) -> Path:
@@ -263,3 +276,34 @@ def test_other_documents_are_refused(
     }
     other = draft(tmp_path / "증권.dsd", document(code="10001"))
     assert "아닌 DART 문서" in send(port, other)[1]["failure"]
+
+
+def test_questions_are_only_collected_until_they_are_answered(
+    port: int, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("TIEOUT_MODEL", "gemma-4-26b-a4b-gemini")
+    files = (
+        filing(tmp_path).read_bytes(),
+        body(tmp_path, [CASH, RECEIVABLE, STOCK], [CASH, TRADE, GOODS]).read_bytes(),
+    )
+    collected = analyze(port, {}, *files)
+    assert set(collected) == {"questions"}
+    # 답을 받아야 다음 것을 묻는 일 없이 한꺼번에 모은다: 원인 하나와 이을 줄 둘.
+    assert len(collected["questions"]) == 3
+    sent = json.dumps(collected, ensure_ascii=False)
+    # 회사 이름과 파일 이름은 넣지 않는다.
+    assert "비공개회사" not in sent
+    assert "예시" not in sent
+    reply = {"finished": True, "model": "m", "usage": {}, "seconds": 1.0}
+    answers = {q["key"]: reply | {"content": picks(None)} for q in collected["questions"]}
+    answers[collected["questions"][0]["key"]] = reply | {"content": text()}
+    result = analyze(port, answers, *files)["result"]
+    assert result["model"] == "gemma-4-26b-a4b-gemini"
+    assert result["issues"][0]["explanation"]["label"] == "재고"
+
+
+def test_without_a_model_nothing_is_analyzed(port: int, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("TIEOUT_MODEL", raising=False)
+    connection = HTTPConnection("127.0.0.1", port, timeout=60)
+    connection.request("POST", "/analyze", b"x{}", {"X-Sizes": "1", "X-Answers": "2"})
+    assert connection.getresponse().status == 400

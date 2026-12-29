@@ -28,10 +28,12 @@ public class ModelBudget {
         return isWithinSpending() && countToday() < limits.daily();
     }
 
-    /** 저장된 AI 분석을 다시 연 것은 세지 않는다. */
+    /** 저장된 AI 분석을 다시 연 것은 세지 않는다. 공시 전 파일의 분석은 계정에 센 수만 있다. */
     private int countToday() {
         return jdbc.sql("""
-                SELECT count(*) FROM request
+                SELECT count(*) + (SELECT coalesce(sum(carried_model), 0) FROM account
+                                   WHERE carried_on = (now() AT TIME ZONE 'Asia/Seoul')::date)
+                FROM request
                 WHERE with_model AND created_at >= date_trunc('day', now(), 'Asia/Seoul')
                     AND (state IN ('QUEUED', 'RUNNING') OR model_used)
                 """)

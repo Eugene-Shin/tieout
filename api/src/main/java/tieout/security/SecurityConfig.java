@@ -1,5 +1,6 @@
 package tieout.security;
 
+import java.util.UUID;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -14,6 +15,7 @@ import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.security.web.authentication.logout.HttpStatusReturningLogoutSuccessHandler;
 import tieout.account.AccountAuthentication;
 import tieout.account.LoginHandler;
+import tieout.upload.Asker;
 
 @Configuration
 class SecurityConfig {
@@ -51,8 +53,8 @@ class SecurityConfig {
     }
 
     @Bean
-    SecurityFilterChain api(HttpSecurity http, OAuth2AuthorizationRequestResolver loginStart, LoginHandler login)
-            throws Exception {
+    SecurityFilterChain api(HttpSecurity http, OAuth2AuthorizationRequestResolver loginStart, LoginHandler login,
+            Asker asker) throws Exception {
         return http
                 // 새 주소를 만들고 여기에 적지 않으면 막힌다.
                 .authorizeHttpRequests(requests -> requests
@@ -67,12 +69,13 @@ class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/verifications", "/api/uploads", "/api/account")
                         .permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/verifications", "/api/connect", "/api/account/apps",
-                                "/api/drafts/{id}")
+                                "/api/drafts/{id}", "/api/analyses", "/api/analyses/{id}")
                         .hasRole(AccountAuthentication.ROLE)
-                        .requestMatchers(HttpMethod.POST, "/api/verifications/batch", "/api/drafts/{id}")
+                        .requestMatchers(HttpMethod.POST, "/api/verifications/batch", "/api/drafts/{id}",
+                                "/api/analyses", "/api/analyses/{id}/again")
                         .hasRole(AccountAuthentication.ROLE)
                         .requestMatchers(HttpMethod.DELETE, "/api/account", "/api/account/logins/{provider}",
-                                "/api/account/apps")
+                                "/api/account/apps", "/api/analyses/{id}")
                         .hasRole(AccountAuthentication.ROLE)
                         .requestMatchers("/error")
                         .permitAll()
@@ -86,6 +89,11 @@ class SecurityConfig {
                         .failureHandler(login))
                 .logout(logout -> logout
                         .logoutUrl("/api/logout")
+                        .addLogoutHandler((request, response, user) -> {
+                            if (user != null && user.getPrincipal() instanceof UUID account) {
+                                asker.forgetAll(account);
+                            }
+                        })
                         .logoutSuccessHandler(new HttpStatusReturningLogoutSuccessHandler(HttpStatus.NO_CONTENT)))
                 .exceptionHandling(errors -> errors
                         .authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))

@@ -13,6 +13,9 @@ import yaml
 from pydantic import BaseModel, ConfigDict
 
 DAILY_LIMIT = "모델 서버의 하루 한도를 모두 씀"
+# 물을 것을 모으기만 했다(patience.Collector). 답을 받아 다시 하면 이어진다.
+COLLECTED = "물을 질문으로 모아 둠"
+STOPPED = "그만둔 질문"
 MODELS_FILE = Path(__file__).with_name("models.yaml")
 # 다시 묻기 전에 기다리는 시간은 두 배씩 늘려 여기까지. 붐비는 서버는 곧바로 거절한다.
 _LONGEST_WAIT = 20.0
@@ -75,8 +78,11 @@ class ChatModel:
         endpoint: Endpoint,
         http: httpx.Client | None = None,
         sleep: Callable[[float], None] = time.sleep,
+        is_wanted: Callable[[], bool] = lambda: True,
     ) -> None:
+        """is_wanted가 False이면 다시 묻기를 그만둔다."""
         self.endpoint = endpoint
+        self._is_wanted = is_wanted
         self._http = http or httpx.Client(timeout=_TIMEOUT)
         self._sleep = sleep
         self._headers = {}
@@ -99,6 +105,8 @@ class ChatModel:
             if attempt:
                 self._sleep(max(min(5.0 * 2**attempt, _LONGEST_WAIT), min(wait, _LONGEST_TOLD)))
                 wait = 0.0
+            if not self._is_wanted():
+                raise ModelError(STOPPED)
             started = time.monotonic()
             try:
                 response = self._http.post(self.endpoint.url, headers=self._headers, json=body)
