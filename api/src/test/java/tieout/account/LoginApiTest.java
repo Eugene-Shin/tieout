@@ -80,6 +80,11 @@ class LoginApiTest {
     }
 
     @Test
+    void anUnknownLoginServiceIsNotFound() {
+        assertThat(mvc.get().uri("/oauth2/authorization/unknown")).hasStatus(404);
+    }
+
+    @Test
     void aNewLoginChoosesBeforeAnAccountIsMade() throws Exception {
         assertThat(login("naver", user, "?next=/results/1")).isEqualTo("/login?next=%2Fresults%2F1");
         assertThat(count("account")).isZero();
