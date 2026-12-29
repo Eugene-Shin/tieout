@@ -37,6 +37,8 @@ export interface Comparison {
   difference: string | null;
   tolerance: string | null;
   expression: string | null;
+  /** 상세 태깅된 주석의 세부 금액을 더해 비교했으면 그 표의 이름. */
+  noteTable: string | null;
   /** 첫 줄은 공시된 금액, 나머지는 그것과 견준 금액이다. */
   lines: Line[];
   missing: string[];

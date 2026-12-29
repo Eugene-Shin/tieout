@@ -52,6 +52,52 @@ describe("결과 요약", () => {
 });
 
 describe("지적 하나", () => {
+  it("주석의 세부 금액은 더한 줄을 모두 보이고 다른 표의 금액과 섞지 않는다", () => {
+    const table = "주석 [D834335a] 기타손실";
+    const line = (label: string, value: string): Line => ({ label, weight: "1", value, file: "r.xbrl", line: 1 });
+    const compared = (period: string, verdict: Comparison["verdict"], noteTable: string, donation: string): Comparison => ({
+      ...issue(1).periods[0]!,
+      period,
+      verdict,
+      noteTable,
+      reported: "900",
+      computed: "950",
+      difference: "-50",
+      lines: [line("기타손실", "900"), line("기부금", donation), line("잡손실", "650")],
+    });
+    const breakdown: Issue = {
+      ...issue(1),
+      kind: "sum",
+      rule: "note-amount",
+      cause: "금액",
+      account: "기타손실",
+      scope: "별도",
+      periods: [
+        compared("2024-01-01~2024-12-31", "불일치 가능성", table, "300"),
+        { ...compared("2025-01-01~2025-12-31", "일치", table, "301"), lines: [line("기타손실", "900"), line("전체", "900")] },
+        compared("2025-01-01~2025-12-31", "일치", table, "301"),
+        compared("2025-01-01~2025-12-31", "일치", "주석 [D871100] 비용", "302"),
+      ],
+      coverage: null,
+      explanation: null,
+      link: null,
+    };
+    const view = describeIssue(breakdown);
+    expect(view.where).toBe(`별도, 2024년, ${table}`);
+    expect(view.steps.map((s) => [s.label, s.value, s.sign])).toEqual([
+      ["기부금", "300", ""],
+      ["잡손실", "650", "+"],
+      ["주석 세부 합계", "950", "="],
+      ["재무제표", "900", ""],
+    ]);
+    expect(view.documents[0]!.columns).toEqual(["2024년", "2025년"]);
+    expect(view.documents[0]!.rows.map((r) => [r.label, r.values, r.marked])).toContainEqual(["기부금", ["300", "301"], false]);
+    expect(view.log).toContainEqual(["다른 기간", `2025년 ${table} 일치 2건, 2025년 주석 [D871100] 비용 일치`]);
+    expect(view.matching.text).not.toContain("같은 계정명");
+    const repeated = { ...breakdown.periods[0]!, lines: [line("기타손실", "900"), line("공시금액", "950")] };
+    expect(describeIssue({ ...breakdown, periods: [repeated] }).steps.map((s) => s.label)).toEqual(["재무제표", "주석 공시금액"]);
+  });
+
   it("인증 기간은 금액 대신 계산식을 보인다", () => {
     const shown = {
       ...issue(1).periods[0]!,

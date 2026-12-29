@@ -59,10 +59,11 @@ const TEXTS: Record<string, RuleText> = {
   },
   "note-amount": {
     name: "주석 금액 대사",
-    pair: "재무제표 금액 = 주석의 같은 계정",
+    pair: "재무제표 금액 = 주석의 같은 계정 금액 또는 세부 금액의 합",
     sides: ["재무제표", "주석"],
     matching: "같은 계정명 사용",
-    caution: "주석 표는 형식이 정해져 있지 않아 포함한 범위가 다를 수 있습니다.",
+    caution:
+      "주석 표는 형식이 정해져 있지 않아 포함한 범위가 다를 수 있습니다. 주석까지 XBRL로 낸 회사는 회사가 XBRL에 적은 구분대로 세부 금액을 더해 비교합니다.",
   },
   "xbrl-source-amount": {
     name: "XBRL 금액 대사",

@@ -95,6 +95,7 @@
      "difference": "-900000000",
      "tolerance": "1000000",
      "expression": "재무상태표 79,835,000,000",
+     "noteTable": null,
      "lines": [
       {
        "label": "이익잉여금",
@@ -137,6 +138,7 @@
      "difference": "0",
      "tolerance": "1000000",
      "expression": "재무상태표 70,510,000,000",
+     "noteTable": null,
      "lines": [
       {
        "label": "이익잉여금",
@@ -189,6 +191,7 @@
      "difference": "500000000",
      "tolerance": "2500000",
      "expression": "9,120,000,000 + 2,340,000,000 + 3,675,000,000 + 1,980,000,000 = 17,115,000,000",
+     "noteTable": null,
      "lines": [
       {
        "label": "판매비와관리비",
@@ -238,6 +241,7 @@
      "difference": "0",
      "tolerance": "2500000",
      "expression": "8,870,000,000 + 2,210,000,000 + 3,675,000,000 + 1,905,000,000 = 16,660,000,000",
+     "noteTable": null,
      "lines": [
       {
        "label": "판매비와관리비",
@@ -306,6 +310,7 @@
      "difference": "432000000",
      "tolerance": "1000000",
      "expression": "감사보고서 영업권 및 기타의 무형자산 = 12,048,000,000",
+     "noteTable": null,
      "lines": [
       {
        "label": "무형자산",
@@ -334,6 +339,7 @@
      "difference": "0",
      "tolerance": "1000000",
      "expression": "감사보고서 영업권 및 기타의 무형자산 = 11,960,000,000",
+     "noteTable": null,
      "lines": [
       {
        "label": "무형자산",
@@ -378,6 +384,7 @@
      "difference": "-5360000000",
      "tolerance": "2500000",
      "expression": "14,620,000,000 + 310,000,000 - 1,240,000,000 - -2,680,000,000 = 16,370,000,000",
+     "noteTable": null,
      "lines": [
       {
        "label": "영업활동현금흐름",
@@ -427,6 +434,7 @@
      "difference": "-4820000000",
      "tolerance": "2500000",
      "expression": "13,180,000,000 + 285,000,000 - 1,105,000,000 - -2,410,000,000 = 14,770,000,000",
+     "noteTable": null,
      "lines": [
       {
        "label": "영업활동현금흐름",
@@ -492,6 +500,7 @@
      "difference": "-11825000000",
      "tolerance": "2500000",
      "expression": "15,360,000,000 + 820,000,000 - 1,275,000,000 + 11,825,000,000 = 26,730,000,000",
+     "noteTable": null,
      "lines": [
       {
        "label": "법인세비용차감전순이익",
@@ -541,6 +550,7 @@
      "difference": "-11070000000",
      "tolerance": "2500000",
      "expression": "14,510,000,000 + 760,000,000 - 1,310,000,000 + 11,070,000,000 = 25,030,000,000",
+     "noteTable": null,
      "lines": [
       {
        "label": "법인세비용차감전순이익",
@@ -606,6 +616,7 @@
      "difference": "-500000000",
      "tolerance": "1000000",
      "expression": "재무상태표 18,420,000,000",
+     "noteTable": null,
      "lines": [
       {
        "label": "기말현금및현금성자산",
@@ -634,6 +645,7 @@
      "difference": "0",
      "tolerance": "1000000",
      "expression": "재무상태표 15,237,000,000",
+     "noteTable": null,
      "lines": [
       {
        "label": "기말현금및현금성자산",
@@ -718,6 +730,7 @@
      "difference": "3525000000",
      "tolerance": "1000000",
      "expression": "감사보고서 기타유동자산 = 2,085,000,000",
+     "noteTable": null,
      "lines": [
       {
        "label": "기타유동자산",
@@ -746,6 +759,7 @@
      "difference": "3630000000",
      "tolerance": "1000000",
      "expression": "감사보고서 기타유동자산 = 2,290,000,000",
+     "noteTable": null,
      "lines": [
       {
        "label": "기타유동자산",
