@@ -24,7 +24,8 @@ public class Connections {
      *
      * @param name 앱이 스스로 적은 이름
      * @param host 앱의 설명 문서가 있는 곳
-     * @param scopes 지금 허락된 모든 권한. 다시 연결하며 줄여도 앞서 한 연결은 남는다.
+     * @param scopes 지금 허락된 모든 권한. 접근 토큰의 권한은 앱이 줄여 받을 수 있어 보지 않는다.
+     *               다시 연결하며 줄여도 앞서 한 연결은 남는다.
      */
     record Connection(String id, String name, String host, Instant connectedAt, List<String> scopes) {
     }
@@ -52,7 +53,7 @@ public class Connections {
         return jdbc.sql("""
                 SELECT c.id, c.name, substring(c.id FROM 'https://([^/]+)') AS host,
                        min(o.created_at) AS connected_at,
-                       string_agg(o.access_token_scopes, ',') AS scopes
+                       string_agg(o.authorized_scopes, ',') AS scopes
                 FROM oauth2_authorization o JOIN connected_app c ON c.id = o.registered_client_id
                 WHERE o.principal_name = :account AND o.refresh_token_expires_at > now()
                   AND NOT (o.refresh_token_metadata::jsonb -> 'metadata.token.invalidated')::boolean

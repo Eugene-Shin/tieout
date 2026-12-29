@@ -20,8 +20,8 @@ import tools.jackson.databind.JsonNode;
 @Component
 public class Reader {
 
-    /** 그 서버는 한 건을 180초까지 검증한다. */
-    private static final Duration TIMEOUT = Duration.ofSeconds(200);
+    /** 그 서버는 자리가 날 때까지 60초를 기다리고 한 건을 180초까지 검증한다. */
+    private static final Duration TIMEOUT = Duration.ofSeconds(270);
 
     private final RestClient http;
 
@@ -32,11 +32,22 @@ public class Reader {
                 .build();
     }
 
-    /** 결과 JSON을 그대로 돌려준다. */
-    public String verify(List<MultipartFile> files) {
-        JsonNode answer = ask(files);
+    /**
+     * 결과 JSON을 그대로 돌려준다. 파일을 잘못 골랐으면 400, 읽지 못했으면 422로 거절한다.
+     *
+     * @param giveBack 우리 쪽 문제로 검증하지 못했을 때 센 이용량을 되돌리는 일
+     */
+    public String verify(List<MultipartFile> files, Runnable giveBack) {
+        JsonNode answer;
+        try {
+            answer = ask(files);
+        } catch (Problem problem) {
+            giveBack.run();
+            throw problem;
+        }
         if (answer.hasNonNull("failure")) {
-            throw new Problem(HttpStatus.UNPROCESSABLE_CONTENT, answer.get("failure").asString());
+            throw new Problem(answer.path("refused").asBoolean(false) ? HttpStatus.BAD_REQUEST
+                    : HttpStatus.UNPROCESSABLE_CONTENT, answer.get("failure").asString());
         }
         return answer.get("result").toString();
     }

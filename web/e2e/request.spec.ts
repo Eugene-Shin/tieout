@@ -48,7 +48,7 @@ test("여러 건은 로그인한 뒤에 이어서 등록한다", async ({ page, 
   expect(api.sent[0]!.body).toMatchObject({ targets: [{ company: "예시전자" }, { company: "예시화학" }] });
 });
 
-test("공시 전 파일은 결과를 보여 주고 새로 고치면 남기지 않는다", async ({ page, api }) => {
+test("공시 전 파일은 결과를 보여 주고 화면을 떠나면 남기지 않는다", async ({ page, api }) => {
   api.on("POST /api/uploads", () => RESULT);
   await page.goto("/");
   await page.getByRole("button", { name: "공시 전 파일" }).click();
@@ -58,7 +58,9 @@ test("공시 전 파일은 결과를 보여 주고 새로 고치면 남기지 �
   await expect(page.getByText(/파일은 삭제했습니다/)).toBeVisible();
   await expect(page.getByRole("button", { name: "AI 분석하기" })).toHaveCount(0);
   expect(await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }]))).not.toContain("지적");
-  await page.reload();
+  await page.getByRole("link", { name: "규칙", exact: true }).first().click();
+  await expect(page).toHaveURL(/\/rules/);
+  await page.goBack();
   await expect(page).toHaveURL(/\/$/);
 });
 

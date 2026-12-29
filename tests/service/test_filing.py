@@ -12,7 +12,7 @@ from worker.collectors.opendart import (
     Filing,
     ReportCode,
 )
-from worker.service.filing import FetchFailed, fetch, find
+from worker.service.filing import FetchFailed, fetch, find, open_reports
 
 RCEPT_NO = "20260318000001"
 TODAY = date(2026, 12, 29)
@@ -94,7 +94,10 @@ def test_quarters_are_told_apart_by_the_closing_month(tmp_path: Path) -> None:
 def test_the_document_tells_the_company_and_the_kind_of_report(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("TIEOUT_REPORTS", "ANNUAL,Q1")
+    monkeypatch.setenv("TIEOUT_REPORTS", "ANNUAL,Half")
+    with pytest.raises(ValueError, match="Half"):
+        open_reports()
+    monkeypatch.setenv("TIEOUT_REPORTS", "ANNUAL, Q1")
     dart = FakeDart(tmp_path)
     fetched = fetch(dart, RCEPT_NO)
     assert (fetched.company, fetched.title) == ("예시전자", "사업보고서")

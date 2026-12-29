@@ -57,12 +57,12 @@ class DraftController {
         drafts.start(account, id, detailed);
         boolean ended = false;
         try {
-            accounts.take(account);
-            String result = reader.verify(files);
+            String result = reader.verify(files, accounts.take(account));
             drafts.finish(id, result);
             ended = true;
             return result;
         } catch (Problem problem) {
+            // 파일을 잘못 골랐거나 자리가 없었으면 같은 링크로 다시 올릴 수 있다.
             if (problem.getStatusCode().isSameCodeAs(HttpStatus.UNPROCESSABLE_CONTENT)) {
                 drafts.fail(id, problem.getBody().getDetail());
                 ended = true;

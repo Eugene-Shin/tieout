@@ -10,6 +10,7 @@ import { useGet } from "@/lib/useGet";
 const SCOPES: Record<Scope, string> = { read: "결과 보기", verify: "검증 실행", draft: "공시 전 파일 검증" };
 const LOGIN_ERRORS: Record<string, string> = {
   taken: "다른 Tieout 계정에 연결된 로그인입니다.",
+  failed: "로그인을 연결하지 못했습니다. 다시 시도해 주세요.",
   duplicate: "이 서비스의 다른 계정이 이미 연결되어 있습니다. 먼저 해제해 주세요.",
 };
 
@@ -44,6 +45,7 @@ export default function Page() {
         setMessage(`Tieout에서는 해제했습니다. ${PROVIDER_NAMES[provider]}의 연결은 ${PROVIDER_NAMES[provider]} 설정에서 직접 끊어 주세요.`);
       }
       refresh();
+      apps.reload();
     });
   const removeApp = (id: string) =>
     run(async () => {
@@ -98,6 +100,9 @@ export default function Page() {
               </div>
             );
           })}
+          {logins.length > 1 && (
+            <p className="address-note">해제하면 다른 브라우저는 로그아웃되고, 연결된 앱도 모두 해제됩니다.</p>
+          )}
           <h2 className="setting-title">오늘 남은 이용량</h2>
           {usage.map(
             ({ name, value }) =>

@@ -19,6 +19,7 @@ import tieout.Limits;
 import tieout.Problem;
 import tieout.ReportType;
 import tieout.account.Accounts.Login;
+import tieout.connect.Connections;
 import tieout.upload.Drafts;
 import tieout.usage.AccountUsage;
 import tieout.usage.ModelBudget;
@@ -36,12 +37,13 @@ class AccountController {
     private final AccountUsage usage;
     private final ModelBudget budget;
     private final Limits limits;
+    private final Connections connections;
     private final Drafts drafts;
     private final FindByIndexNameSessionRepository<? extends Session> sessions;
 
     AccountController(Accounts accounts, LoginSettings settings, LoginHandler handler, Unlinker unlinker,
             VisitorUsage visitors, AccountUsage usage, ModelBudget budget, Limits limits,
-            Drafts drafts,
+            Connections connections, Drafts drafts,
             FindByIndexNameSessionRepository<? extends Session> sessions) {
         this.accounts = accounts;
         this.settings = settings;
@@ -51,6 +53,7 @@ class AccountController {
         this.usage = usage;
         this.budget = budget;
         this.limits = limits;
+        this.connections = connections;
         this.drafts = drafts;
         this.sessions = sessions;
     }
@@ -110,10 +113,13 @@ class AccountController {
         Accounts.Removed removed = accounts.disconnect(account, provider)
                 .orElseThrow(() -> new Problem(HttpStatus.CONFLICT,
                         "하나 남은 로그인은 해제할 수 없습니다. 다른 로그인을 먼저 연결해 주세요."));
-        // 빼앗긴 로그인을 해제하는 것일 수 있으니 그 로그인으로 들어온 다른 브라우저도 내보낸다.
+        // 빼앗긴 로그인을 해제하는 것일 수 있으니 그 로그인으로 들어온 다른 브라우저와 연결한 앱도 끊는다.
+        // 브라우저가 남아 있으면 앱을 다시 연결할 수 있어 먼저 내보낸다.
         String mine = request.getSession().getId();
         sessions.findByPrincipalName(account.toString()).keySet().stream()
                 .filter(id -> !id.equals(mine)).forEach(sessions::deleteById);
+        connections.removeAll(account);
+        drafts.removeAll(account);
         return new Unlinked(unlinker.unlink(List.of(removed)));
     }
 }

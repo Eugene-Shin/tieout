@@ -53,9 +53,9 @@ public class AccountUsage {
                 .single();
     }
 
-    /** 목록에 남지 않는 검증(공시 전 파일) 하나를 쓴다. */
+    /** 목록에 남지 않는 검증(공시 전 파일) 하나를 쓴다. 되돌리는 일을 돌려준다. */
     @Transactional
-    public void take(UUID account) {
+    public Runnable take(UUID account) {
         lock(account);
         check(account, 1);
         jdbc.sql("""
@@ -65,6 +65,12 @@ public class AccountUsage {
                     carried_on = d.today
                 FROM (SELECT (now() AT TIME ZONE 'Asia/Seoul')::date AS today) d
                 WHERE id = :account
+                """)
+                .param("account", account)
+                .update();
+        return () -> jdbc.sql("""
+                UPDATE account SET carried = carried - 1
+                WHERE id = :account AND carried > 0 AND carried_on = (now() AT TIME ZONE 'Asia/Seoul')::date
                 """)
                 .param("account", account)
                 .update();
