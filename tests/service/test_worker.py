@@ -1,0 +1,201 @@
+from collections.abc import Iterator
+from dataclasses import replace
+from pathlib import Path
+from typing import Any
+from uuid import UUID, uuid4
+
+import psycopg
+import pytest
+
+from tests.service.test_filing import RCEPT_NO, TODAY, FakeDart, listed
+from worker.collectors.opendart import Corp, DartError
+from worker.service.main import Worker, engine_digest
+from worker.service.sandbox import Job, Outcome, Reason, VerificationFailed
+from worker.service.store import MAX_ATTEMPTS, Store
+
+RESULT = {
+    "counts": {"issues": 2, "errors": 1, "unverifiable": 3},
+    "period": "2025-01-01~2025-12-31",
+}
+
+
+class Verifier:
+    def __init__(self) -> None:
+        self.jobs: list[Job] = []
+        self.error: Exception | None = None
+        self.model_failed = False
+
+    def __call__(self, job: Job) -> Outcome:
+        self.jobs.append(job)
+        if self.error:
+            raise self.error
+        result = RESULT | {"model": job.model}
+        return Outcome(result, uuid4().hex, "{}", 12.5 if job.model else 0, self.model_failed)
+
+
+class Service:
+    """워커와, API처럼 요청을 넣는 관리자 접속."""
+
+    def __init__(self, dsn: str, folder: Path) -> None:
+        self.admin = psycopg.connect(dsn.replace(" -c role=tieout_worker", ""), autocommit=True)
+        self.store = Store(dsn)
+        self.dart = FakeDart(folder, A001=[listed("사업보고서 (2025.12)")])
+        self.verifier = Verifier()
+        self.worker = Worker(
+            self.store,
+            self.dart,
+            "엔진",
+            "시험모델",
+            verify=self.verifier,
+            traces=folder / "traces",
+            today=lambda: TODAY,
+        )
+
+    def add(
+        self, *, with_model: bool = False, turn: int = 0, rcept_no: str | None = RCEPT_NO
+    ) -> UUID:
+        number = uuid4()
+        self.admin.execute(
+            "INSERT INTO request "
+            "(id, rcept_no, company, corp_code, year, report, with_model, turn) "
+            "VALUES (%s, %s, '예시전자', '00000001', 2025, 'ANNUAL', %s, %s)",
+            (number, rcept_no, with_model, turn),
+        )
+        return number
+
+    def row(self, number: UUID) -> dict[str, Any]:
+        with self.admin.cursor(row_factory=psycopg.rows.dict_row) as cursor:
+            row = cursor.execute(
+                "SELECT r.*, v.model, f.title FROM request r LEFT JOIN verification v "
+                "ON v.id = r.verification_id LEFT JOIN filing f ON f.rcept_no = r.rcept_no "
+                "WHERE r.id = %s",
+                (number,),
+            ).fetchone()
+        assert row is not None
+        return row
+
+
+@pytest.fixture
+def service(dsn: str, tmp_path: Path) -> Iterator[Service]:
+    service = Service(dsn, tmp_path)
+    with service.admin, service.store:
+        yield service
+
+
+def test_a_request_becomes_a_saved_result(service: Service, tmp_path: Path) -> None:
+    assert not service.worker.run_one("CODE")
+    number = service.add()
+    assert service.worker.run_one("CODE")
+    row = service.row(number)
+    assert (row["state"], row["title"], row["model"]) == ("DONE", "사업보고서 (2025.12)", None)
+    assert [p.stem for p in (tmp_path / "traces").iterdir()] == [str(row["verification_id"])]
+
+
+def test_a_company_and_year_are_turned_into_a_filing(service: Service) -> None:
+    number = service.add(rcept_no=None)
+    service.worker.run_one("CODE")
+    assert service.row(number)["rcept_no"] == RCEPT_NO
+
+
+def test_the_same_filing_is_verified_once(service: Service) -> None:
+    first, second = service.add(), service.add()
+    service.worker.run_one("CODE")
+    service.worker.run_one("CODE")
+    assert len(service.verifier.jobs) == 1
+    assert service.row(first)["verification_id"] == service.row(second)["verification_id"]
+
+
+def test_the_code_result_is_shown_before_the_model_answers(service: Service) -> None:
+    number = service.add(with_model=True)
+    service.worker.run_one("CODE")
+    row = service.row(number)
+    assert (row["stage"], row["state"], row["model"]) == ("MODEL", "QUEUED", None)
+    assert row["verification_id"] is not None
+    service.worker.run_one("MODEL")
+    row = service.row(number)
+    assert (row["state"], row["model"], row["model_used"]) == ("DONE", "시험모델", True)
+    assert row["model_seconds"] == 12.5
+    # 저장된 모델 결과를 다시 쓰면 모델을 부르지 않는다.
+    again = service.add(with_model=True)
+    service.worker.run_one("CODE")
+    row = service.row(again)
+    assert (row["state"], row["model"], row["model_used"]) == ("DONE", "시험모델", False)
+
+
+def test_a_failed_model_keeps_the_code_result(service: Service) -> None:
+    number = service.add(with_model=True)
+    service.worker.run_one("CODE")
+    service.verifier.model_failed = True
+    service.worker.run_one("MODEL")
+    row = service.row(number)
+    assert (row["state"], row["model"]) == ("DONE", None)
+    assert "코드로 검증한 결과" in row["model_failure"]
+
+
+def test_a_failure_is_shown_without_internal_details(service: Service) -> None:
+    service.verifier.error = VerificationFailed(Reason.UNREADABLE, "XbrlFormatError")
+    unreadable = service.add()
+    service.worker.run_one("CODE")
+    assert service.row(unreadable)["failure"] == "원본 파일의 재무제표를 읽지 못했습니다."
+    service.verifier.error = RuntimeError("비밀")
+    broken = service.add()
+    service.worker.run_one("CODE")
+    row = service.row(broken)
+    assert row["state"] == "FAILED"
+    assert "비밀" not in row["failure"]
+
+
+def test_a_silent_server_is_tried_again_a_few_times(service: Service) -> None:
+    service.dart.error = DartError("연결", "")
+    number = service.add()
+    for _ in range(MAX_ATTEMPTS - 1):
+        service.worker.run_one("CODE")
+        assert service.row(number)["state"] == "QUEUED"
+    service.worker.run_one("CODE")
+    assert "잠시 뒤" in service.row(number)["failure"]
+
+
+def test_a_request_of_a_dead_worker_is_taken_over(service: Service) -> None:
+    number = service.add()
+    dead = service.store.claim("CODE")
+    assert dead is not None
+    assert service.store.claim("CODE") is None
+    service.admin.execute("UPDATE request SET lease_until = now() - interval '1 second'")
+    taken = service.store.claim("CODE")
+    assert taken is not None
+    assert taken.id == number
+    # 늦게 깨어난 워커는 상태를 바꾸지 못한다.
+    service.store.fail(dead, "늦음")
+    assert service.row(number)["state"] == "RUNNING"
+    service.store.fail(replace(taken), "실패")
+    assert service.row(number)["state"] == "FAILED"
+
+
+def test_a_person_with_many_requests_does_not_block_others(service: Service) -> None:
+    service.add(turn=0)
+    many = service.add(turn=1)
+    other = service.add(turn=0)
+    service.worker.run_one("CODE")
+    service.worker.run_one("CODE")
+    assert service.row(other)["state"] == "DONE"
+    assert service.row(many)["state"] == "QUEUED"
+
+
+def test_the_worker_fills_companies_and_rules(service: Service) -> None:
+    listed_company = Corp("00000001", "예시전자", "000001", "20260101")
+    service.store.replace_companies([listed_company])
+    service.store.replace_companies([listed_company, Corp("00000002", "비상장", None, "20260101")])
+    assert service.admin.execute("SELECT name FROM company").fetchall() == [("예시전자",)]
+    service.store.save_rules([{"id": "a"}])
+    service.store.save_rules([{"id": "b"}])
+    assert service.admin.execute("SELECT rules FROM rule_catalog").fetchall() == [([{"id": "b"}],)]
+
+
+def test_the_engine_changes_with_a_rule(tmp_path: Path) -> None:
+    for name in ("rules/a.yaml", "worker/summary.py", "worker/service/result.py"):
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text("1")
+    before = engine_digest(tmp_path)
+    assert engine_digest(tmp_path) == before
+    (tmp_path / "rules/a.yaml").write_text("2")
+    assert engine_digest(tmp_path) != before
