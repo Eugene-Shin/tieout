@@ -98,3 +98,16 @@ def load_quantized(name: str, dtype: Any, device: Any) -> Any:  # noqa: ANN401
     if (folder / "generation_config.json").is_file():
         model.generation_config = GenerationConfig.from_pretrained(folder)
     return model
+
+
+def move(model: Any, device: str) -> None:  # noqa: ANN401
+    """학습 모델을 통째로 옮긴다. 4비트 전문가 층은 사전에 들고 있어 .to()가 옮기지 않는다.
+
+    매개변수 객체는 그대로 두고 값만 옮기므로 옵티마이저 상태가 가리키는 대상은 바뀌지 않는다.
+    """
+    model.to(device)
+    for module in model.modules():
+        if isinstance(module, QuantizedExperts):
+            for name, (packed, state) in module._packed.items():
+                state.to(device)
+                module._packed[name] = (packed.to(device), state)

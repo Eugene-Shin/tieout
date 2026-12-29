@@ -83,7 +83,10 @@ def run_serve(monkeypatch: pytest.MonkeyPatch, engine: Engine) -> tuple[Any, thr
     mine, theirs = Pipe()
     thread = threading.Thread(target=rollout.serve, args=(theirs, OPTIONS))
     thread.start()
-    assert mine.recv() == ("ready", None)
+    kind, report = mine.recv()
+    assert kind == "ready"
+    assert report["utilization"] == 0.5
+    assert report["engine_seconds"] >= 0
     assert seen == {"sleep_mode": False}
     assert "MASTER_PORT" not in os.environ
     assert os.environ["VLLM_ENABLE_V1_MULTIPROCESSING"] == "0"
@@ -121,3 +124,102 @@ def test_process_mode_is_chosen_by_the_environment(monkeypatch: pytest.MonkeyPat
     _, sleep, wake = start_vllm(64, 0.5, [1])
     assert isinstance(getattr(wake, "__self__", None), VllmProcess)
     sleep()
+
+
+GIB = 1024**3
+
+
+def test_the_share_comes_from_free_memory_not_a_fixed_ratio() -> None:
+    # 12-29: 학습 모델이 18.5GB를 잡은 뒤 48GB 카드에 약 28.7GiB가 비어 있었다.
+    share = rollout.utilization(int(28.7 * GIB), int(47.8 * GIB), spare_gib=2)
+    assert share == pytest.approx((28.7 - 2) / 47.8)
+    assert rollout.utilization(int(47 * GIB), int(47.8 * GIB), spare_gib=0) == 0.95
+    with pytest.raises(RuntimeError, match="모자란다"):
+        rollout.utilization(int(10 * GIB), int(47.8 * GIB), spare_gib=2)
+
+
+def test_the_process_gets_the_share_from_free_memory(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(rollout, "_free_total", lambda: (int(26.5 * GIB), int(48 * GIB)))
+    process = VllmProcess(OPTIONS, fake_vllm.serve)
+    process.wake()
+    assert process.report == {"memory": pytest.approx((26.5 - 2) / 48)}
+    process.sleep()
+
+
+def test_the_memory_report_names_the_cache_size(capsys: pytest.CaptureFixture[str]) -> None:
+    cache = SimpleNamespace(num_gpu_blocks=1000, block_size=16)
+    worker = SimpleNamespace(
+        requested_memory=26 * GIB, available_kv_cache_memory_bytes=8 * GIB, total_consumed=18 * GIB
+    )
+    executor = SimpleNamespace(driver_worker=SimpleNamespace(worker=worker))
+    llm = SimpleNamespace(
+        llm_engine=SimpleNamespace(
+            vllm_config=SimpleNamespace(cache_config=cache),
+            engine_core=SimpleNamespace(engine_core=SimpleNamespace(model_executor=executor)),
+        )
+    )
+    report = rollout.memory_report(llm, OPTIONS)
+    assert report["kv_tokens"] == 16000
+    assert report["longest_at_once"] == 250.0
+    assert report["available_kv_cache_memory_gib"] == 8.0
+    assert report["requested_memory_gib"] == 26.0
+    assert "vLLM 메모리" in capsys.readouterr().out
+    # 모르는 값은 빼고 비율만 남긴다.
+    assert set(rollout.memory_report(object(), OPTIONS)) <= {
+        "utilization",
+        "free_gib_after_start",
+        "total_gib",
+    }
+
+
+def test_eager_mode_builds_no_cuda_graphs(monkeypatch: pytest.MonkeyPatch) -> None:
+    vllm = pytest.importorskip("vllm")
+    seen: dict[str, Any] = {}
+    monkeypatch.setattr(vllm, "LLM", lambda **options: seen.update(options))
+    rollout.engine(Options(64, 0.5, [1], True, eager=True), sleep_mode=False)
+    assert seen["enforce_eager"]
+    assert "compilation_config" not in seen
+
+
+@pytest.mark.parametrize("mode", ["process-eager", "process-offload"])
+def test_every_process_mode_uses_a_process(monkeypatch: pytest.MonkeyPatch, mode: str) -> None:
+    monkeypatch.setenv(rollout.MODE, mode)
+    _, sleep, wake = start_vllm(64, 0.5, [1])
+    process = getattr(wake, "__self__", None)
+    assert isinstance(process, VllmProcess)
+    assert process._options.eager == (mode == "process-eager")
+    sleep()
+
+
+def test_a_failed_start_tells_how_much_memory_training_held(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """두 번째 올리기 실패의 원인을 가르도록, 띄우기 직전 빈 메모리와 torch 몫을 남긴다."""
+    torch = pytest.importorskip("torch")
+    monkeypatch.setattr(rollout, "_free_total", lambda: (int(30 * GIB), int(48 * GIB)))
+    monkeypatch.setattr(torch.cuda, "memory_allocated", lambda: int(18.5 * GIB))
+    monkeypatch.setattr(torch.cuda, "memory_reserved", lambda: int(19 * GIB))
+    process = VllmProcess(OPTIONS, fake_vllm.serve)
+    monkeypatch.setattr(rollout, "utilization", lambda *_: 0.9)
+    with pytest.raises(RuntimeError, match="올리기 전 메모리") as error:
+        process.wake()
+    assert '"free_gib": 30.0' in str(error.value)
+    assert '"torch_reserved_gib": 19.0' in str(error.value)
+    assert '"utilization": 0.9' in str(error.value)
+    assert "vLLM 올리기 전" in capsys.readouterr().out
+
+
+def test_vllm_info_lines_are_shown_with_the_time() -> None:
+    import logging
+
+    logger = logging.getLogger("vllm")
+    saved = logger.handlers[:], logger.level, logger.propagate
+    logger.handlers.clear()
+    try:
+        rollout._show_vllm_log()
+        assert logger.level == logging.INFO
+        assert len(logger.handlers) == 1
+        rollout._show_vllm_log()
+        assert len(logger.handlers) == 1
+    finally:
+        logger.handlers[:], logger.level, logger.propagate = saved

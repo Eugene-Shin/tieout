@@ -144,6 +144,15 @@ def test_grpo_trains_on_answers_from_the_generator(
     assert all(row["wake_seconds"] >= 0 and row["sleep_seconds"] >= 0 for row in rows)
     loaded = json.loads((tmp_path / "run/load.json").read_text())
     assert set(loaded) == {"vllm_start_seconds", "model_load_seconds"}
+    # 가짜 생성기는 모든 토큰에 -1.0을 준다. 학습 모델의 확률과 차이를 단계마다 남긴다.
+    metrics = [
+        json.loads(line) for line in (tmp_path / "run/metrics.jsonl").read_text().splitlines()
+    ]
+    differences = [
+        m["sampling/logp_difference/mean"] for m in metrics if "sampling/logp_difference/mean" in m
+    ]
+    assert len(differences) == 2
+    assert all(d > 0 for d in differences)
 
 
 def test_training_continues_from_a_given_adapter(
@@ -207,3 +216,25 @@ def test_periodic_evaluation_also_uses_the_generator(
     best = json.loads((tmp_path / "run" / "best.json").read_text(encoding="utf-8"))
     assert [row["step"] for row in best["history"]] == [1, 2]
     assert len(adapters) > 2
+
+
+def test_grpo_yields_the_gpu_after_saving_and_resumes_from_there(
+    tiny: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """다른 작업에 양보하면 그 단계를 저장하고 끝난다. 다시 실행하면 저장한 곳부터 잇는다."""
+    from training.courtesy import YIELD_CODE
+
+    adapters = fake_vllm(tiny, monkeypatch)
+    pause = tmp_path / "PAUSE"
+    pause.touch()
+    monkeypatch.setenv("TIEOUT_PAUSE_FILE", str(pause))
+    path = config_file(tmp_path, tiny, eval_strategy="no", eval_on_start=False)
+    path.write_text(path.read_text(encoding="utf-8") + "generator: vllm\n", encoding="utf-8")
+    assert main(["train", str(path)]) == YIELD_CODE
+    assert (tmp_path / "run/checkpoint-1").is_dir()
+    assert not (tmp_path / "run/adapter").exists()
+
+    pause.unlink()
+    assert main(["train", str(path)]) == 0
+    assert (tmp_path / "run/adapter").is_dir()
+    assert [step for _, step in adapters] == [0, 1]

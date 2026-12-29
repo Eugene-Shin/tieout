@@ -12,13 +12,14 @@ nf4)은 줄인 방식이 달라 확률이 조금 다르다. TRL은 use_vllm이 �
 
 import atexit
 import contextlib
+import json
 import multiprocessing
 import os
 import shutil
 import time
 import traceback
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import groupby
 from multiprocessing.connection import Connection
 from multiprocessing.process import BaseProcess
@@ -57,10 +58,14 @@ class VllmRollout:
         # 생성 전후 vLLM을 올리고 내리는 시간. 프로세스 방식에서는 모델을 다시 올리는 시간이다.
         self.wake_seconds = 0.0
         self.sleep_seconds = 0.0
+        # 올리기·내리기 중 학습 모델을 일반 메모리로 옮기고 되돌린 시간(process-offload).
+        self.offload_seconds = 0.0
+        self.restore_seconds = 0.0
         # vLLM을 내린 뒤 GPU에 남은 빈 메모리. 학습이 쓸 자리가 돌아왔는지 본다.
         self.free_gb = 0.0
         # vLLM을 올리기 직전 빈 메모리. 학습 모델과 vLLM이 함께 들어가는지 본다.
         self.free_gb_before = 0.0
+        self.report: dict[str, Any] = {}
 
     def __call__(self, prompts: Sequence[list[dict[str, str]]], trainer: Any) -> dict[str, Any]:  # noqa: ANN401
         step = trainer.state.global_step
@@ -74,10 +79,21 @@ class VllmRollout:
         if len(counts) != 1:
             raise ValueError(f"프롬프트마다 응답 수가 달라 한 번에 만들 수 없다: {sorted(counts)}")
         begin = time.perf_counter()
+        offload = os.environ.get(MODE) == "process-offload"
+        if offload:
+            # 생성하는 동안 학습 모델을 일반 메모리로 내려 vLLM이 GPU를 거의 다 쓰게 한다.
+            from training.quantized import move
+
+            move(trainer.model, "cpu")
         self._empty_torch_cache()
+        self.offload_seconds = time.perf_counter() - begin
         self.free_gb_before = self._free_gb()
         self._wake()
         self.wake_seconds = time.perf_counter() - begin
+        # 프로세스 방식이면 vLLM이 잡은 메모리와 KV 캐시 크기(memory_report).
+        process = getattr(self._wake, "__self__", None)
+        self.report = dict(getattr(process, "report", {}))
+        self.report["before"] = dict(getattr(process, "before", {}))
         try:
             answers = self._generate(
                 [list(ids) for ids, _ in groups], counts.pop(), self._max_tokens, self._adapter
@@ -85,8 +101,12 @@ class VllmRollout:
         finally:
             stop = time.perf_counter()
             self._sleep()
-            self.sleep_seconds = time.perf_counter() - stop
             self.free_gb = self._free_gb()
+            restore = time.perf_counter()
+            if offload:
+                move(trainer.model, "cuda")
+            self.restore_seconds = time.perf_counter() - restore
+            self.sleep_seconds = time.perf_counter() - stop
         self.seconds = time.perf_counter() - begin
         result: dict[str, Any] = {"prompt_ids": [], "completion_ids": [], "logprobs": []}
         for (ids, _), outputs in zip(groups, answers, strict=True):
@@ -138,12 +158,14 @@ def start_vllm(
 ) -> tuple[Generate, Callable[[], None], Callable[[], None]]:
     """(생성, 재우기, 깨우기). 학습 모델보다 먼저 부른다.
 
-    TIEOUT_VLLM=process면 깨울 때 vLLM을 별도 프로세스로 띄우고 재울 때 끝낸다(VllmProcess).
-    아니면 이 프로세스에 올려 두고 재우기 기능으로 GPU를 비운다. vLLM은 시작할 때 비어 있는
-    GPU 메모리로 KV 캐시 크기를 정하므로 학습 모델보다 먼저 올린다.
+    TIEOUT_VLLM이 process로 시작하면 깨울 때 vLLM을 별도 프로세스로 띄우고 재울 때 끝낸다
+    (VllmProcess). 이때 memory는 쓰지 않고 띄우기 직전 빈 메모리로 정한다. 아니면 이 프로세스에
+    올려 두고 재우기 기능으로 GPU를 비운다. vLLM은 시작할 때 비어 있는 GPU 메모리로 KV 캐시
+    크기를 정하므로 학습 모델보다 먼저 올린다.
     """
-    options = Options(max_model_len, memory, list(stop_ids), lora)
-    if os.environ.get(MODE) == "process":
+    mode = os.environ.get(MODE, "sleep")
+    options = Options(max_model_len, memory, list(stop_ids), lora, eager=mode == "process-eager")
+    if mode.startswith("process"):
         process = VllmProcess(options)
         return process.generate, process.sleep, process.wake
     from trl.trainer.utils import ensure_master_addr_port
@@ -157,8 +179,14 @@ def start_vllm(
     return generator(llm, options.stop_ids), lambda: llm.sleep(level=1), llm.wake_up
 
 
-# 재우기 방식(sleep)과 프로세스 방식(process) 중 run.sh의 GPU 점검이 고른 것.
+# run.sh의 GPU 점검이 고른 vLLM 방식(training/gpu_check.py).
+# sleep: 재우기, process: 별도 프로세스, process-eager: CUDA 그래프 없이,
+# process-offload: 생성하는 동안 학습 모델을 일반 메모리로 내림.
 MODE = "TIEOUT_VLLM"
+MODES = ("sleep", "process", "process-eager", "process-offload")
+# 프로세스 방식에서 vLLM을 띄울 때 남겨 두는 GPU 메모리(GiB). 화면 표시와 CUDA 문맥 몫이다.
+SPARE_GIB = float(os.environ.get("TIEOUT_GPU_SPARE_GB", "2"))
+GIB = 1024**3
 # 끝내라고 한 뒤 이만큼 기다려도 남아 있으면 강제로 끝낸다.
 STOP_SECONDS = 120
 # vLLM을 올리는 데(모델 읽기, 컴파일, CUDA 그래프) 이보다 오래 걸리면 멈춘 것으로 본다.
@@ -174,18 +202,22 @@ class Options:
     memory: float
     stop_ids: list[int]
     lora: bool
+    # CUDA 그래프를 만들지 않는다. 올리는 시간과 메모리가 줄고 생성은 느려진다.
+    eager: bool = False
 
 
 def engine(options: Options, *, sleep_mode: bool) -> Any:  # noqa: ANN401
     from vllm import LLM
 
     # 재우기 기능은 메모리를 CUDA 가상 메모리 함수(cuMemCreate 등)로 잡는다. WSL2(드라이버
-    # 597.21)에서는 이 할당이 실패해 vLLM이 뜨지 않았다(12-29 시험 학습). 프로세스 방식은 끈다.
-    extra: dict[str, Any] = (
-        {"enable_sleep_mode": True, "distributed_executor_backend": "external_launcher"}
-        if sleep_mode
-        else {"compilation_config": {"cudagraph_capture_sizes": CAPTURE_SIZES}}
-    )
+    # 597.21)에서는 이 할당이 실패해 vLLM이 뜨지 않았다. 프로세스 방식은 끈다.
+    extra: dict[str, Any]
+    if sleep_mode:
+        extra = {"enable_sleep_mode": True, "distributed_executor_backend": "external_launcher"}
+    elif options.eager:
+        extra = {"enforce_eager": True}
+    else:
+        extra = {"compilation_config": {"cudagraph_capture_sizes": CAPTURE_SIZES}}
     return LLM(
         model=FAST_MODEL,
         max_model_len=options.max_model_len,
@@ -237,15 +269,69 @@ def serve(connection: Connection, options: Options) -> None:
         os.environ.pop(name, None)
     # 엔진을 손자 프로세스로 띄우지 않아야 이 프로세스가 끝날 때 GPU 메모리가 모두 풀린다.
     os.environ["VLLM_ENABLE_V1_MULTIPROCESSING"] = "0"
+    _show_vllm_log()
     try:
-        generate = generator(engine(options, sleep_mode=False), options.stop_ids)
-        connection.send(("ready", None))
+        begin = time.perf_counter()
+        llm = engine(options, sleep_mode=False)
+        report = memory_report(llm, options)
+        # 프로세스를 띄우고 패키지를 읽는 시간은 학습 쪽 올리기 시간에서 이것을 뺀 나머지다.
+        report["engine_seconds"] = round(time.perf_counter() - begin, 1)
+        connection.send(("ready", report))
+        generate = generator(llm, options.stop_ids)
         while (request := connection.recv()) is not None:
             connection.send(("answers", generate(*request)))
     except EOFError:
         return
     except Exception:
         connection.send(("error", traceback.format_exc()))
+
+
+def _show_vllm_log() -> None:
+    """vLLM의 INFO 기록(가중치 읽기, 컴파일, CUDA 그래프, KV 캐시에 걸린 시간)을 시각과 함께
+    남긴다. 이 환경에서는 vLLM이 자기 로그 출력을 설정하지 않아 경고만 보였다."""
+    import logging
+
+    logger = logging.getLogger("vllm")
+    if not logger.handlers:
+        handler = logging.StreamHandler()
+        handler.setFormatter(logging.Formatter("%(asctime)s vLLM %(message)s", "%H:%M:%S"))
+        logger.addHandler(handler)
+        logger.setLevel(logging.INFO)
+        logger.propagate = False
+
+
+def memory_report(llm: Any, options: Options) -> dict[str, Any]:  # noqa: ANN401
+    """vLLM이 잡은 메모리와 KV 캐시 크기. 모르는 값은 빼고 돌려준다."""
+    report: dict[str, Any] = {"utilization": round(options.memory, 3)}
+    with contextlib.suppress(Exception):
+        cache = llm.llm_engine.vllm_config.cache_config
+        report["kv_tokens"] = int(cache.num_gpu_blocks) * int(cache.block_size)
+        report["max_model_len"] = options.max_model_len
+        # 가장 긴 답을 동시에 몇 개 만들 수 있는지. 짧은 답은 더 많이 함께 만든다.
+        report["longest_at_once"] = round(report["kv_tokens"] / options.max_model_len, 1)
+    with contextlib.suppress(Exception):
+        worker = llm.llm_engine.engine_core.engine_core.model_executor.driver_worker.worker
+        for name in ("requested_memory", "available_kv_cache_memory_bytes", "total_consumed"):
+            report[name.removesuffix("_bytes") + "_gib"] = round(getattr(worker, name) / GIB, 2)
+    with contextlib.suppress(Exception):
+        import torch
+
+        free, total = torch.cuda.mem_get_info()
+        report["free_gib_after_start"] = round(free / GIB, 2)
+        report["total_gib"] = round(total / GIB, 2)
+    print(f"vLLM 메모리: {json.dumps(report, ensure_ascii=False)}", flush=True)
+    return report
+
+
+def utilization(free: int, total: int, spare_gib: float = SPARE_GIB) -> float:
+    """띄우기 직전 빈 메모리에서 여유를 뺀 몫. vLLM의 비율은 자기 몫만 세고 다른 프로세스
+    (학습 모델)가 잡은 메모리는 세지 않는다(vllm/v1/worker/utils.py request_memory)."""
+    share = (free - spare_gib * GIB) / total
+    if share < 0.2:
+        raise RuntimeError(
+            f"vLLM을 띄울 GPU 메모리가 모자란다: 빈 {free / GIB:.1f}GiB, 여유 {spare_gib}GiB"
+        )
+    return min(share, 0.95)
 
 
 class VllmProcess:
@@ -265,11 +351,28 @@ class VllmProcess:
         self._target = target
         self._process: BaseProcess | None = None
         self._connection: Connection | None = None
+        # 마지막으로 띄운 vLLM의 메모리 보고(memory_report)와 띄우기 직전 메모리.
+        self.report: dict[str, Any] = {}
+        self.before: dict[str, Any] = {}
 
     def wake(self) -> None:
+        try:
+            self._wake()
+        except RuntimeError as error:
+            # 두 번째부터 올리기에 실패하면 학습 쪽이 메모리를 얼마나 쥐고 있었는지가 원인을 가른다.
+            raise RuntimeError(f"{error}\n올리기 전 메모리: {json.dumps(self.before)}") from error
+
+    def _wake(self) -> None:
+        options = self._options
+        free_total = _free_total()
+        self.before = before_wake(free_total)
+        if free_total is not None:
+            options = replace(options, memory=utilization(*free_total))
+            self.before["utilization"] = round(options.memory, 3)
+        print(f"vLLM 올리기 전: {json.dumps(self.before)}", flush=True)
         context = multiprocessing.get_context("spawn")
         mine, theirs = context.Pipe()
-        self._process = context.Process(target=self._target, args=(theirs, self._options))
+        self._process = context.Process(target=self._target, args=(theirs, options))
         self._process.start()
         # 이쪽 끝을 닫아야 프로세스가 죽었을 때 받기가 끊김(EOFError)으로 끝난다.
         theirs.close()
@@ -279,7 +382,7 @@ class VllmProcess:
         if not mine.poll(self._wake_seconds):
             self.sleep()
             raise RuntimeError(f"vLLM 프로세스가 {self._wake_seconds}초 안에 뜨지 않았다")
-        self._receive()
+        self.report = self._receive() or {}
 
     def generate(self, prompts: list[list[int]], n: int, max_tokens: int, adapter: Any) -> Answers:  # noqa: ANN401
         if self._connection is None:
@@ -313,3 +416,25 @@ class VllmProcess:
             self.sleep()
             raise RuntimeError(f"vLLM 프로세스 오류:\n{value}")
         return value
+
+
+def before_wake(free_total: tuple[int, int] | None) -> dict[str, Any]:
+    """띄우기 직전 GPU 빈 메모리와 학습 프로세스의 torch 메모리(GiB)."""
+    before: dict[str, Any] = {}
+    if free_total is not None:
+        before["free_gib"] = round(free_total[0] / GIB, 2)
+        before["total_gib"] = round(free_total[1] / GIB, 2)
+    with contextlib.suppress(ImportError):
+        import torch
+
+        before["torch_allocated_gib"] = round(torch.cuda.memory_allocated() / GIB, 2)
+        before["torch_reserved_gib"] = round(torch.cuda.memory_reserved() / GIB, 2)
+    return before
+
+
+def _free_total() -> tuple[int, int] | None:
+    try:
+        import torch
+    except ImportError:  # 학습 패키지 없이 도는 테스트
+        return None
+    return torch.cuda.mem_get_info() if torch.cuda.is_available() else None
