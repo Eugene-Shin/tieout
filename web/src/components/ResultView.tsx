@@ -51,6 +51,8 @@ export function ResultView({ result, info }: { result: Result; info: ResultInfo 
   const { session } = useSession();
   const { data: rules = [] } = useRules();
   const [asking, setAsking] = useState(false);
+  // 지적을 열었다 돌아와도 닫은 광고가 다시 뜨지 않게 여기에 둔다.
+  const [showAd, setShowAd] = useState(info.showAd);
   const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState("");
 
@@ -106,7 +108,7 @@ export function ResultView({ result, info }: { result: Result; info: ResultInfo 
 
   return (
     <>
-      {info.showAd && <Ad onStart={info.canAnalyze ? remember : undefined} />}
+      {showAd && <Ad onStart={info.canAnalyze ? remember : undefined} onClose={() => setShowAd(false)} />}
       <div className="wrap" style={{ paddingTop: 10 }}>
         <Link href={signedIn && info.rceptNo ? "/list" : "/"} className="back">
           <Chevron back />

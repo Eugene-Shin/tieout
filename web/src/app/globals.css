@@ -96,8 +96,6 @@ h1, .ad-title { font-family: var(--title); font-weight: 700; }
 .ad-go { justify-self: start; padding: 0 24px; background: var(--ai); color: #fff; font-size: 17px; font-weight: 750; letter-spacing: -.03em; line-height: 52px; text-align: center; text-decoration: none; white-space: nowrap; }
 .ad-go:hover, .ai-button:hover { background: var(--ai-dark); }
 .ad-close { position: absolute; top: 4px; right: 4px; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; background: none; }
-.ad-open { display: flex; align-items: center; gap: 9px; height: 40px; margin: 0 0 0 auto; padding: 0 16px; border: 0; background: var(--ai-pale); font-size: 14px; font-weight: 700; }
-.ad-open:hover { background: #d3dee7; }
 .ai-button { height: 54px; padding: 0 28px; border: 0; background: var(--ai); color: #fff; font-size: 18px; font-weight: 800; letter-spacing: -.02em; white-space: nowrap; animation: pulse 1.1s 1s 2 ease-out; }
 .ai-button:disabled { opacity: .6; }
 @keyframes drop { from { opacity: 0; transform: translateY(-20px); } }

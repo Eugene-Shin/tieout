@@ -15,6 +15,24 @@ test("예시 결과에서 지적을 열고 다음 지적으로 넘긴다", async
   await expect(page).toHaveURL(/\/example$/);
 });
 
+test("광고는 닫아도 화면에 새로 들어오면 다시 보인다", async ({ page }) => {
+  await page.goto("/example");
+  const ad = page.getByRole("complementary", { name: "AI 분석 안내" });
+  await page.getByRole("button", { name: "광고 닫기" }).click();
+  await expect(ad).toHaveCount(0);
+  // 같은 화면 안에서 옮겨 다닐 때는 다시 뜨지 않는다.
+  await page.getByRole("button", { name: /검증 불가/ }).click();
+  await expect(page).toHaveURL(/tab=unverifiable/);
+  await page.goBack();
+  await page.getByRole("link", { name: /불일치|오류|검토/ }).first().click();
+  await expect(page).toHaveURL(/issue=1/);
+  await page.goBack();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("으라차차전자");
+  await expect(ad).toHaveCount(0);
+  await page.getByRole("link", { name: "새 검증" }).first().click();
+  await expect(ad).toBeVisible();
+});
+
 test("검증이 진행되는 동안 단계를 보이고 끝나면 결과로 바뀐다", async ({ page, api }) => {
   let asked = 0;
   api.on(`GET ${JOB}`, () =>
