@@ -64,7 +64,7 @@ class VerificationApiTest {
     @Test
     void anUnknownCompanyIsExplained() {
         assertThat(post("{\"company\":\"없는회사\",\"year\":2025,\"report\":\"ANNUAL\"}"))
-                .hasStatus(422).bodyText().contains("회사를 찾지 못했습니다");
+                .hasStatus(422).bodyText().contains("회사를 찾을 수 없습니다");
     }
 
     @ParameterizedTest
@@ -77,6 +77,25 @@ class VerificationApiTest {
     })
     void anIncompleteRequestIsRejected(String json) {
         assertThat(post(json)).hasStatus(400);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "' OR '1'='1",
+        "예시전자'; DROP TABLE request; --",
+        "예시전자' UNION SELECT corp_code, name, stock_code FROM company --",
+        "\\'; SELECT pg_sleep(5); --",
+    })
+    void sqlInAnInputIsOnlyText(String text) {
+        String quoted = new JsonMapper().writeValueAsString(text);
+        assertThat(post("{\"company\":" + quoted + ",\"year\":2025,\"report\":\"ANNUAL\"}")).hasStatus(422);
+        assertThat(post("{\"company\":\"예시전자\",\"corpCode\":" + quoted + ",\"year\":2025,\"report\":\"ANNUAL\"}"))
+                .hasStatus(400);
+        assertThat(post("{\"rceptNo\":" + quoted + "}")).hasStatus(400);
+        assertThat(mvc.get().uri("/api/companies?q={q}", text)).hasStatusOk().bodyJson().isEqualTo("[]");
+        assertThat(mvc.get().uri("/api/verifications/{id}", text)).hasStatus4xxClientError();
+        assertThat(jdbc.sql("SELECT count(*) FROM request").query(Integer.class).single()).isZero();
+        assertThat(jdbc.sql("SELECT count(*) FROM company").query(Integer.class).single()).isEqualTo(4);
     }
 
     @Test
@@ -111,8 +130,8 @@ class VerificationApiTest {
 
     @Test
     void anAddressThatIsNotListedIsClosed() {
-        assertThat(mvc.get().uri("/api/nothing")).hasStatus(403);
-        assertThat(mvc.get().uri("/actuator/env")).hasStatus(403);
+        assertThat(mvc.get().uri("/api/nothing")).hasStatus(401);
+        assertThat(mvc.get().uri("/actuator/env")).hasStatus(401);
     }
 
     @Test

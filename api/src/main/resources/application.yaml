@@ -12,6 +12,15 @@ spring:
   mvc:
     problemdetails:
       enabled: true
+  session:
+    timeout: 14d
+    jdbc:
+      # 표는 V3 마이그레이션이 만든다.
+      initialize-schema: never
+  http:
+    clients:
+      connect-timeout: 5s
+      read-timeout: 10s
   threads:
     virtual:
       enabled: true
@@ -30,6 +39,7 @@ server:
         name: tieout
         http-only: true
         same-site: lax
+        max-age: 14d
         secure: ${TIEOUT_SECURE_COOKIE:true}
 
 management:
@@ -39,9 +49,33 @@ management:
         include: health
 
 tieout:
-  # 로그인하지 않은 사람이 한 주소에서 하루에 걸 수 있는 검증의 수. 하루는 한국 시각 0시에 바뀐다.
+  # 하루 한도. 하루는 한국 시각 0시에 바뀐다.
+  # 로그인하지 않은 사람은 브라우저와 주소(IPv6는 /64)로 함께 센다.
   anonymous-daily: ${TIEOUT_ANONYMOUS_DAILY:20}
+  address-daily: ${TIEOUT_ADDRESS_DAILY:100}
+  account-daily: ${TIEOUT_ACCOUNT_DAILY:50}
+  account-model-daily: ${TIEOUT_ACCOUNT_MODEL_DAILY:10}
   # 서비스 전체에서 하루에 받는 검증의 수. 한 건에 OpenDART를 4번쯤 부르고, 워커의 하루 한도는 18,000번이다.
   total-daily: ${TIEOUT_TOTAL_DAILY:4000}
   # 기다리는 검증이 이만큼 쌓이면 새로 받지 않는다.
   max-queued: ${TIEOUT_MAX_QUEUED:500}
+  model:
+    # 한 달 GPU 지출 한도(달러). 0이면 AI 분석을 받지 않는다.
+    monthly-usd: ${TIEOUT_MODEL_MONTHLY_USD:0}
+    hourly-usd: ${TIEOUT_MODEL_HOURLY_USD:1.22}
+    # 아직 끝나지 않은 분석 하나가 쓸 시간의 어림값.
+    expected-seconds: ${TIEOUT_MODEL_EXPECTED_SECONDS:120}
+  login:
+    base-url: ${TIEOUT_BASE_URL:http://localhost:3000}
+    # openssl rand -base64 32
+    token-key: ${TIEOUT_TOKEN_KEY:}
+    clients:
+      naver:
+        client-id: ${TIEOUT_NAVER_CLIENT_ID:}
+        client-secret: ${TIEOUT_NAVER_CLIENT_SECRET:}
+      kakao:
+        client-id: ${TIEOUT_KAKAO_CLIENT_ID:}
+        client-secret: ${TIEOUT_KAKAO_CLIENT_SECRET:}
+      google:
+        client-id: ${TIEOUT_GOOGLE_CLIENT_ID:}
+        client-secret: ${TIEOUT_GOOGLE_CLIENT_SECRET:}

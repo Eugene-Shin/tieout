@@ -55,6 +55,11 @@ class Store:
                     SELECT id FROM request
                     WHERE stage = %s
                       AND (state = 'QUEUED' OR state = 'RUNNING' AND lease_until < now())
+                      -- 한 계정의 AI 분석은 한 번에 하나만 한다.
+                      AND (stage = 'CODE' OR NOT EXISTS (
+                          SELECT 1 FROM request other
+                          WHERE other.account_id = request.account_id AND other.stage = 'MODEL'
+                            AND other.state = 'RUNNING' AND other.lease_until >= now()))
                     ORDER BY turn, created_at
                     FOR UPDATE SKIP LOCKED LIMIT 1)
                 RETURNING id, company, corp_code, year, report, rcept_no, with_model,
@@ -100,10 +105,14 @@ class Store:
         self._update(
             request,
             "state = 'DONE', verification_id = coalesce(%s, verification_id), model_used = true, "
-            "model_seconds = %s, model_failure = %s, finished_at = now()",
+            "model_failure = %s, finished_at = now()",
             verification,
-            seconds,
             failure,
+        )
+        self._db.execute(
+            "INSERT INTO model_usage VALUES ((now() AT TIME ZONE 'Asia/Seoul')::date, %s) "
+            "ON CONFLICT (day) DO UPDATE SET seconds = model_usage.seconds + excluded.seconds",
+            (seconds,),
         )
 
     def _update(self, request: Request, changes: str, *values: object) -> None:

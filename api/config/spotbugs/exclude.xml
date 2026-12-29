@@ -8,4 +8,9 @@
   <Match>
     <Bug pattern="SPRING_ENDPOINT"/>
   </Match>
+  <!-- 옮겨 갈 주소는 고정된 글자이거나 LoginAttempt가 우리 화면의 경로인지 확인한 값이다. -->
+  <Match>
+    <Class name="tieout.account.LoginHandler"/>
+    <Bug pattern="UNVALIDATED_REDIRECT"/>
+  </Match>
 </FindBugsFilter>

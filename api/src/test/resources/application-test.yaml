@@ -5,3 +5,11 @@ spring:
     password: ${TIEOUT_TEST_DB_PASSWORD:}
 tieout:
   anonymous-daily: 1000
+  address-daily: 1000
+  model:
+    monthly-usd: 10
+  login:
+    token-key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=
+    clients:
+      naver: {client-id: naver-id, client-secret: naver-secret}
+      kakao: {client-id: kakao-id, client-secret: kakao-secret}

@@ -1,28 +1,38 @@
 package tieout.verification;
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.Size;
+import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import tieout.Problem;
-import tieout.usage.AddressUsage;
+import tieout.usage.VisitorUsage;
+import tieout.verification.Requests.Page;
 import tieout.verification.Requests.Request;
+import tieout.verification.Requests.Status;
 
 @RestController
 class VerificationController {
 
     private final VerificationService service;
     private final Requests requests;
-    private final AddressUsage usage;
+    private final VisitorUsage usage;
 
-    VerificationController(VerificationService service, Requests requests, AddressUsage usage) {
+    VerificationController(VerificationService service, Requests requests, VisitorUsage usage) {
         this.service = service;
         this.requests = requests;
         this.usage = usage;
@@ -31,10 +41,31 @@ class VerificationController {
     record Created(UUID id) {
     }
 
+    record Batch(@NotEmpty @Size(max = 50) List<@Valid Target> targets) {
+    }
+
     @PostMapping("/api/verifications")
     @ResponseStatus(HttpStatus.ACCEPTED)
-    Created request(@Valid @RequestBody Target target, HttpServletRequest http) {
-        return new Created(service.request(target, () -> usage.take(http.getRemoteAddr())));
+    Created request(@AuthenticationPrincipal UUID account, @Valid @RequestBody Target target,
+            HttpServletRequest request, HttpServletResponse response) {
+        return new Created(account == null
+                ? service.requestAsVisitor(target, () -> usage.take(request, response))
+                : service.request(account, target));
+    }
+
+    /** 여러 건을 한 번에 넣는다. 회사를 찾지 못한 줄도 까닭과 함께 목록에 남는다. */
+    @PostMapping("/api/verifications/batch")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    void requestAll(@AuthenticationPrincipal UUID account, @Valid @RequestBody Batch batch) {
+        service.requestAll(account, batch.targets());
+    }
+
+    /** 내가 요청한 검증. 새것부터. */
+    @GetMapping("/api/verifications")
+    Page list(@AuthenticationPrincipal UUID account, @RequestParam(defaultValue = "") @Size(max = 100) String q,
+            @RequestParam(required = false) Status status,
+            @RequestParam(defaultValue = "0") @Min(0) @Max(10_000) int page) {
+        return requests.list(account, q, status, page);
     }
 
     /** 공시는 공개 자료라 주소(추측할 수 없는 UUID)를 아는 사람은 로그인 없이 본다. */

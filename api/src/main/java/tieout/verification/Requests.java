@@ -1,7 +1,11 @@
 package tieout.verification;
 
+import java.sql.Types;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -15,6 +19,8 @@ class Requests {
 
     /** 로그인하지 않은 요청을 남겨 두는 기간. 결과는 공시별로 따로 남는다. */
     private static final Duration ANONYMOUS_KEPT = Duration.ofDays(7);
+
+    private static final int PAGE = 20;
 
     private static final String SELECT = """
             SELECT r.id, coalesce(f.company, r.company) AS company, f.title, r.year, r.report, r.rcept_no,
@@ -52,13 +58,26 @@ class Requests {
             Instant createdAt) {
     }
 
-    UUID add(Target target, Company company) {
+    /** 목록을 거르는 상태. */
+    enum Status {
+        RUNNING, DONE, FAILED
+    }
+
+    /** total은 거른 뒤의 전체 수다. */
+    record Page(List<Request> items, int total, int size) {
+    }
+
+    /** account는 로그인하지 않았으면 null. */
+    UUID add(UUID account, Target target, Company company) {
         UUID id = UUID.randomUUID();
         jdbc.sql("""
-                INSERT INTO request (id, rcept_no, company, corp_code, year, report, with_model)
-                VALUES (:id, :rceptNo, :company, :corpCode, :year, :report, false)
+                INSERT INTO request (id, account_id, rcept_no, company, corp_code, year, report, with_model, turn)
+                SELECT :id, :account, :rceptNo, :company, :corpCode, :year, :report, :withModel,
+                       (SELECT count(*) FROM request WHERE account_id = :account AND state = 'QUEUED')
                 """)
                 .param("id", id)
+                .param("account", account, Types.OTHER)
+                .param("withModel", target.wantsModel())
                 .param("rceptNo", target.rceptNo())
                 .param("company", company == null ? null : company.name())
                 .param("corpCode", company == null ? null : company.corpCode())
@@ -66,6 +85,51 @@ class Requests {
                 .param("report", target.report() == null ? null : target.report().name())
                 .update();
         return id;
+    }
+
+    /** 넣지 못한 줄. 여러 건을 넣은 사람이 어느 줄이 왜 빠졌는지 목록에서 본다. */
+    void addFailed(UUID account, Target target, String failure) {
+        jdbc.sql("""
+                INSERT INTO request (id, account_id, company, year, report, with_model, state, failure, finished_at)
+                VALUES (:id, :account, :company, :year, :report, false, 'FAILED', :failure, now())
+                """)
+                .param("id", UUID.randomUUID())
+                .param("account", account)
+                .param("company", target.company().strip())
+                .param("year", target.year())
+                .param("report", target.report().name())
+                .param("failure", failure)
+                .update();
+    }
+
+    /** AI 분석을 맡기지 못한 까닭을 적는다. 코드 검증은 그대로 한다. */
+    void refuseModel(UUID id, String reason) {
+        jdbc.sql("UPDATE request SET with_model = false, model_failure = :reason WHERE id = :id")
+                .param("reason", reason)
+                .param("id", id)
+                .update();
+    }
+
+    Page list(UUID account, String text, Status status, int page) {
+        String wanted = text.strip().toLowerCase(Locale.ROOT);
+        String where = """
+                WHERE r.account_id = :account
+                  AND (:wanted = '' OR position(:wanted IN lower(coalesce(f.company, r.company, ''))) > 0
+                       OR r.rcept_no = :wanted)
+                  AND (:status = ''
+                       OR :status = CASE WHEN r.state IN ('DONE', 'FAILED') THEN r.state ELSE 'RUNNING' END)
+                """;
+        Map<String, Object> params = Map.of("account", account, "wanted", wanted,
+                "status", status == null ? "" : status.name(), "size", PAGE, "skip", page * PAGE);
+        List<Request> items = jdbc.sql(SELECT + where + "ORDER BY r.created_at DESC, r.id LIMIT :size OFFSET :skip")
+                .params(params)
+                .query(Request.class)
+                .list();
+        int total = jdbc.sql("SELECT count(*) FROM request r LEFT JOIN filing f USING (rcept_no) " + where)
+                .params(params)
+                .query(Integer.class)
+                .single();
+        return new Page(items, total, PAGE);
     }
 
     int queued() {
@@ -95,7 +159,7 @@ class Requests {
 
     @Scheduled(cron = "0 30 4 * * *", zone = "Asia/Seoul")
     void deleteOldAnonymous() {
-        jdbc.sql("DELETE FROM request WHERE created_at < now() - make_interval(days => :days)")
+        jdbc.sql("DELETE FROM request WHERE account_id IS NULL AND created_at < now() - make_interval(days => :days)")
                 .param("days", (int) ANONYMOUS_KEPT.toDays())
                 .update();
     }

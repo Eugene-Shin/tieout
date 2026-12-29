@@ -3,33 +3,58 @@ package tieout.security;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestResolver;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.HttpStatusEntryPoint;
+import org.springframework.security.web.authentication.logout.HttpStatusReturningLogoutSuccessHandler;
+import tieout.account.AccountAuthentication;
+import tieout.account.LoginHandler;
 
 @Configuration
 class SecurityConfig {
 
     @Bean
-    SecurityFilterChain api(HttpSecurity http) throws Exception {
+    SecurityFilterChain api(HttpSecurity http, OAuth2AuthorizationRequestResolver loginStart, LoginHandler login)
+            throws Exception {
         return http
                 // 새 주소를 만들고 여기에 적지 않으면 막힌다.
                 .authorizeHttpRequests(requests -> requests
                         .requestMatchers(HttpMethod.GET, "/actuator/health", "/api/session", "/api/companies",
                                 "/api/rules", "/api/verifications/{id}", "/api/verifications/{id}/result")
                         .permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/verifications")
+                        // 새 계정은 로그인 서비스를 다녀온 세션에서만 만들어진다(AccountController).
+                        .requestMatchers(HttpMethod.POST, "/api/verifications", "/api/account")
                         .permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/verifications")
+                        .hasRole(AccountAuthentication.ROLE)
+                        .requestMatchers(HttpMethod.POST, "/api/verifications/batch")
+                        .hasRole(AccountAuthentication.ROLE)
+                        .requestMatchers(HttpMethod.DELETE, "/api/account", "/api/account/logins/{provider}")
+                        .hasRole(AccountAuthentication.ROLE)
                         .requestMatchers("/error")
                         .permitAll()
                         .anyRequest()
                         .denyAll())
+                .oauth2Login(oauth2 -> oauth2
+                        .loginPage("/login")
+                        .authorizationEndpoint(endpoint -> endpoint.authorizationRequestResolver(loginStart))
+                        .authorizedClientRepository(login)
+                        .successHandler(login)
+                        .failureHandler(login))
+                .logout(logout -> logout
+                        .logoutUrl("/api/logout")
+                        .logoutSuccessHandler(new HttpStatusReturningLogoutSuccessHandler(HttpStatus.NO_CONTENT)))
+                .exceptionHandling(errors -> errors
+                        .authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
+                .requestCache(cache -> cache.disable())
                 .csrf(csrf -> csrf.spa())
                 .headers(headers -> headers
                         .contentSecurityPolicy(policy -> policy
                                 .policyDirectives("default-src 'none'; frame-ancestors 'none'")))
                 .formLogin(form -> form.disable())
                 .httpBasic(basic -> basic.disable())
-                .logout(logout -> logout.disable())
                 .build();
     }
 }

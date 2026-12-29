@@ -1,0 +1,298 @@
+package tieout.account;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+
+import jakarta.servlet.http.Cookie;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.assertj.MockMvcTester;
+import org.springframework.test.web.servlet.assertj.MockMvcTester.MockMvcRequestBuilder;
+import org.springframework.util.LinkedMultiValueMap;
+import org.springframework.util.MultiValueMap;
+import org.springframework.web.util.UriComponentsBuilder;
+import tieout.ApiTest;
+
+/** 브라우저처럼 쿠키를 들고 로그인 서비스를 다녀온다. */
+@ApiTest
+class LoginApiTest {
+
+    private static final FakeLoginServer SERVER = new FakeLoginServer();
+
+    @TestConfiguration
+    static class Fake {
+
+        @Bean
+        @Primary
+        ClientRegistrationRepository fakeClients(ClientRegistrationRepository loginClients) {
+            return id -> loginClients.findByRegistrationId(id) == null ? null
+                    : SERVER.redirect(loginClients.findByRegistrationId(id));
+        }
+    }
+
+    @Autowired
+    private MockMvcTester mvc;
+
+    @Autowired
+    private JdbcClient jdbc;
+
+    @Autowired
+    private Secrets secrets;
+
+    @MockitoBean
+    private Unlinker unlinker;
+
+    /** 지금 브라우저의 세션 쿠키. 이름과 속성은 진짜 서버에서만 설정대로 붙는다(ServerTest). */
+    private Cookie session;
+
+    /** 시험마다 다른 이용자를 쓴다. */
+    private String user;
+
+    @BeforeEach
+    void newBrowser() {
+        session = null;
+        user = UUID.randomUUID().toString();
+        when(unlinker.unlink(any())).thenReturn(List.of());
+    }
+
+    @Test
+    void aNewLoginChoosesBeforeAnAccountIsMade() throws Exception {
+        assertThat(login("naver", user, "?next=/results/1")).isEqualTo("/login?next=%2Fresults%2F1");
+        assertThat(count("account")).isZero();
+        assertThat(send(mvc.get().uri("/api/session"))).satisfies(body ->
+                assertThat(body.getContentAsString()).contains("\"pending\":\"NAVER\"", "\"logins\":null"));
+        String before = session.getValue();
+        assertThat(send(mvc.post().uri("/api/account").with(csrf())).getStatus()).isEqualTo(204);
+        assertThat(session.getValue()).isNotEqualTo(before);
+        assertThat(sessionBody()).contains("\"logins\":[{\"provider\":\"NAVER\"", "\"pending\":null");
+        assertThat(count("account")).isOne();
+
+        session = null;
+        assertThat(login("naver", user, "?next=/results/1")).isEqualTo("/results/1");
+        assertThat(count("account")).isOne();
+    }
+
+    @Test
+    void onlyTheIdentifierIsAskedForAndKept() throws Exception {
+        MockHttpServletResponse start = send(mvc.get().uri("/oauth2/authorization/naver"));
+        MultiValueMap<String, String> asked = query(start);
+        assertThat(asked.getFirst("scope")).isEqualTo("openid");
+        assertThat(asked.getFirst("code_challenge_method")).isEqualTo("S256");
+        assertThat(asked.getFirst("redirect_uri")).isEqualTo("http://localhost:3000/login/oauth2/code/naver");
+
+        signUp("naver", user);
+        assertThat(SERVER.asked().getFirst("code_verifier")).isNotBlank();
+        byte[] kept = jdbc.sql("SELECT refresh_token FROM login").query(byte[].class).single();
+        assertThat(new String(kept, StandardCharsets.ISO_8859_1)).doesNotContain("refresh-");
+        assertThat(secrets.decrypt(kept)).startsWith("refresh-");
+        // 접근 토큰, ID 토큰, 식별자는 세션 표에 남지 않는다.
+        assertThat(jdbc.sql("""
+                SELECT count(*) FROM spring_session_attributes
+                WHERE position(:access IN attribute_bytes) > 0 OR position(:user IN attribute_bytes) > 0
+                """)
+                .param("access", "access-".getBytes(StandardCharsets.UTF_8))
+                .param("user", user.getBytes(StandardCharsets.UTF_8))
+                .query(Integer.class).single()).isZero();
+    }
+
+    @Test
+    void aNewLoginCanBeConnectedToTheAccountUsedBefore() throws Exception {
+        signUp("naver", user);
+        session = null;
+        login("kakao", user, "");
+        assertThat(login("naver", user, "?connect&next=/account")).isEqualTo("/account");
+        assertThat(count("account")).isOne();
+        assertThat(sessionBody()).contains("\"provider\":\"NAVER\"", "\"provider\":\"KAKAO\"");
+    }
+
+    @Test
+    void anUnfinishedLoginIsNotConnectedUnlessAsked() throws Exception {
+        signUp("naver", user);
+        session = null;
+        login("kakao", user, "");
+        login("naver", user, "");
+        assertThat(sessionBody()).contains("\"provider\":\"NAVER\"").doesNotContain("\"provider\":\"KAKAO\"");
+    }
+
+    @Test
+    void aLoginIsConnectedFromTheAccountScreen() throws Exception {
+        signUp("naver", user);
+        assertThat(login("kakao", user, "?connect&next=/account")).isEqualTo("/account");
+        assertThat(sessionBody()).contains("\"provider\":\"NAVER\"", "\"provider\":\"KAKAO\"");
+        assertThat(login("kakao", user + "-other", "?connect&next=/account")).isEqualTo("/account?error=duplicate");
+    }
+
+    @Test
+    void aLoginOfAnotherAccountIsNotConnected() throws Exception {
+        signUp("kakao", user);
+        session = null;
+        signUp("naver", user);
+        assertThat(login("kakao", user, "?connect")).isEqualTo("/account?error=taken");
+        assertThat(sessionBody()).contains("\"provider\":\"NAVER\"").doesNotContain("\"provider\":\"KAKAO\"");
+        assertThat(count("account")).isEqualTo(2);
+    }
+
+    @Test
+    void theLastLoginCannotBeDisconnected() throws Exception {
+        signUp("naver", user);
+        assertThat(send(mvc.delete().uri("/api/account/logins/NAVER").with(csrf())).getStatus()).isEqualTo(409);
+        login("kakao", user, "?connect");
+        assertThat(send(mvc.delete().uri("/api/account/logins/NAVER").with(csrf())).getStatus()).isEqualTo(200);
+        assertThat(sessionBody()).contains("\"provider\":\"KAKAO\"").doesNotContain("\"provider\":\"NAVER\"");
+    }
+
+    @Test
+    void deletingAnAccountSignsOutEveryBrowser() throws Exception {
+        signUp("naver", user);
+        Cookie first = session;
+        session = null;
+        login("naver", user, "");
+        assertThat(send(mvc.delete().uri("/api/account").with(csrf())).getStatus()).isEqualTo(200);
+        assertThat(count("account")).isZero();
+        session = first;
+        assertThat(sessionBody()).contains("\"logins\":null");
+    }
+
+    @Test
+    void deletingAndSigningUpAgainDoesNotRefillTheDailyLimit() throws Exception {
+        signUp("naver", user);
+        for (int i = 0; i < 3; i++) {
+            assertThat(send(mvc.post().uri("/api/verifications").with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"rceptNo\":\"20260399000001\",\"withModel\":true}")).getStatus()).isEqualTo(202);
+        }
+        assertThat(sessionBody()).contains("\"left\":47", "\"left\":7");
+        send(mvc.delete().uri("/api/account").with(csrf()));
+        session = null;
+        signUp("naver", user);
+        assertThat(sessionBody()).contains("\"left\":47", "\"left\":7");
+    }
+
+    @Test
+    void loggingOutEndsTheSession() throws Exception {
+        signUp("naver", user);
+        Cookie used = session;
+        assertThat(send(mvc.post().uri("/api/logout").with(csrf())).getStatus()).isEqualTo(204);
+        session = used;
+        assertThat(sessionBody()).contains("\"logins\":null");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"//evil.example", "/\\evil.example", "https://evil.example", "'/a\r\nSet-Cookie: x=1'"})
+    void theReturnAddressIsAlwaysOurs(String next) throws Exception {
+        signUp("naver", user);
+        session = null;
+        assertThat(finish("naver", user, start("naver", "?next={next}", next))).isEqualTo("/");
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "https://evil.example, naver-id, true, true",
+        "https://nid.naver.com, another-app, true, true",
+        "https://nid.naver.com, naver-id, false, true",
+        "https://nid.naver.com, naver-id, true, false",
+    })
+    void aForgedAnswerIsRefused(String issuer, String audience, boolean sameNonce, boolean sameState)
+            throws Exception {
+        MultiValueMap<String, String> start = start("naver", "");
+        String code = UUID.randomUUID().toString();
+        SERVER.willAnswer(code, issuer, audience, user, sameNonce ? start.getFirst("nonce") : "another");
+        assertThat(send(mvc.get().uri("/login/oauth2/code/naver?code={code}&state={state}", code,
+                sameState ? state(start) : "another")).getHeader("Location")).isEqualTo("/login?error=failed");
+        assertThat(sessionBody()).contains("\"pending\":null");
+    }
+
+    @Test
+    void cancellingAtTheProviderReturnsToTheLoginScreen() throws Exception {
+        MultiValueMap<String, String> start = start("kakao", "");
+        assertThat(send(mvc.get().uri("/login/oauth2/code/kakao?error=access_denied&state={state}", state(start)))
+                .getHeader("Location")).isEqualTo("/login");
+    }
+
+    @Test
+    void anUnsetProviderIsNotOffered() throws Exception {
+        assertThat(sessionBody()).contains("\"providers\":[\"NAVER\",\"KAKAO\"]");
+        assertThat(send(mvc.get().uri("/oauth2/authorization/google")).getStatus()).isGreaterThanOrEqualTo(400);
+    }
+
+    @Test
+    void anAccountNeedsALogin() throws Exception {
+        assertThat(send(mvc.post().uri("/api/account").with(csrf())).getStatus()).isEqualTo(409);
+        assertThat(send(mvc.delete().uri("/api/account").with(csrf())).getStatus()).isEqualTo(401);
+        assertThat(send(mvc.get().uri("/api/verifications")).getStatus()).isEqualTo(401);
+    }
+
+    private void signUp(String provider, String subject) throws Exception {
+        login(provider, subject, "");
+        assertThat(send(mvc.post().uri("/api/account").with(csrf())).getStatus()).isEqualTo(204);
+    }
+
+    /** 다녀온 뒤 옮겨 가는 주소를 돌려준다. */
+    private String login(String provider, String subject, String query) throws Exception {
+        return finish(provider, subject, start(provider, query));
+    }
+
+    private MultiValueMap<String, String> start(String provider, String query, Object... values) throws Exception {
+        return query(send(mvc.get().uri("/oauth2/authorization/" + provider + query, values)));
+    }
+
+    private String finish(String provider, String subject, MultiValueMap<String, String> start) throws Exception {
+        String code = UUID.randomUUID().toString();
+        String issuer = "naver".equals(provider) ? "https://nid.naver.com" : "https://kauth.kakao.com";
+        SERVER.willAnswer(code, issuer, provider + "-id", subject, start.getFirst("nonce"));
+        return send(mvc.get().uri("/login/oauth2/code/{provider}?code={code}&state={state}", provider, code,
+                state(start))).getHeader("Location");
+    }
+
+    private static String state(MultiValueMap<String, String> start) {
+        return URLDecoder.decode(start.getFirst("state"), StandardCharsets.UTF_8);
+    }
+
+    private static MultiValueMap<String, String> query(MockHttpServletResponse start) {
+        MultiValueMap<String, String> query = new LinkedMultiValueMap<>(
+                UriComponentsBuilder.fromUriString(start.getHeader("Location")).build().getQueryParams());
+        query.replaceAll((name, values) -> values.stream()
+                .map(value -> "state".equals(name) ? value
+                        : URLDecoder.decode(value, StandardCharsets.UTF_8))
+                .toList());
+        return query;
+    }
+
+    private String sessionBody() throws Exception {
+        return send(mvc.get().uri("/api/session")).getContentAsString();
+    }
+
+    private int count(String table) {
+        return jdbc.sql("SELECT count(*) FROM " + table).query(Integer.class).single();
+    }
+
+    private MockHttpServletResponse send(MockMvcRequestBuilder request) {
+        MockHttpServletResponse response = request.with((MockHttpServletRequest sent) -> {
+            if (session != null) {
+                sent.setCookies(session);
+            }
+            return sent;
+        }).exchange().getMvcResult().getResponse();
+        if (response.getCookie("SESSION") != null) {
+            session = response.getCookie("SESSION").getMaxAge() == 0 ? null : response.getCookie("SESSION");
+        }
+        return response;
+    }
+}
