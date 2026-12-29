@@ -62,6 +62,21 @@ test("공시 전 파일은 결과를 보여 주고 새로 고치면 남기지 �
   await expect(page).toHaveURL(/\/$/);
 });
 
+test("비교한 것이 없으면 지적사항이 없다고 하지 않는다", async ({ page, api }) => {
+  const nothing = { ...RESULT, issues: [], consistent: [], matrix: null, counts: { consistent: 0, issues: 0, errors: 0, unverifiable: 3 } };
+  api.on("POST /api/uploads", () => nothing);
+  await page.goto("/");
+  await page.getByRole("button", { name: "공시 전 파일" }).click();
+  const file = (name: string) => ({ name, mimeType: "application/octet-stream", buffer: Buffer.from("PK") });
+  await page.locator("input[type=file]").setInputFiles(["1.dsd", "2.dsd", "3.dsd", "4.zip", "5.zip"].map(file));
+  await page.getByRole("button", { name: "검증하기" }).click();
+  await expect(page.getByText("파일은 네 개까지 올릴 수 있습니다.")).toBeVisible();
+  await page.locator("input[type=file]").setInputFiles(["1.dsd", "2.dsd", "3.dsd"].map(file));
+  await page.getByRole("button", { name: "검증하기" }).click();
+  await expect(page.getByText("비교할 수 있는 금액이 없어 판정하지 않았습니다.")).toBeVisible();
+  await expect(page.getByText("지적사항이 없습니다.")).toHaveCount(0);
+});
+
 test("읽지 못한 파일은 검증 불가와 이유를 보인다", async ({ page, api }) => {
   api.on("POST /api/uploads", () => problem(422, "XBRL 파일을 읽을 수 없습니다."));
   await page.goto("/");

@@ -4,8 +4,9 @@ import hashlib
 import time
 import zipfile
 from collections import Counter
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass, field
+from enum import StrEnum
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -18,8 +19,13 @@ from worker.normalize.schema import Normalized, normalize
 from worker.normalize.taxonomy import load_taxonomies
 from worker.parsing.audited import AuditedStatements, load_audited
 from worker.parsing.body import FilingBody, load_body
-from worker.parsing.document import DocumentFormatError
-from worker.parsing.model import XbrlReport
+from worker.parsing.document import (
+    REPORT_NAMES,
+    DocumentFormatError,
+    read_cover,
+    read_document,
+)
+from worker.parsing.model import NoteTagging, ReportMetadata, XbrlReport
 from worker.parsing.notes import FilingNotes, load_notes
 from worker.parsing.statements import FilingStatements, load_statements
 from worker.parsing.xbrl import load_report
@@ -58,6 +64,17 @@ class _Source:
     problem: str = ""
 
 
+class Gap(StrEnum):
+    """본문에서 찾지 못한 것. 공시의 내용이 섞이지 않아 공시 전 파일에서도 세어 둘 수 있다."""
+
+    STATEMENTS = "재무제표 없음"
+    SOME_STATEMENTS = "읽지 못한 재무제표 있음"
+    NOTES = "주석 표 없음"
+    AUDIT = "감사보고서 없음"
+    SOME_AUDIT = "읽지 못한 감사보고서 표 있음"
+    BODY = "본문을 읽지 못함"
+
+
 @dataclass(frozen=True, slots=True)
 class Verification:
     normalized: Normalized
@@ -68,14 +85,25 @@ class Verification:
     explanations: Mapping[Finding, Explanation] = field(default_factory=dict)
     # 코드가 감사보고서에서 짝을 찾지 못한 줄을 모델에 물은 결과. findings에는 넣지 않는다.
     links: tuple[Link, ...] = ()
+    gaps: tuple[Gap, ...] = ()
 
 
 def verify_filing(
-    file: Path, body: Path | None, trace: Trace, model: NamedModel | None = None
+    file: Path | None,
+    body: Path | None,
+    trace: Trace,
+    model: NamedModel | None = None,
+    audits: Sequence[Path] = (),
 ) -> Verification:
+    """file은 XBRL이고 없으면 본문만으로 검증한다. audits는 본문과 따로 받은 감사보고서다."""
     started = time.monotonic()
-    normalized = normalize(load_report(file), load_taxonomies(ROOT))
-    source = _read_source(body)
+    if file is not None:
+        normalized = normalize(load_report(file), load_taxonomies(ROOT))
+    elif body is not None:
+        normalized = Normalized(_report_without_xbrl(body), None, ())
+    else:
+        raise ValueError("XBRL과 본문 가운데 하나는 있어야 한다")
+    source = _read_source(body, audits)
     _record_reading(trace, file, body, normalized, source, time.monotonic() - started)
 
     findings: list[Finding] = []
@@ -104,7 +132,14 @@ def verify_filing(
         for link in link_rows(audited, source.statements, source.audited, asked):
             links.append(link)
             _record_link(trace, model.endpoint, audited, link)
-    return Verification(normalized, source.problem, tuple(findings), explanations, tuple(links))
+    return Verification(
+        normalized,
+        source.problem,
+        tuple(findings),
+        explanations,
+        tuple(links),
+        _gaps(source) if body else (),
+    )
 
 
 class _Blocked:
@@ -112,12 +147,35 @@ class _Blocked:
         raise ModelError("제출 전 파일은 외부 모델에 보내지 않음")
 
 
-def _read_source(path: Path | None) -> _Source:
+def _report_without_xbrl(body: Path) -> XbrlReport:
+    """값은 하나도 없이, 본문이 첫머리에 적은 보고서 종류와 사업연도만 담는다."""
+    cover = read_cover(read_document(body)[1])
+    title = REPORT_NAMES.get(cover.code or "")
+    metadata = ReportMetadata(title, None, cover.period, NoteTagging.ABSENT)
+    return XbrlReport(cover.company or "", "", (), (), {}, {}, metadata)
+
+
+def _gaps(source: _Source) -> tuple[Gap, ...]:
+    if source.statements is None or source.notes is None or source.audited is None:
+        return (Gap.BODY,)
+    found = {
+        Gap.STATEMENTS: not source.statements.rows,
+        Gap.SOME_STATEMENTS: bool(source.statements.problems),
+        Gap.NOTES: not source.notes.tables,
+        Gap.AUDIT: not source.audited.files,
+        Gap.SOME_AUDIT: bool(source.audited.problems),
+    }
+    return tuple(gap for gap, is_missing in found.items() if is_missing)
+
+
+def _read_source(path: Path | None, audits: Sequence[Path] = ()) -> _Source:
     """본문을 읽지 못하면 본문 없이 나머지를 검증한다. 파일이 없는 것은 입력 실수라 멈춘다."""
     if path is None:
         return _Source()
     try:
-        return _Source(load_body(path), load_notes(path), load_statements(path), load_audited(path))
+        return _Source(
+            load_body(path), load_notes(path), load_statements(path), load_audited(path, *audits)
+        )
     except (DocumentFormatError, zipfile.BadZipFile) as error:
         reason = "압축 파일이 아니다" if isinstance(error, zipfile.BadZipFile) else str(error)
         return _Source(problem=reason)
@@ -161,7 +219,7 @@ def _check(report: XbrlReport, source: _Source, rule: Rule) -> tuple[Finding, ..
 
 def _record_reading(
     trace: Trace,
-    file: Path,
+    file: Path | None,
     body: Path | None,
     normalized: Normalized,
     source: _Source,
@@ -177,8 +235,8 @@ def _record_reading(
         "body": state,
     }
     content = {
-        "file": file.name,
-        "sha256": _digest(file),
+        "file": file.name if file else None,
+        "sha256": _digest(file) if file else None,
         "body_file": body.name if body else None,
         "body_sha256": _digest(body) if body else None,
         "body_problem": source.problem,

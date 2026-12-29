@@ -203,7 +203,9 @@ function Issues({ result, hrefOf }: { result: Result; hrefOf: (id: number) => st
             ))}
           </section>
         ))}
-        {result.issues.length === 0 && <p className="nothing">지적사항이 없습니다.</p>}
+        {result.issues.length === 0 && (
+          <p className="nothing">{result.consistent.length > 0 ? "지적사항이 없습니다." : "비교할 수 있는 금액이 없어 판정하지 않았습니다. 이유는 검증 불가에 있습니다."}</p>
+        )}
         {result.issues.length === 0 && result.consistent.length > 0 && (
           <>
             <h2 className="section-title">일치한 비교</h2>

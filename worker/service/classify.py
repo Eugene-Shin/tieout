@@ -1,11 +1,20 @@
 """올린 파일이 무엇인지 안에 든 것으로 가린다. 올린 이름과 확장자는 믿지 않는다."""
 
 import zipfile
-from collections.abc import Sequence
+from collections.abc import Hashable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from worker.parsing.document import AuditReportOnlyError, is_document, read_document
+from worker.parsing.document import (
+    REPORT_NAMES,
+    AuditReportOnlyError,
+    Cover,
+    is_document,
+    read_audit_reports,
+    read_cover,
+    read_document,
+)
+from worker.parsing.model import Scope
 
 
 class UploadRefused(Exception):
@@ -16,41 +25,65 @@ class UploadRefused(Exception):
 class Upload:
     xbrl: Path | None = None
     body: Path | None = None
+    # 본문과 따로 올린 감사보고서.
+    audits: tuple[Path, ...] = ()
     security: Path | None = None
+    # 본문의 첫머리.
+    cover: Cover | None = None
 
 
 def classify(paths: Sequence[Path]) -> Upload:
-    kinds: dict[str, Path] = {}
+    # 한 파일에 본문과 감사보고서가 함께 들어 있을 수 있다. 감사보고서는 연결인지 별도인지로 가린다.
+    kinds: dict[str | Scope, Path] = {}
+    covers: list[Cover] = []
     for path in paths:
-        kind = _kind(path)
-        if kind in kinds:
-            raise UploadRefused("같은 종류의 파일이 두 개입니다. 하나씩만 올려 주세요.")
-        kinds[kind] = path
+        for kind, cover in _kinds(path).items():
+            if kind in kinds:
+                raise UploadRefused("같은 종류의 파일이 두 개입니다. 하나씩만 올려 주세요.")
+            kinds[kind] = path
+            if cover:
+                covers.append(cover)
     if "security" in kinds and len(kinds) > 1:
         raise UploadRefused("정보보호 공시는 다른 파일과 따로 올려 주세요.")
-    if "body" in kinds and "xbrl" not in kinds:
-        raise UploadRefused("DART 원본 XML은 XBRL 파일과 함께 올려 주세요.")
-    return Upload(**kinds)
+    xbrl, body, security = (kinds.get(kind) for kind in ("xbrl", "body", "security"))
+    audits = tuple(kinds[scope] for scope in Scope if scope in kinds and kinds[scope] != body)
+    if audits and body is None:
+        raise UploadRefused("감사보고서는 사업보고서 파일(.dsd)과 함께 올려 주세요.")
+    refuse_different([cover.company for cover in covers], [cover.period for cover in covers])
+    main = next((cover for cover in covers if not cover.audit_scope), None)
+    return Upload(xbrl, body, audits, security, main)
 
 
-def _kind(path: Path) -> str:
+def refuse_different(companies: Sequence[str | None], periods: Sequence[Hashable | None]) -> None:
+    """함께 올린 파일이 다른 보고서의 것이면 견주지 않는다. 적혀 있지 않은 것은 따지지 않는다."""
+    if len({company for company in companies if company}) > 1:
+        raise UploadRefused("함께 올린 파일에 적힌 회사가 서로 다릅니다.")
+    if len({period for period in periods if period}) > 1:
+        raise UploadRefused("함께 올린 파일에 적힌 사업연도가 서로 다릅니다.")
+
+
+def _kinds(path: Path) -> dict[str | Scope, Cover | None]:
     try:
         with zipfile.ZipFile(path) as archive:
             names = archive.namelist()
     except zipfile.BadZipFile:
         raise UploadRefused(
-            "XBRL(zip), DART 원본 XML(zip), 정보보호 공시(xlsx)만 검증할 수 있습니다."
+            "XBRL(zip), DART 편집기 파일(.dsd), DART 원본 XML(zip), 정보보호 공시(xlsx)만 "
+            "검증할 수 있습니다."
         ) from None
     if "xl/workbook.xml" in names:
-        return "security"
+        return {"security": None}
     if any(name.endswith(".xbrl") for name in names):
-        return "xbrl"
-    if any(is_document(name) for name in names):
-        try:
-            read_document(path)
-        except AuditReportOnlyError:
-            raise UploadRefused(
-                "감사보고서만 들어 있는 파일입니다. 사업보고서 파일을 올려 주세요."
-            ) from None
-        return "body"
-    raise UploadRefused("XBRL이나 DART 원본 XML이 들어 있지 않은 압축 파일입니다.")
+        return {"xbrl": None}
+    if not any(is_document(name) for name in names):
+        raise UploadRefused("XBRL이나 DART 문서가 들어 있지 않은 압축 파일입니다.")
+    found: dict[str | Scope, Cover | None] = {
+        scope: read_cover(text) for scope, (_, text) in read_audit_reports(path).items()
+    }
+    try:
+        main = read_cover(read_document(path)[1])
+    except AuditReportOnlyError:
+        return found
+    if main.code not in REPORT_NAMES:
+        raise UploadRefused("사업보고서나 감사보고서가 아닌 DART 문서입니다.")
+    return found | {"body": main}

@@ -4,7 +4,7 @@ import re
 
 from worker.parsing.model import XbrlReport
 from worker.verifier.finding import Finding, Verdict
-from worker.verifier.rule import Report, Rule
+from worker.verifier.rule import Check, Report, Rule
 
 # 분기보고서는 문서 정보에 "1분기보고서", "3분기보고서"로 적혀 있다.
 _TITLES = (
@@ -13,18 +13,32 @@ _TITLES = (
     (re.compile(r"[13]?분기보고서"), Report.QUARTER),
 )
 
+# 공시 본문과 감사보고서만으로 비교하는 방식. 나머지는 XBRL이 있어야 한다.
+_BODY_CHECKS = frozenset(
+    {
+        Check.AUDITED_AMOUNT,
+        Check.STATEMENT_UNIT,
+        Check.STATEMENT_SCOPE,
+        Check.NOTE_UNIT,
+        Check.SUMMARY_UNIT,
+    }
+)
+
 
 def report_kind(report: XbrlReport) -> Report | None:
+    """보고서가 스스로 적은 종류. 알 수 없으면 None."""
     compact = "".join((report.metadata.report_type or "").split())
     return next((kind for pattern, kind in _TITLES if pattern.fullmatch(compact)), None)
 
 
 def not_applicable(report: XbrlReport, rule: Rule) -> Finding | None:
-    """규칙의 applies_to.reports에 없는 보고서면 "검증 불가". 쓸 수 있는 보고서면 None."""
+    """규칙을 쓸 수 없는 보고서면 "검증 불가". 쓸 수 있는 보고서면 None."""
     kind = report_kind(report)
     if kind in rule.applies_to.reports:
-        return None
-    if kind is None:
+        if report.instance_file or rule.check in _BODY_CHECKS:
+            return None
+        reason = "XBRL 파일이 없어 비교하지 않음"
+    elif kind is None:
         # 종류를 모르면 그 보고서에서 확인한 적 없는 규칙을 쓰게 될 수 있다.
         reason = f"보고서 종류를 알 수 없음: {report.metadata.report_type or '표시 없음'}"
     else:

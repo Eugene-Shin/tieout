@@ -22,7 +22,8 @@ import tieout.usage.VisitorUsage;
 @RestController
 class UploadController {
 
-    private static final int MAX_FILES = 2;
+    /** XBRL, 사업보고서, 감사보고서, 연결감사보고서. 모두 합한 크기는 application.yaml이 묶는다. */
+    private static final int MAX_FILES = 4;
 
     private final Reader reader;
     private final VisitorUsage visitors;
@@ -49,7 +50,7 @@ class UploadController {
 
     static void check(List<MultipartFile> files) {
         if (files.size() > MAX_FILES || files.stream().anyMatch(MultipartFile::isEmpty)) {
-            throw new Problem(HttpStatus.BAD_REQUEST, "파일은 두 개까지 올릴 수 있습니다. 빈 파일은 검증할 수 없습니다.");
+            throw new Problem(HttpStatus.BAD_REQUEST, "파일은 네 개까지 올릴 수 있습니다. 빈 파일은 검증할 수 없습니다.");
         }
     }
 }

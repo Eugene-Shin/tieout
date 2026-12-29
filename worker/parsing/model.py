@@ -113,6 +113,7 @@ class ReportMetadata:
 @dataclass(frozen=True, slots=True)
 class XbrlReport:
     entity: str
+    # XBRL 없이 본문만 읽었으면 비어 있다.
     instance_file: str
     facts: tuple[Fact, ...]
     relations: tuple[CalculationRelation, ...]

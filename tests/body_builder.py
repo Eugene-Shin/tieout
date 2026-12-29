@@ -61,6 +61,15 @@ def table_group(spec: TableSpec) -> str:
     )
 
 
+def cover(company: str = "00000001", year: str = "2025") -> str:
+    """문서 첫머리의 회사 번호와 사업연도."""
+    return (
+        f'<COMPANY-NAME AREGCIK="{company}">비공개회사</COMPANY-NAME>'
+        f'<TU AUNIT="PERIODFROM" AUNITVALUE="{year}0101">{year}년 01월 01일</TU>'
+        f'<TU ALIGN="CENTER" AUNIT="PERIODTO" AUNITVALUE="{year}1231">{year}년 12월 31일</TU>'
+    )
+
+
 def document(*groups: str, code: str = "11011") -> str:
     # 재무제표 밖에는 형식이 깨진 태그가 있을 수 있다.
     return (
@@ -81,7 +90,7 @@ def build_body(path: Path, *tables: TableSpec) -> Path:
     )
 
 
-def build_draft(path: Path, *tables: TableSpec, code: str = "11011") -> Path:
+def build_draft(path: Path, *blocks: str, code: str = "11011") -> Path:
     """공시 전 파일(.dsd). 공개된 구조 설명을 따랐고 실제 편집기 파일로는 확인하지 못했다."""
-    content = document(*(table_group(table) for table in tables), code=code)
+    content = document(*blocks, code=code)
     return write_zip(path, {"contents.xml": content, "meta.xml": "<meta/>"})

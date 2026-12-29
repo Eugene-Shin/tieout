@@ -4,8 +4,9 @@ import { type FormEvent, type ReactNode, useState } from "react";
 import { call, messageOf } from "@/lib/api";
 import type { Result } from "@/lib/result";
 
-const MAX_FILES = 2;
+const MAX_FILES = 4;
 const MAX_BYTES = 30 * 1024 * 1024;
+const MAX_TOTAL = 60 * 1024 * 1024;
 
 /** 공시 전 파일을 올린다. children은 맨 위의 설명, options는 버튼 위의 선택. */
 export function FileForm({ path, onDone, options, children }: { path: string; onDone: (result: Result) => void; options?: ReactNode; children: ReactNode }) {
@@ -22,8 +23,9 @@ export function FileForm({ path, onDone, options, children }: { path: string; on
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (!files.length) return setProblem("파일을 선택해 주세요.");
-    if (files.length > MAX_FILES) return setProblem("XBRL 파일과 DART 원본 XML 파일을 하나씩 선택해 주세요.");
+    if (files.length > MAX_FILES) return setProblem("파일은 네 개까지 올릴 수 있습니다.");
     if (files.some((file) => file.size > MAX_BYTES)) return setProblem("파일은 하나에 30MB보다 작아야 합니다.");
+    if (files.reduce((sum, file) => sum + file.size, 0) > MAX_TOTAL) return setProblem("파일을 모두 합해 60MB보다 작아야 합니다.");
     const form = new FormData();
     for (const file of files) form.append("file", file);
     setSending(true);
@@ -57,7 +59,7 @@ export function FileForm({ path, onDone, options, children }: { path: string; on
       </label>
       <dl className="facts">
         <dt>지원 형식</dt>
-        <dd>XBRL(zip), 정보보호 공시(xlsx). XBRL에 DART 원본 XML(zip)을 함께 올리면 본문, 주석, 감사보고서도 비교.</dd>
+        <dd>XBRL 압축 파일(zip), DART 편집기 파일(dsd), 정보보호 공시(xlsx). 사업보고서와 감사보고서를 함께 올리면 두 문서의 금액도 비교.</dd>
         <dt>검증 방식</dt>
         <dd>규칙과 계산으로만 검증. AI 분석 제외.</dd>
         <dt>검증 결과</dt>

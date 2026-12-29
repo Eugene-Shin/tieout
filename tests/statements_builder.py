@@ -66,13 +66,17 @@ def audited(
     return unit(unit_name, title) + "\n" + table([header], *rows)
 
 
-def report(*blocks: str, attachment: str = "(첨부)재 무 제 표") -> str:
+def report(
+    *blocks: str, attachment: str = "(첨부)재 무 제 표", code: str = "00760", first: str = ""
+) -> str:
     return document(
+        first,
         "<TITLE>독립된 감사인의 감사보고서</TITLE>",
         f"<TITLE>{attachment}</TITLE>",
         *blocks,
         "<TITLE>주석</TITLE>",
         audited("재무상태표", ("자산총계", "", "1,111,111", "2,222,222")),
+        code=code,
     )
 
 

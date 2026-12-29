@@ -56,9 +56,9 @@ class AuditedStatements:
     problems: dict[Scope, tuple[str, ...]]
 
 
-def load_audited(path: Path) -> AuditedStatements:
-    """OpenDART `document`로 받은 압축 파일에서 감사보고서의 재무제표를 읽는다."""
-    reports = read_audit_reports(path)
+def load_audited(*paths: Path) -> AuditedStatements:
+    """공시 원본이나 공시 전 감사보고서의 압축 파일에서 감사보고서의 재무제표를 읽는다."""
+    reports = read_audit_reports(*paths)
     rows: dict[TableKey, list[AuditedRow]] = defaultdict(list)
     problems: dict[Scope, list[str]] = defaultdict(list)
     for scope, (_, text) in reports.items():

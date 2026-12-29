@@ -81,7 +81,7 @@ class UploadApiTest {
 
     @Test
     void tooManyOrEmptyFilesAreRefused() {
-        assertThat(upload("a", "b", "c")).hasStatus(400);
+        assertThat(upload("a", "b", "c", "d", "e")).hasStatus(400);
         assertThat(upload("")).hasStatus(400);
     }
 
