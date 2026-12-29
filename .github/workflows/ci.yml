@@ -92,3 +92,34 @@ jobs:
       - run: docker compose build
       # 이미지 안에 규칙과 테스트 사례가 모두 들어갔는지 본다.
       - run: docker compose run --rm --no-deps reader python -c "from pathlib import Path; from worker.verifier.rule import load_rules; load_rules(Path())"
+
+  infra:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.17.3
+      - run: terraform fmt -check -recursive infra
+      - run: terraform -chdir=infra/aws init -backend=false -lockfile=readonly
+      - run: terraform -chdir=infra/aws validate
+      - run: shellcheck -x infra/server/*.sh infra/aws/secrets.sh
+      # 서버에 보내는 파일만으로 구성이 맞춰지는지 본다(deploy.yml의 git archive와 같은 목록).
+      - run: |
+          mkdir "$RUNNER_TEMP/release"
+          git archive HEAD compose.yaml deploy infra/server | tar -x -C "$RUNNER_TEMP/release"
+          cd "$RUNNER_TEMP/release"
+          { grep -v '^#' infra/server/service.env
+            for name in POSTGRES_PASSWORD TIEOUT_DB_PASSWORD TIEOUT_WORKER_DB_PASSWORD TIEOUT_TOKEN_KEY \
+              TIEOUT_DOMAIN TIEOUT_SITE_HASH TIEOUT_REGISTRY TIEOUT_VERSION OPENDART_API_KEY; do echo "$name=ci"; done
+            echo TIEOUT_HOME=/opt/tieout
+          } > ci.env
+          docker compose --env-file ci.env -f compose.yaml -f infra/server/compose.yaml config -q
+          mkdir blocked
+          printf '@blocked {\n\tremote_ip 2.0.0.0/24\n}\n' > blocked/ranges.caddy
+          docker run --rm -e TIEOUT_DOMAIN=localhost -e TIEOUT_SITE_HASH=ci -v ./infra/server/Caddyfile:/f:ro \
+            -v ./blocked:/etc/caddy/blocked:ro \
+            caddy:2-alpine caddy adapt --config /f --adapter caddyfile > /dev/null
