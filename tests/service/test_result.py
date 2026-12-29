@@ -50,14 +50,14 @@ def test_an_issue_carries_the_calculation_and_where_it_was_read(tmp_path: Path) 
 
 def test_what_was_not_asked_stays_unverifiable(tmp_path: Path) -> None:
     source, file = body(tmp_path, [CASH, RECEIVABLE], [CASH, TRADE]), filing(tmp_path)
-    questions: list[int] = []
+    questions: list[list[dict[str, str]]] = []
     script = Named(text())
     model = PatientModel(script, script.endpoint, known={}, keep=lambda *_: None, most=1)
     asked = to_json(
-        verify_filing(file, source, Trace(), model, expect=questions.append), RULES, model="시험"
+        verify_filing(file, source, Trace(), model, prepare=questions.extend), RULES, model="시험"
     )
     plain = to_json(verify_filing(file, source, Trace()), RULES)
-    assert (questions, len(script.asked)) == ([2], 1)
+    assert (len(questions), len(script.asked)) == (2, 1)
     assert (asked["modelUnasked"], plain["modelUnasked"]) == (1, 0)
     assert asked["counts"] == plain["counts"]
     assert asked["unverifiable"] == plain["unverifiable"]

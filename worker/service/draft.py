@@ -8,11 +8,11 @@
 
 import json
 import logging
-import os
 import threading
 import time
 from collections import Counter
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, field
 from enum import StrEnum
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -22,8 +22,8 @@ from uuid import uuid4
 
 from worker.harness.explain import Model
 from worker.harness.model import ChatModel, DailyLimitError
-from worker.harness.patience import PatientModel
-from worker.service.verify_once import MOST_QUESTIONS, endpoint_of
+from worker.harness.pace import Meter, Pace
+from worker.service.verify_once import MOST_QUESTIONS, TOKENS_PER_MINUTE, endpoint_of
 
 logger = logging.getLogger("worker.service.draft")
 
@@ -194,8 +194,8 @@ class Drafts:
             for number in [n for n, job in self._jobs.items() if job.owner == owner]:
                 del self._jobs[number]
 
-    def run_one(self, model: Model) -> float | None:
-        """한 차례를 묻고 모델이 답하는 데 쓴 시간을 돌려준다. 기다리는 것이 없으면 None."""
+    def run_one(self, model: Model, at_once: int = 1) -> float | None:
+        """한 차례를 묻고 모델이 돈 시간을 돌려준다. 기다리는 것이 없으면 None."""
         with self._lock:
             self._forget()
             waiting = [n for n, job in self._jobs.items() if job.state is State.WAITING]
@@ -204,40 +204,54 @@ class Drafts:
             number = waiting[0]
             job = self._jobs[number]
             job.state, self._running = State.RUNNING, number
-        started, spent, received = self._clock(), 0.0, 0
-        while job.left:
-            key = job.left[0]
-            with self._lock:
-                self._forget()
-                # 그만두었거나 시간이 지났으면 남은 것을 보내지 않는다.
-                if number not in self._jobs:
-                    return spent
-            if self._clock() - started >= _TURN_SECONDS:
-                break
-            try:
-                reply = model.ask(job.questions[key])
-            except Exception as error:
-                logger.warning("질문에 답을 받지 못함: %s", type(error).__name__)
+        started, meter, received = self._clock(), Meter(self._clock), 0
+        asking: set[str] = set()
+        problem: Exception | None = None
+
+        def ask_in_turn() -> None:
+            nonlocal received, problem
+            while True:
                 with self._lock:
-                    self._fail(job, is_daily=isinstance(error, DailyLimitError))
-                break
-            spent += reply.seconds
-            with self._lock:
-                job.failures = 0
-                job.tries[key] += 1
-                is_whole = reply.finished and reply.content
-                if not is_whole and job.tries[key] < _MAX_TRIES:
-                    continue
-                job.answers[key] = asdict(reply)
-                received += 1
-                job.seconds_left = (self._clock() - started) / received * len(job.left)
+                    self._forget()
+                    # 그만두었거나 시간이 지났으면 남은 것을 보내지 않는다.
+                    if number not in self._jobs or problem is not None:
+                        return
+                    if self._clock() - started >= _TURN_SECONDS:
+                        return
+                    key = next((key for key in job.left if key not in asking), None)
+                    if key is None:
+                        return
+                    asking.add(key)
+                try:
+                    reply = model.ask(job.questions[key])
+                except Exception as error:
+                    logger.warning("질문에 답을 받지 못함: %s", type(error).__name__)
+                    problem = error
+                    return
+                with self._lock:
+                    asking.remove(key)
+                    meter.add(reply.seconds)
+                    job.failures = 0
+                    job.tries[key] += 1
+                    is_whole = reply.finished and reply.content
+                    if not is_whole and job.tries[key] < _MAX_TRIES:
+                        continue
+                    job.answers[key] = asdict(reply)
+                    received += 1
+                    job.seconds_left = (self._clock() - started) / received * len(job.left)
+
+        with ThreadPoolExecutor(at_once) as pool:
+            for turn in [pool.submit(ask_in_turn) for _ in range(at_once)]:
+                turn.result()
         with self._lock:
+            if problem is not None:
+                self._fail(job, is_daily=isinstance(problem, DailyLimitError))
             if job.state is State.RUNNING:
                 job.state = State.WAITING if job.left else State.ANSWERED
                 job.ended = self._clock()
             if number in self._jobs:
                 self._jobs[number] = self._jobs.pop(number)
-        return spent
+        return meter.seconds
 
     def _fail(self, job: _Job, *, is_daily: bool) -> None:
         job.failures += 1
@@ -258,15 +272,8 @@ class Drafts:
             del self._jobs[number]
 
 
-def asker_of(name: str, is_wanted: Callable[[], bool]) -> PatientModel:
-    endpoint = endpoint_of(name)
-    return PatientModel(
-        ChatModel(endpoint, is_wanted=is_wanted),
-        endpoint,
-        known={},
-        keep=lambda *_: None,
-        tokens_per_minute=int(os.environ.get("TIEOUT_MODEL_TOKENS_PER_MINUTE") or 0),
-    )
+def asker_of(name: str, is_wanted: Callable[[], bool]) -> ChatModel:
+    return ChatModel(endpoint_of(name), is_wanted=is_wanted, pace=Pace(TOKENS_PER_MINUTE))
 
 
 def serve(drafts: Drafts, port: int = PORT) -> ThreadingHTTPServer:

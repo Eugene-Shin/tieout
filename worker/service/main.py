@@ -30,6 +30,7 @@ from worker.service.draft import serve as serve_drafts
 from worker.service.filing import Dart, FetchFailed, fetch, find, open_reports
 from worker.service.sandbox import Job, Listener, Outcome, Reason, VerificationFailed
 from worker.service.store import LEASE_SECONDS, MAX_ATTEMPTS, Request, Store
+from worker.service.verify_once import AT_ONCE
 from worker.verifier.rule import load_rules
 
 logger = logging.getLogger("worker.service")
@@ -286,9 +287,11 @@ def main() -> int:
         with Store(dsn) as store:
             worker = Worker(store, dart, engine, model, traces=traces)
             while not stop.is_set():
-                spent = drafts.run_one(asker) if asker else None
+                spent = drafts.run_one(asker, AT_ONCE) if asker else None
                 if spent:
                     store.spend(spent)
+                if asker and spent is not None:
+                    asker.pace.rest()
                 if not worker.run_one("MODEL") and spent is None:
                     stop.wait(_POLL_SECONDS)
 

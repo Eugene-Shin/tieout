@@ -8,6 +8,7 @@ from typing import Any
 import pytest
 
 from tests.harness.test_explain import text
+from tests.harness.test_link import CASH, RECEIVABLE, TRADE, body
 from tests.harness.test_pipeline import filing
 from worker.service import sandbox, verify_once
 from worker.service.sandbox import Job, Reason, VerificationFailed, verify
@@ -92,3 +93,23 @@ def test_it_comes_back_when_the_time_is_up(
     monkeypatch.setattr(sandbox, "MODEL_SECONDS", 0)
     outcome = verify(Job(filing(tmp_path), model="local"))
     assert (outcome.model_failed, model_server) == (True, [])
+
+
+def test_questions_are_asked_at_once_and_resumed(
+    tmp_path: Path, model_server: list[bytes], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("TIEOUT_MODEL_AT_ONCE", "3")
+    source, file = body(tmp_path, [CASH, RECEIVABLE], [CASH, TRADE]), filing(tmp_path)
+    news = list[Mapping[str, Any]]()
+    outcome = verify(Job(file, source, model="local"), news.append)
+    asked = len(model_server)
+    assert news[0] == {"questions": 2}
+    assert [n["asked"] for n in news[1:3]] == [1, 2]
+    # 하나만 받고 끊겼으면 나머지만 묻고, 진행한 수도 이어서 센다.
+    more = list[Mapping[str, Any]]()
+    again = verify(
+        Job(file, source, model="local", answers={news[1]["key"]: news[1]["reply"]}), more.append
+    )
+    assert (more[0], more[1]["asked"]) == ({"questions": 2}, 2)
+    assert len(model_server) == 2 * asked - 1
+    assert again.result == outcome.result

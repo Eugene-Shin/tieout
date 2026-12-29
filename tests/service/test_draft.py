@@ -39,6 +39,9 @@ class Server:
 class Clock:
     now = 0.0
 
+    def pass_by(self, seconds: float) -> None:
+        self.now += seconds
+
     def __call__(self) -> float:
         return self.now
 
@@ -53,8 +56,11 @@ def drafts(clock: Clock) -> Drafts:
     return Drafts(clock)
 
 
-def test_every_question_is_asked_and_the_answers_are_given_back(drafts: Drafts) -> None:
+def test_every_question_is_asked_and_the_answers_are_given_back(
+    drafts: Drafts, clock: Clock
+) -> None:
     server = Server()
+    server.then = lambda: clock.pass_by(server.reply.seconds)
     assert drafts.run_one(server) is None
     number = drafts.add("나", QUESTIONS, "f")
     assert drafts.status("나", number)["state"] == State.WAITING
@@ -93,8 +99,9 @@ def test_another_account_sees_nothing(drafts: Drafts) -> None:
     assert drafts.current("나") is None
 
 
-def test_an_unfinished_answer_is_asked_again(drafts: Drafts) -> None:
+def test_an_unfinished_answer_is_asked_again(drafts: Drafts, clock: Clock) -> None:
     server = Server()
+    server.then = lambda: clock.pass_by(server.reply.seconds)
     server.reply = Reply("", False, "m", {}, 1.0)
     number = drafts.add("나", {"가": QUESTIONS["가"]}, "f")
     assert drafts.run_one(server) == 3.0
@@ -165,6 +172,48 @@ def test_a_busy_server_is_not_asked_again_once_it_is_stopped(drafts: Drafts) -> 
     number = drafts.add("나", QUESTIONS, "f")
     drafts.run_one(model)
     assert len(sent) == 1
+
+
+def test_questions_go_out_together(drafts: Drafts) -> None:
+    together = threading.Barrier(3, timeout=10)
+    server = Server()
+    server.then = together.wait
+    number = drafts.add("나", QUESTIONS, "f")
+    # 겹친 시간은 한 번만 센다.
+    assert drafts.run_one(server, at_once=3) == 2
+    assert sorted(server.asked) == ["비밀 가", "비밀 나", "비밀 다"]
+    assert drafts.answers("나", number).keys() == QUESTIONS.keys()
+
+
+def test_stopping_holds_back_every_waiting_question(drafts: Drafts) -> None:
+    together = threading.Barrier(2, timeout=10)
+    server = Server()
+    questions = {str(n): [{"role": "user", "content": str(n)}] for n in range(9)}
+    number = drafts.add("나", questions, "f")
+
+    def stop() -> None:
+        if together.wait() == 0:
+            drafts.remove("나", number)
+        together.wait()
+
+    server.then = stop
+    drafts.run_one(server, at_once=2)
+    assert len(server.asked) == 2
+    assert drafts.current("나") is None
+
+
+def test_failures_at_once_count_as_one(drafts: Drafts) -> None:
+    together = threading.Barrier(3, timeout=10)
+    server = Server()
+
+    def fail() -> None:
+        together.wait()
+        raise ModelError("HTTP 503")
+
+    server.then = fail
+    number = drafts.add("나", QUESTIONS, "f")
+    drafts.run_one(server, at_once=3)
+    assert (len(server.asked), drafts.status("나", number)["state"]) == (3, State.WAITING)
 
 
 def test_a_busy_server_is_tried_again_and_then_explained(drafts: Drafts) -> None:
