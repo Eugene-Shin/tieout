@@ -125,6 +125,7 @@ class Timing(TrainerCallback):  # type: ignore[misc]
             "wake_seconds": round(self._rollout.wake_seconds, 3) if self._rollout else 0,
             "sleep_seconds": round(self._rollout.sleep_seconds, 3) if self._rollout else 0,
             "free_gb": round(self._rollout.free_gb, 1) if self._rollout else 0,
+            "free_gb_before": round(self._rollout.free_gb_before, 1) if self._rollout else 0,
             "peak_gb": round(torch.cuda.max_memory_reserved() / 1e9, 1)
             if torch.cuda.is_available()
             else 0,

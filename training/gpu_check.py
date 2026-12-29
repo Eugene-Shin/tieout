@@ -67,7 +67,8 @@ def describe(result: dict[str, Any]) -> str:
         parts.append(f"학습 모델 올리기 {result['model_load_seconds']}초")
     for index, step in enumerate(result["steps"], 1):
         parts.append(
-            f"{index}단계 vLLM 올리기 {step['wake_seconds']}초, "
+            f"{index}단계 vLLM 올리기 {step['wake_seconds']}초"
+            f"(올리기 전 빈 메모리 {step.get('free_gb_before', '?')}GB), "
             f"내리고 GPU 비우기 {step['sleep_seconds']}초(빈 메모리 {step['free_gb']}GB), "
             f"학습 {step['update_seconds']}초, 최대 {step['peak_gb']}GB"
         )

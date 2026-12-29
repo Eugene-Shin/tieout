@@ -39,6 +39,25 @@ def test_a_process_that_fails_to_start_is_reported(memory: float, message: str) 
         process.generate([[1]], 1, 1, None)
 
 
+def test_a_process_that_does_not_come_up_in_time_is_stopped() -> None:
+    process = VllmProcess(Options(64, 0.7, [1], True), fake_vllm.serve, wake_seconds=0.5)
+    with pytest.raises(RuntimeError, match="초 안에 뜨지 않았다"):
+        process.wake()
+    with pytest.raises(RuntimeError, match="떠 있지 않다"):
+        process.generate([[1]], 1, 1, None)
+
+
+def test_process_mode_builds_fewer_cuda_graphs(monkeypatch: pytest.MonkeyPatch) -> None:
+    vllm = pytest.importorskip("vllm")
+    seen: dict[str, Any] = {}
+    monkeypatch.setattr(vllm, "LLM", lambda **options: seen.update(options))
+    rollout.engine(OPTIONS, sleep_mode=False)
+    assert seen["compilation_config"] == {"cudagraph_capture_sizes": [1, 2, 4, 8, 16, 32, 64]}
+    assert "enable_sleep_mode" not in seen
+    rollout.engine(OPTIONS, sleep_mode=True)
+    assert seen["enable_sleep_mode"]
+
+
 class Engine:
     def __init__(self, fail: bool = False) -> None:
         self.fail = fail

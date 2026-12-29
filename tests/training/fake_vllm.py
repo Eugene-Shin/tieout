@@ -7,8 +7,11 @@ from training.rollout import Options
 
 
 def serve(connection: Connection, options: Options) -> None:
-    """memory로 동작을 고른다. 0.5: 정상, 0.0: 답 없이 끝남, 그 밖: 오류."""
+    """memory로 동작을 고른다. 0.5: 정상, 0.0: 답 없이 끝남, 0.7: 멈춤, 그 밖: 오류."""
     if options.memory == 0.0:
+        return
+    if options.memory == 0.7:
+        connection.recv()
         return
     if options.memory != 0.5:
         connection.send(("error", "올리기 실패"))

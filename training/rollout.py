@@ -59,6 +59,8 @@ class VllmRollout:
         self.sleep_seconds = 0.0
         # vLLM을 내린 뒤 GPU에 남은 빈 메모리. 학습이 쓸 자리가 돌아왔는지 본다.
         self.free_gb = 0.0
+        # vLLM을 올리기 직전 빈 메모리. 학습 모델과 vLLM이 함께 들어가는지 본다.
+        self.free_gb_before = 0.0
 
     def __call__(self, prompts: Sequence[list[dict[str, str]]], trainer: Any) -> dict[str, Any]:  # noqa: ANN401
         step = trainer.state.global_step
@@ -73,6 +75,7 @@ class VllmRollout:
             raise ValueError(f"프롬프트마다 응답 수가 달라 한 번에 만들 수 없다: {sorted(counts)}")
         begin = time.perf_counter()
         self._empty_torch_cache()
+        self.free_gb_before = self._free_gb()
         self._wake()
         self.wake_seconds = time.perf_counter() - begin
         try:
@@ -158,6 +161,11 @@ def start_vllm(
 MODE = "TIEOUT_VLLM"
 # 끝내라고 한 뒤 이만큼 기다려도 남아 있으면 강제로 끝낸다.
 STOP_SECONDS = 120
+# vLLM을 올리는 데(모델 읽기, 컴파일, CUDA 그래프) 이보다 오래 걸리면 멈춘 것으로 본다.
+WAKE_SECONDS = 900
+# 프로세스 방식은 단계마다 CUDA 그래프를 새로 만든다. 한 번에 받는 답 수(max_num_seqs 64)까지
+# 2의 거듭제곱만 만든다. 그 사이 크기는 다음 큰 그래프에 채워 넣어 결과는 같다.
+CAPTURE_SIZES = [1, 2, 4, 8, 16, 32, 64]
 
 
 @dataclass(frozen=True)
@@ -176,7 +184,7 @@ def engine(options: Options, *, sleep_mode: bool) -> Any:  # noqa: ANN401
     extra: dict[str, Any] = (
         {"enable_sleep_mode": True, "distributed_executor_backend": "external_launcher"}
         if sleep_mode
-        else {}
+        else {"compilation_config": {"cudagraph_capture_sizes": CAPTURE_SIZES}}
     )
     return LLM(
         model=FAST_MODEL,
@@ -247,9 +255,13 @@ class VllmProcess:
     """
 
     def __init__(
-        self, options: Options, target: Callable[[Connection, Options], None] = serve
+        self,
+        options: Options,
+        target: Callable[[Connection, Options], None] = serve,
+        wake_seconds: float = WAKE_SECONDS,
     ) -> None:
         self._options = options
+        self._wake_seconds = wake_seconds
         self._target = target
         self._process: BaseProcess | None = None
         self._connection: Connection | None = None
@@ -264,6 +276,9 @@ class VllmProcess:
         self._connection = mine
         # 끝내지 않고 나가면 multiprocessing이 받기를 기다리는 자식을 끝없이 기다린다.
         atexit.register(self.sleep)
+        if not mine.poll(self._wake_seconds):
+            self.sleep()
+            raise RuntimeError(f"vLLM 프로세스가 {self._wake_seconds}초 안에 뜨지 않았다")
         self._receive()
 
     def generate(self, prompts: list[list[int]], n: int, max_tokens: int, adapter: Any) -> Answers:  # noqa: ANN401
