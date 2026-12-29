@@ -9,7 +9,7 @@
 import re
 from collections import defaultdict
 from collections.abc import Iterable, Iterator, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from decimal import Decimal
 
@@ -111,7 +111,7 @@ class _Position:
 
 
 @dataclass(frozen=True, slots=True)
-class _NoteAmount:
+class NoteAmount:
     position: _Position
     period: NotePeriod
     value: Decimal
@@ -174,7 +174,7 @@ def verify_note_amounts(
             amount
             for table in notes.tables
             if table.scope is scope
-            for amount in _read_amounts(table, fiscal_end)
+            for amount in read_amounts(table, fiscal_end)
         ]
         for item in items:
             findings.extend(_verify_item(rule, scope, notes.file, item, items, amounts))
@@ -263,7 +263,7 @@ def _reported_name(concept: str, periods: Mapping[Period, Sequence[Fact]]) -> st
 
 
 def _full_names(label: str, body: PrintedItem | None) -> set[str]:
-    return {_normalize(text) for text in (label, *(body.labels if body else ()))}
+    return {normalize(text) for text in (label, *(body.labels if body else ()))}
 
 
 def _wordings(names: set[str], taken: set[str]) -> frozenset[str]:
@@ -299,7 +299,7 @@ def usable(facts: Sequence[Fact]) -> Amount | None:
 # ── 주석 금액 ─────────────────────────────────────────────
 
 
-def _read_amounts(table: NoteTable, fiscal_end: date) -> Iterator[_NoteAmount]:
+def read_amounts(table: NoteTable, fiscal_end: date) -> Iterator[NoteAmount]:
     captioned = [p for text in table.captions if (p := read_caption_period(text))]
     base = captioned[-1] if captioned else None
     texts = [text for names in table.columns for text in names]
@@ -324,14 +324,14 @@ def _read_amounts(table: NoteTable, fiscal_end: date) -> Iterator[_NoteAmount]:
                 table.number, columns, labels, columns[x], section, orders[row.labels]
             )
             interval = Interval.of(abs(cell.value), table.precision)
-            yield _NoteAmount(position, period, abs(cell.value), interval, table, row, x)
-        if labels and (_is_carrying(labels[-1]) or _TOTAL_SUFFIX.search(labels[-1])):
+            yield NoteAmount(position, period, abs(cell.value), interval, table, row, x)
+        if labels and (is_carrying(labels[-1]) or _TOTAL_SUFFIX.search(labels[-1])):
             section = ""
 
 
 def _names(texts: Sequence[str], fiscal_end: date) -> _Names:
     """기간을 뺀 행이나 열의 이름."""
-    names = (_normalize(text) for text in texts if read_period(text, fiscal_end) is None)
+    names = (normalize(text) for text in texts if read_period(text, fiscal_end) is None)
     return tuple(
         "잔액" if _BALANCE.fullmatch(name) else name
         for name in names
@@ -341,7 +341,7 @@ def _names(texts: Sequence[str], fiscal_end: date) -> _Names:
 
 def _period(texts: Sequence[str], base: NotePeriod | None, fiscal_end: date) -> NotePeriod | None:
     explicit = {p for text in texts if (p := read_period(text, fiscal_end))}
-    balance = {m["when"] for text in texts if (m := _BALANCE.fullmatch(_normalize(text)))}
+    balance = {m["when"] for text in texts if (m := _BALANCE.fullmatch(normalize(text)))}
     if len(explicit) > 1 or len(balance) > 1:
         return None
     period = explicit.pop() if explicit else base
@@ -350,7 +350,7 @@ def _period(texts: Sequence[str], base: NotePeriod | None, fiscal_end: date) -> 
     return NotePeriod(period.years_ago, opening="기초" in balance)
 
 
-def _normalize(text: str) -> str:
+def normalize(text: str) -> str:
     return _NUMBERING.sub("", "".join(_DECORATION.sub("", text).split()))
 
 
@@ -363,10 +363,10 @@ def _verify_item(
     file: str,
     item: StatementItem,
     items: Sequence[StatementItem],
-    amounts: Sequence[_NoteAmount],
+    amounts: Sequence[NoteAmount],
 ) -> list[Finding]:
-    matched: dict[int, _NoteAmount] = {}
-    doubtful: list[_NoteAmount] = []
+    matched: dict[int, NoteAmount] = {}
+    doubtful: list[NoteAmount] = []
     for group in _groups(item, amounts):
         same = [a for a in group if a.value and _agrees(item, a)]
         if not same:
@@ -384,25 +384,70 @@ def _verify_item(
         if (amount.years_ago, amount.value) not in seen:
             seen.add((amount.years_ago, amount.value))
             findings.append(
-                _mismatch(rule, scope, file, item, amount, _doubt(item, items, amount, amounts))
+                _mismatch(
+                    rule,
+                    scope,
+                    file,
+                    item,
+                    amount,
+                    _doubt(item, items, amount, amounts, own=_is_own(item, amount)),
+                )
             )
     if not findings:
         findings.append(not_verifiable(rule, scope, item, "같은 금액이 실린 주석 표를 찾지 못함"))
     return findings
 
 
-def _groups(item: StatementItem, amounts: Sequence[_NoteAmount]) -> list[list[_NoteAmount]]:
+def is_linked(item: StatementItem, amounts: Sequence[NoteAmount]) -> bool:
+    """이름과 금액으로 이 항목의 주석 표를 하나라도 찾았는지."""
+    return any(a.value and _agrees(item, a) for group in _groups(item, amounts) for a in group)
+
+
+def verify_linked(
+    rule: Rule,
+    scope: Scope,
+    file: str,
+    item: StatementItem,
+    items: Sequence[StatementItem],
+    linked: Iterable[NoteAmount],
+    amounts: Sequence[NoteAmount],
+) -> tuple[Finding, ...]:
+    """모델이 이은 주석 자리의 금액을 비교한다. 이은 것이 틀릴 수 있어 "오류"로 판정하지 않는다."""
+    findings = []
+    for amount in linked:
+        if amount.years_ago not in item.amounts:
+            continue
+        if _agrees(item, amount):
+            finding = _finding(rule, scope, file, item, amount)
+        elif _explained(item, items, amount, amounts):
+            reason = "다른 항목이나 다른 줄의 금액으로 설명되어 담은 범위가 다를 수 있음"
+            finding = _finding(
+                rule, scope, file, item, amount, Verdict.REVIEW, reason, Cause.COVERAGE
+            )
+        else:
+            # 본문과 이름이 다른 줄이라, 그 줄의 이름으로 표가 무엇의 내역인지 본다.
+            names = frozenset(n for n in amount.position.row if not is_carrying(n))
+            own = not names or _is_subject(amount, names)
+            doubt = _doubt(item, items, amount, amounts, own=own)
+            finding = _mismatch(rule, scope, file, item, amount, doubt)
+            if finding.verdict is Verdict.ERROR:
+                finding = replace(finding, verdict=Verdict.POSSIBLE)
+        findings.append(replace(finding, reason=f"모델이 이은 항목. {finding.reason}"))
+    return tuple(findings)
+
+
+def _groups(item: StatementItem, amounts: Sequence[NoteAmount]) -> list[list[NoteAmount]]:
     """본문 항목을 담을 수 있는 금액을 자리별로 묶는다."""
-    by_position: dict[_Position, list[_NoteAmount]] = defaultdict(list)
+    by_position: dict[_Position, list[NoteAmount]] = defaultdict(list)
     for amount in amounts:
         if amount.years_ago in item.amounts and _may_show(item, amount):
             by_position[amount.position].append(amount)
-    groups: list[list[_NoteAmount]] = []
+    groups: list[list[NoteAmount]] = []
     for found in by_position.values():
-        by_table: dict[int, list[_NoteAmount]] = defaultdict(list)
+        by_table: dict[int, list[NoteAmount]] = defaultdict(list)
         for amount in found:
             by_table[amount.table.line].append(amount)
-        single: list[_NoteAmount] = []
+        single: list[NoteAmount] = []
         for table in by_table.values():
             if len({amount.years_ago for amount in table}) > 1:
                 groups.append(table)
@@ -414,7 +459,7 @@ def _groups(item: StatementItem, amounts: Sequence[_NoteAmount]) -> list[list[_N
     return groups
 
 
-def _may_show(item: StatementItem, amount: _NoteAmount) -> bool:
+def _may_show(item: StatementItem, amount: NoteAmount) -> bool:
     if amount.period.opening and not item.is_balance:
         return False
     position = amount.position
@@ -431,12 +476,12 @@ def _may_show(item: StatementItem, amount: _NoteAmount) -> bool:
     row = [name for name in position.row if not _CURRENT_NAME.fullmatch(name)]
     column = [name for name in position.column if not _CURRENT_NAME.fullmatch(name)]
     if row and _is_name(row[-1], names):
-        return all(map(_is_carrying, column))
-    others = [name for name in (*row, *column) if not _is_carrying(name)]
+        return all(map(is_carrying, column))
+    others = [name for name in (*row, *column) if not is_carrying(name)]
     if len(others) == 1 and _is_name(others[0], names):
         return True
     # 줄이 하나뿐인 표는 그 줄이 곧 합계다.
-    is_total = not others or (len(amount.table.rows) == 1 and all(map(_is_carrying, column)))
+    is_total = not others or (len(amount.table.rows) == 1 and all(map(is_carrying, column)))
     return is_total and _is_subject(amount, names | item.related)
 
 
@@ -444,11 +489,11 @@ def _is_name(text: str, names: frozenset[str]) -> bool:
     return text in names or _TOTAL_SUFFIX.sub("", text) in names
 
 
-def _is_carrying(name: str) -> bool:
+def is_carrying(name: str) -> bool:
     return _CARRYING.fullmatch(name) is not None
 
 
-def _is_subject(amount: _NoteAmount, names: frozenset[str]) -> bool:
+def _is_subject(amount: NoteAmount, names: frozenset[str]) -> bool:
     """이름 없는 합계가 그 항목의 합계인지 윗줄, 표 설명, 주석 제목으로 본다."""
     section = amount.position.section
     if section and not _CURRENT_NAME.fullmatch(section):
@@ -461,11 +506,11 @@ def _is_subject(amount: _NoteAmount, names: frozenset[str]) -> bool:
 def _is_described(subject: str, names: frozenset[str]) -> bool:
     """`당기와 전기 중 금융비용의 내역은 다음과 같습니다`. 마지막 문장만 본다."""
     sentence = [text for text in re.split(r"다\s?\.", subject) if text.strip()][-1:]
-    compact = "".join(map(_normalize, sentence))
+    compact = "".join(map(normalize, sentence))
     return any(re.search(_SUBJECT_START + re.escape(n) + _SUBJECT_END, compact) for n in names)
 
 
-def _is_own(item: StatementItem, amount: _NoteAmount) -> bool:
+def _is_own(item: StatementItem, amount: NoteAmount) -> bool:
     """그 항목을 설명하는 주석인지. `금융수익 및 금융비용`은 두 항목의 주석이다."""
     names = item.names | item.undivided
     heading = amount.table.heading
@@ -478,21 +523,21 @@ def _is_titled(heading: str, names: Iterable[str]) -> bool:
     return any(re.match(re.escape(name) + _TITLE_END, compact) for name in names)
 
 
-def _agrees(item: StatementItem, amount: _NoteAmount) -> bool:
+def _agrees(item: StatementItem, amount: NoteAmount) -> bool:
     _, reported = item.amounts[amount.years_ago]
     return _is_close(reported, amount.value, amount)
 
 
-def _is_close(reported: Amount, value: Decimal, amount: _NoteAmount) -> bool:
+def _is_close(reported: Amount, value: Decimal, amount: NoteAmount) -> bool:
     difference = abs(total((abs(reported.value), -value)))
     return difference <= total((_tolerance(amount), reported.interval.half_width))
 
 
-def _is_same_size(other: _NoteAmount, value: Decimal, amount: _NoteAmount) -> bool:
+def _is_same_size(other: NoteAmount, value: Decimal, amount: NoteAmount) -> bool:
     return abs(total((other.value, -value))) <= _tolerance(amount)
 
 
-def _tolerance(amount: _NoteAmount) -> Decimal:
+def _tolerance(amount: NoteAmount) -> Decimal:
     """주석의 합계는 반올림한 금액을 더한 값일 수 있어, 표에 실린 줄 수만큼 오차가 쌓인다."""
     lines = max(len(amount.table.rows), len(amount.table.columns)) + 1
     return total([amount.interval.half_width] * lines)
@@ -501,8 +546,8 @@ def _tolerance(amount: _NoteAmount) -> Decimal:
 def _explained(
     item: StatementItem,
     items: Sequence[StatementItem],
-    amount: _NoteAmount,
-    amounts: Sequence[_NoteAmount],
+    amount: NoteAmount,
+    amounts: Sequence[NoteAmount],
 ) -> bool:
     """범위가 다른 금액임을 알 수 있으면 불일치가 아니다."""
     _, reported = item.amounts[amount.years_ago]
@@ -536,8 +581,10 @@ def _explained(
 def _doubt(
     item: StatementItem,
     items: Sequence[StatementItem],
-    amount: _NoteAmount,
-    amounts: Sequence[_NoteAmount],
+    amount: NoteAmount,
+    amounts: Sequence[NoteAmount],
+    *,
+    own: bool,
 ) -> str:
     """불일치라고 보기 어려운 이유. 없으면 빈 글자."""
     _, reported = item.amounts[amount.years_ago]
@@ -545,7 +592,7 @@ def _doubt(
         return _NO_NAME
     if abs(reported.value) not in item.printed:
         return _NOT_PRINTED
-    if not _is_own(item, amount):
+    if not own:
         return "다른 항목을 설명하는 주석이라 담은 범위가 다를 수 있음"
     if any(a.years_ago == amount.years_ago and _agrees(item, a) for a in amounts):
         return "본문과 같은 금액이 다른 주석 표에 있어, 이 표는 일부만 담았을 수 있음"
@@ -571,7 +618,7 @@ def _doubt(
 
 
 def _mismatch(
-    rule: Rule, scope: Scope, file: str, item: StatementItem, amount: _NoteAmount, doubt: str
+    rule: Rule, scope: Scope, file: str, item: StatementItem, amount: NoteAmount, doubt: str
 ) -> Finding:
     if doubt:
         verdict, reason = Verdict.REVIEW, f"본문 금액과 다름. {doubt}"
@@ -587,7 +634,7 @@ def _finding(
     scope: Scope,
     file: str,
     item: StatementItem,
-    amount: _NoteAmount,
+    amount: NoteAmount,
     verdict: Verdict = Verdict.CONSISTENT,
     reason: str = "본문 금액과 주석 금액이 허용 오차 안에서 맞음",
     cause: Cause | None = None,

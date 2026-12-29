@@ -6,6 +6,7 @@
 """
 
 from collections.abc import Sequence
+from datetime import date
 from typing import Annotated
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, StrictStr, ValidationError
@@ -13,6 +14,8 @@ from pydantic import BaseModel, BeforeValidator, ConfigDict, StrictStr, Validati
 from worker.harness.prompt import SYSTEM_PROMPT, as_text, read_json
 from worker.parsing.body import Statement
 from worker.parsing.model import Scope
+from worker.parsing.notes import NoteTable, read_period
+from worker.verifier.note_link import NoteSpot
 from worker.verifier.pairing import plain_name
 from worker.verifier.section import sections
 
@@ -32,6 +35,9 @@ _TASK = """한 상장사의 {scope} 재무제표 항목 하나를 두 문서에�
 
 필요한 단서만 확인하고 짧게 생각한 뒤 답한다.
 출력 형식: {{"match": "<후보 번호>" 또는 null, "explanation": "<근거 한 문장>"}}"""
+
+
+_LONGEST_CONTEXT = 120
 
 
 class _Frozen(BaseModel):
@@ -55,6 +61,8 @@ class Question(_Frozen):
     target: str
     item: Place
     candidates: tuple[Place, ...]
+    # 주석 표에서 금액이 적힌 열의 이름. 기간만 적힌 열이면 비어 있다.
+    column: str = ""
     # 주석 표처럼 줄 이름만으로 무엇의 금액인지 알 수 없을 때 표의 설명.
     context: str = ""
 
@@ -78,6 +86,50 @@ def audited_titles(statement: Statement) -> tuple[str, str]:
     return f"보고서 본문의 {statement}", f"감사보고서의 {statement}"
 
 
+def note_question(
+    spot: NoteSpot,
+    fiscal_end: date,
+    scope: Scope,
+    statement: Statement,
+    labels: Sequence[str],
+    offered: Sequence[int],
+) -> Question:
+    """주석 표의 한 자리를 본문 재무제표에서 찾는 질문. labels는 재무제표의 모든 줄 이름이다."""
+    amount, table = spot.amounts[0], spot.table
+    column = _joined(table.columns[amount.column], fiscal_end)
+    name = _joined(amount.row.labels, fiscal_end)
+    index = table.rows.index(amount.row)
+    above = next((text for text in reversed(table.rows[index - 1].labels) if text), "")
+    named = places(labels)
+    return Question(
+        scope=scope,
+        source=f"{scope} 주석의 표",
+        target=f"보고서 본문의 {statement}",
+        # 줄에는 기간만 적고 항목을 열로 나눈 표가 있다.
+        item=Place(
+            name=name or column or "금액",
+            section=amount.position.section,
+            above=above if index else "",
+        ),
+        candidates=tuple(named[i] for i in offered),
+        column=column if name else "",
+        context=_table_context(table),
+    )
+
+
+def _joined(names: Sequence[str], fiscal_end: date) -> str:
+    """병합한 칸은 같은 이름이 되풀이된다. 기간은 금액과 함께 코드가 확인하므로 뺀다."""
+    kept = [n for n in names if n and read_period(n, fiscal_end) is None]
+    return " / ".join(dict.fromkeys(kept))
+
+
+def _table_context(table: NoteTable) -> str:
+    """표 바로 앞의 설명. 설명에 문단 전체가 붙은 공시가 있어 표에 가까운 뒷부분만 쓴다."""
+    heading = table.heading[:40]
+    subject = table.subject[-_LONGEST_CONTEXT:]
+    return subject if heading in subject else f"{heading} / {subject}"
+
+
 def places(labels: Sequence[str]) -> tuple[Place, ...]:
     """표의 모든 줄 이름을 위에서부터 받아 줄마다 구역과 바로 위 줄을 붙인다."""
     named = sections([plain_name(label) for label in labels])
@@ -90,7 +142,7 @@ def places(labels: Sequence[str]) -> tuple[Place, ...]:
 def messages(question: Question) -> list[dict[str, str]]:
     item = question.item
     described = [("이름", item.name), ("구역", item.section), ("바로 위 줄", item.above)]
-    described.append(("표의 설명", question.context))
+    described += [("열", question.column), ("표의 설명", question.context)]
     prompt = _TASK.format(
         scope=question.scope,
         source=question.source,
