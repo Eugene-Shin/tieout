@@ -132,7 +132,7 @@ class _NoteAmount:
 
 
 @dataclass(frozen=True, slots=True)
-class _Item:
+class StatementItem:
     concept: str
     label: str
     # 유동·비유동 같은 앞말을 뗀 이름도 함께 찾는다.
@@ -154,21 +154,21 @@ def verify_note_amounts(
     """재무상태표와 손익계산서의 모든 항목을 주석 표의 금액과 비교한다."""
     findings: list[Finding] = []
     for scope in rule.applies_to.scopes:
-        items = _statement_items(report, scope, notes.printed if notes else {})
+        items = statement_items(report, scope, notes.printed if notes else {})
         if not items:
-            if reason := _no_items_reason(report, scope):
-                findings.append(_not_verifiable(rule, scope, None, reason))
+            if reason := no_items_reason(report, scope):
+                findings.append(not_verifiable(rule, scope, None, reason))
             continue
         fiscal_end = max(period.end for item in items for period, _ in item.amounts.values())
         if not rule.is_valid_on(fiscal_end):
-            findings.append(_not_verifiable(rule, scope, None, "규칙의 유효기간 밖"))
+            findings.append(not_verifiable(rule, scope, None, "규칙의 유효기간 밖"))
             continue
         if notes is None:
             reason = "공시 본문이 없어 주석을 읽지 않음"
-            findings.append(_not_verifiable(rule, scope, None, reason))
+            findings.append(not_verifiable(rule, scope, None, reason))
             continue
         if reason := _unreadable_reason(notes, scope):
-            findings.append(_not_verifiable(rule, scope, None, reason))
+            findings.append(not_verifiable(rule, scope, None, reason))
             continue
         amounts = [
             amount
@@ -200,7 +200,7 @@ def _statement_concepts(report: XbrlReport, scope: Scope) -> dict[str, None]:
     )
 
 
-def _no_items_reason(report: XbrlReport, scope: Scope) -> str:
+def no_items_reason(report: XbrlReport, scope: Scope) -> str:
     """비교할 항목이 없는 이유. 보고서에 그 범위의 재무제표가 아예 없으면 빈 글자."""
     if not statement_facts(report, scope):
         return ""
@@ -209,9 +209,9 @@ def _no_items_reason(report: XbrlReport, scope: Scope) -> str:
     return "XBRL에 비교할 수 있는 원화 금액이 없음"
 
 
-def _statement_items(
+def statement_items(
     report: XbrlReport, scope: Scope, printed: Mapping[tuple[Scope, str], PrintedItem]
-) -> list[_Item]:
+) -> list[StatementItem]:
     concepts = _statement_concepts(report, scope)
     by_concept: dict[str, dict[Period, list[Fact]]] = defaultdict(dict)
     for (concept, period, unit), facts in statement_facts(report, scope).items():
@@ -220,7 +220,7 @@ def _statement_items(
     if not by_concept:
         return []
     fiscal_end = max(period.end for periods in by_concept.values() for period in periods)
-    items: list[_Item] = []
+    items: list[StatementItem] = []
     bodies = {
         concept: printed.get((scope, _reported_name(concept, periods)))
         for concept, periods in by_concept.items()
@@ -232,7 +232,7 @@ def _statement_items(
         amounts: dict[int, tuple[Period, Amount]] = {}
         for period, facts in periods.items():
             years = _years_ago(period, fiscal_end)
-            amount = _usable(facts)
+            amount = usable(facts)
             if years is not None and amount is not None:
                 amounts[years] = (period, amount)
         if amounts:
@@ -242,7 +242,7 @@ def _statement_items(
             body = bodies[concept]
             is_balance = next(iter(amounts.values()))[0].start is None
             items.append(
-                _Item(
+                StatementItem(
                     concept,
                     label,
                     names=_wordings(full | {_CURRENTNESS.sub("", name) for name in full}, taken),
@@ -289,7 +289,7 @@ def _years_ago(period: Period, fiscal_end: date) -> int | None:
     return fiscal_end.year - period.end.year
 
 
-def _usable(facts: Sequence[Fact]) -> Amount | None:
+def usable(facts: Sequence[Fact]) -> Amount | None:
     try:
         return amount_of(facts)
     except Unusable:
@@ -361,8 +361,8 @@ def _verify_item(
     rule: Rule,
     scope: Scope,
     file: str,
-    item: _Item,
-    items: Sequence[_Item],
+    item: StatementItem,
+    items: Sequence[StatementItem],
     amounts: Sequence[_NoteAmount],
 ) -> list[Finding]:
     matched: dict[int, _NoteAmount] = {}
@@ -387,11 +387,11 @@ def _verify_item(
                 _mismatch(rule, scope, file, item, amount, _doubt(item, items, amount, amounts))
             )
     if not findings:
-        findings.append(_not_verifiable(rule, scope, item, "같은 금액이 실린 주석 표를 찾지 못함"))
+        findings.append(not_verifiable(rule, scope, item, "같은 금액이 실린 주석 표를 찾지 못함"))
     return findings
 
 
-def _groups(item: _Item, amounts: Sequence[_NoteAmount]) -> list[list[_NoteAmount]]:
+def _groups(item: StatementItem, amounts: Sequence[_NoteAmount]) -> list[list[_NoteAmount]]:
     """본문 항목을 담을 수 있는 금액을 자리별로 묶는다."""
     by_position: dict[_Position, list[_NoteAmount]] = defaultdict(list)
     for amount in amounts:
@@ -414,7 +414,7 @@ def _groups(item: _Item, amounts: Sequence[_NoteAmount]) -> list[list[_NoteAmoun
     return groups
 
 
-def _may_show(item: _Item, amount: _NoteAmount) -> bool:
+def _may_show(item: StatementItem, amount: _NoteAmount) -> bool:
     if amount.period.opening and not item.is_balance:
         return False
     position = amount.position
@@ -465,7 +465,7 @@ def _is_described(subject: str, names: frozenset[str]) -> bool:
     return any(re.search(_SUBJECT_START + re.escape(n) + _SUBJECT_END, compact) for n in names)
 
 
-def _is_own(item: _Item, amount: _NoteAmount) -> bool:
+def _is_own(item: StatementItem, amount: _NoteAmount) -> bool:
     """그 항목을 설명하는 주석인지. `금융수익 및 금융비용`은 두 항목의 주석이다."""
     names = item.names | item.undivided
     heading = amount.table.heading
@@ -478,7 +478,7 @@ def _is_titled(heading: str, names: Iterable[str]) -> bool:
     return any(re.match(re.escape(name) + _TITLE_END, compact) for name in names)
 
 
-def _agrees(item: _Item, amount: _NoteAmount) -> bool:
+def _agrees(item: StatementItem, amount: _NoteAmount) -> bool:
     _, reported = item.amounts[amount.years_ago]
     return _is_close(reported, amount.value, amount)
 
@@ -499,7 +499,10 @@ def _tolerance(amount: _NoteAmount) -> Decimal:
 
 
 def _explained(
-    item: _Item, items: Sequence[_Item], amount: _NoteAmount, amounts: Sequence[_NoteAmount]
+    item: StatementItem,
+    items: Sequence[StatementItem],
+    amount: _NoteAmount,
+    amounts: Sequence[_NoteAmount],
 ) -> bool:
     """범위가 다른 금액임을 알 수 있으면 불일치가 아니다."""
     _, reported = item.amounts[amount.years_ago]
@@ -531,7 +534,10 @@ def _explained(
 
 
 def _doubt(
-    item: _Item, items: Sequence[_Item], amount: _NoteAmount, amounts: Sequence[_NoteAmount]
+    item: StatementItem,
+    items: Sequence[StatementItem],
+    amount: _NoteAmount,
+    amounts: Sequence[_NoteAmount],
 ) -> str:
     """불일치라고 보기 어려운 이유. 없으면 빈 글자."""
     _, reported = item.amounts[amount.years_ago]
@@ -565,7 +571,7 @@ def _doubt(
 
 
 def _mismatch(
-    rule: Rule, scope: Scope, file: str, item: _Item, amount: _NoteAmount, doubt: str
+    rule: Rule, scope: Scope, file: str, item: StatementItem, amount: _NoteAmount, doubt: str
 ) -> Finding:
     if doubt:
         verdict, reason = Verdict.REVIEW, f"본문 금액과 다름. {doubt}"
@@ -580,7 +586,7 @@ def _finding(
     rule: Rule,
     scope: Scope,
     file: str,
-    item: _Item,
+    item: StatementItem,
     amount: _NoteAmount,
     verdict: Verdict = Verdict.CONSISTENT,
     reason: str = "본문 금액과 주석 금액이 허용 오차 안에서 맞음",
@@ -618,7 +624,7 @@ def _finding(
     )
 
 
-def _not_verifiable(rule: Rule, scope: Scope, item: _Item | None, reason: str) -> Finding:
+def not_verifiable(rule: Rule, scope: Scope, item: StatementItem | None, reason: str) -> Finding:
     return Finding(
         rule_id=rule.id,
         rule_version=rule.version,
