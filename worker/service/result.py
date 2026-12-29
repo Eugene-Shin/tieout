@@ -180,7 +180,8 @@ def _issues(
         if finding.verdict is Verdict.CONSISTENT:
             related[_same_row(finding)].append(finding)
     return [
-        _issue(number, issue, related, checks, explanations) | {"link": _link(linked, issue[0])}
+        _issue(number, issue, related, checks, explanations)
+        | {"link": _link(linked, issue[0], checks[issue[0].rule_id])}
         for number, issue in enumerate(found, 1)
     ]
 
@@ -269,10 +270,14 @@ def _explanation(explanation: Explanation) -> Json:
     }
 
 
-def _link(linked: Mapping[Finding, Link], finding: Finding) -> Json | None:
+def _link(linked: Mapping[Finding, Link], finding: Finding, check: Check) -> Json | None:
     """모델이 이름이 다른 두 줄을 같은 계정으로 이었으면 그 답."""
     link = linked.get(finding)
-    return {"target": clean_label(link.target), "text": link.text} if link else None
+    if link is None:
+        return None
+    # 주석은 주석 줄에서 본문 계정을 고른다. 고른 이름이 지적의 이름이라 주석 줄을 보인다.
+    other = link.label if check is Check.NOTE_AMOUNT else link.target
+    return {"target": clean_label(other), "text": link.text}
 
 
 # ── 대조표 ────────────────────────────────────────────────
