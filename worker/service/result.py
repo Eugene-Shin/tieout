@@ -207,7 +207,7 @@ def _issue(
         "statement": first.statement.split("|")[0].strip(),
         "scope": first.scope,
         "rule": first.rule_id,
-        "kind": _KINDS.get(checks[first.rule_id], "pair"),
+        "kind": "sum" if _note_table(first) else _KINDS.get(checks[first.rule_id], "pair"),
         "periods": [_finding(finding) for finding in (*issue, *others)],
         "coverage": {"note": coverage.note, "lines": _lines(coverage.evidence)}
         if coverage
@@ -237,9 +237,22 @@ def _finding(finding: Finding) -> Json:
         "difference": _amount(result.difference) if result else None,
         "tolerance": _amount(result.tolerance) if result else None,
         "expression": result.expression if result else None,
+        "noteTable": _note_table(finding),
         "lines": _lines(finding.evidence),
         "missing": list(finding.missing),
     }
+
+
+def _note_table(finding: Finding) -> str | None:
+    """상세 태깅된 주석의 세부 금액을 더해 비교했으면 그 주석 표의 이름."""
+    result = finding.recalculation
+    if not result or not result.expression.startswith("주석 ") or len(finding.evidence) < 2:
+        return None
+    part = finding.evidence[1]
+    # 이름으로 찾은 주석 줄은 본문 문서에서 읽어 XBRL context가 없다.
+    if not part.location.context_id:
+        return None
+    return result.expression.partition(f": {part.label} ")[0]
 
 
 def _lines(evidence: Iterable[Evidence]) -> list[Json]:

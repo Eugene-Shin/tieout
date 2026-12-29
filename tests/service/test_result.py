@@ -8,7 +8,14 @@ from tests.harness.test_note_link import CASH as NOTE_CASH
 from tests.harness.test_note_link import GOODS, OTHER, STOCK, files
 from tests.harness.test_note_link import picks as note_picks
 from tests.harness.test_pipeline import Named, filing
-from tests.xbrl_builder import FactSpec, RelationSpec, ReportSpec, build
+from tests.xbrl_builder import (
+    SEPARATE,
+    FactSpec,
+    NoteTableSpec,
+    RelationSpec,
+    ReportSpec,
+    build,
+)
 from worker.harness.model import ModelError
 from worker.harness.pipeline import ROOT, verify_filing
 from worker.harness.trace import Trace
@@ -16,6 +23,7 @@ from worker.service.result import clean_label, to_json
 from worker.verifier.rule import load_rules
 
 RULES = load_rules(ROOT)
+PPE = "ifrs-full_PropertyPlantAndEquipment"
 
 
 def export(path: Path, model: Named | None = None) -> dict[str, Any]:
@@ -85,6 +93,38 @@ def test_an_account_linked_to_a_note_is_shown_with_the_name_in_the_note(tmp_path
     (linked,) = [issue for issue in asked["issues"] if issue["link"]]
     assert (linked["account"], linked["verdict"]) == ("상품", "불일치 가능성")
     assert linked["link"]["target"] == "주석 0 팔 물건 / 당기말"
+
+
+def test_note_details_are_shown_as_a_sum_with_the_name_of_their_table(tmp_path: Path) -> None:
+    members = {"ifrs-full_PpeMember": ["ifrs-full_LandMember", "ifrs-full_BuildingsMember"]}
+    facts = []
+    amounts = {"2025-12-31": (900, 300, 650), "2024-12-31": (700, 300, 400)}
+    for period, values in amounts.items():
+        for value, member in zip(values, ("", "LandMember", "BuildingsMember"), strict=True):
+            extra = (
+                '<xbrldi:explicitMember dimension="ifrs-full:ClassesAxis">'
+                f"ifrs-full:{member}</xbrldi:explicitMember>"
+                if member
+                else ""
+            )
+            facts.append(FactSpec(PPE, str(value), "0", SEPARATE, period, extra_dimension=extra))
+    role = "http://example.com/role/D210005"
+    spec = ReportSpec(
+        facts,
+        [RelationSpec("ifrs-full_Total", {PPE: "1"}, role)],
+        roles={role: "[D210005] 재무상태표 - 별도 | Statement"},
+        labels={PPE: "유형자산", "ifrs-full_LandMember": "토지"},
+        note_tables=[NoteTableSpec({PPE: []}, {"ifrs-full_ClassesAxis": members})],
+    )
+    (issue,) = export(build(tmp_path / "r.zip", spec))["issues"]
+    assert (issue["rule"], issue["kind"], issue["verdict"]) == (
+        "note-amount",
+        "sum",
+        "불일치 가능성",
+    )
+    table = "주석 [D822105a] 유형자산의 공시"
+    assert [p["noteTable"] for p in issue["periods"]] == [table, table]
+    assert [line["value"] for line in issue["periods"][0]["lines"]] == ["900", "300", "650"]
 
 
 def test_the_matrix_shows_main_accounts_and_every_account_with_an_issue(tmp_path: Path) -> None:

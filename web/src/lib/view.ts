@@ -165,6 +165,7 @@ export function matchingOf(issue: Issue): Matching {
   if (chosen) {
     return { text: chosen.note, mark: "AI 선택", note: "더할 계정을 AI가 고르고, 합계는 코드로 확인" };
   }
+  if (issue.periods[0]?.noteTable) return { text: "회사가 XBRL 주석에 적은 구분을 따름", mark: null, note: "" };
   return { text: issue.coverage?.note || ruleText(issue.rule).matching, mark: null, note: "" };
 }
 
@@ -227,14 +228,14 @@ export function describeIssue(issue: Issue): IssueView {
     ["자료 조회", documents.map((d) => d.name).join(", ")],
     ["계정 매칭", matching.mark ? `${matching.mark}. ${matching.text}` : matching.text],
     days ? ["날짜 계산", shown.expression ?? ""] : ["금액 비교", `${reported} − ${signed} = ${amount(shown.difference)}`],
-    ["다른 기간", others.map((p) => `${periodText(p.period)} ${p.verdict}`).join(", ")],
+    ["다른 기간", counted(others.map((p) => [periodText(p.period), p.noteTable, p.verdict].filter(Boolean).join(" ")))],
     ["원인 분석", cause.name ? (cause.estimated ? `AI 추정: ${cause.name}` : cause.name) : "원인 미확인"],
     ["판정", issue.verdict],
   ];
   return {
     // 한 줄에 유효기간만 이어 적은 인증에는 이름이 없다.
     name: issue.kind === "ratio" ? ruleText(issue.rule).name : issue.account || ruleText(issue.rule).name,
-    where: issue.kind === "ratio" || days ? `${issue.statement}, ${shown.lines[0]?.line}행` : [issue.scope, periodText(shown.period)].filter(Boolean).join(", "),
+    where: issue.kind === "ratio" || days ? `${issue.statement}, ${shown.lines[0]?.line}행` : [issue.scope, periodText(shown.period), shown.noteTable].filter(Boolean).join(", "),
     why: shown.reason.split(". ")[0]!,
     reason: shown.reason,
     sides,
@@ -252,6 +253,12 @@ export function describeIssue(issue: Issue): IssueView {
   };
 }
 
+/** 같은 글은 한 번만 적고 수를 붙인다. */
+function counted(texts: string[]): string {
+  const unique = [...new Set(texts)];
+  return unique.map((text) => [text, texts.filter((t) => t === text).length]).map(([text, n]) => (n === 1 ? text : `${text} ${n}건`)).join(", ");
+}
+
 function unitOf(issue: Issue): Unit {
   if (issue.kind === "ratio") return PERCENT;
   return commonUnit(
@@ -261,9 +268,15 @@ function unitOf(issue: Issue): Unit {
 
 function sidesOf(issue: Issue, shown: Comparison): [string, string] {
   const [first, second] = ruleText(issue.rule).sides;
+  if (shown.noteTable) return [first, isSplit(shown) ? "주석 세부 합계" : "주석 공시금액"];
   // "주석 12 무형자산 / 당기말"에서 "주석 12"
   const note = shown.lines[1]?.label.match(/^주석 [\d.-]+/)?.[0];
   return [first, second === "주석" && note ? note : second];
+}
+
+/** 더한 금액이 둘 이상인지. 주석에는 본문 금액을 그대로 다시 적은 표도 있다. */
+function isSplit(shown: Comparison): boolean {
+  return !shown.noteTable || shown.lines.length > 2;
 }
 
 function stepsOf(
@@ -281,7 +294,7 @@ function stepsOf(
       { label: sides[0], value: `${amount(shown.reported)}%`, sign: "", kind: "compared" },
     ];
   }
-  if (issue.kind === "sum") {
+  if (issue.kind === "sum" && isSplit(shown)) {
     const parts = shown.lines.slice(1).map((line, index): Step => {
       const minus = line.weight.startsWith("-");
       return { label: line.label, value: amount(line.value), sign: minus ? "−" : index ? "+" : "", kind: "part" };
@@ -315,7 +328,13 @@ export function documentName(file: string): string {
 
 /** 근거가 된 줄을 서류마다 모아 기간을 열로 놓는다. 크게 보인 기간이 맨 앞이다. */
 function documentsOf(issue: Issue, shown: Comparison, sides: [string, string], unit: Unit): DocumentView[] {
-  const others = issue.periods.filter((p) => p !== shown).sort((a, b) => endOf(b).localeCompare(endOf(a)));
+  // 같은 기간을 주석 표 여럿과 비교했으면 크게 보인 것과 같은 표에서 같은 줄이 가장 많은 것만 놓는다.
+  const labels = new Set(shown.lines.map((line) => line.label));
+  const alike = (p: Comparison) => p.lines.filter((line) => labels.has(line.label)).length;
+  const others = issue.periods
+    .filter((p) => p !== shown && (!p.noteTable || (p.noteTable === shown.noteTable && p.period !== shown.period)))
+    .sort((a, b) => endOf(b).localeCompare(endOf(a)) || (a.noteTable ? alike(b) - alike(a) : 0))
+    .filter((p, index, sorted) => !p.noteTable || p.period !== sorted[index - 1]?.period);
   const periods = [shown, ...others.slice(0, 2)];
   const documents = new Map<string, { rows: Map<string, DocumentView["rows"][number]>; lines: Set<number> }>();
 
