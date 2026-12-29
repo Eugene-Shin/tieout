@@ -45,7 +45,9 @@ class Store:
 
     def claim(self, stage: str) -> Request | None:
         """기다리는 요청 하나를 맡는다. 맡은 워커가 죽은 요청도 다시 맡는다."""
-        with self._db.cursor(row_factory=class_row(Request)) as cursor:
+        with self._db.transaction(), self._db.cursor(row_factory=class_row(Request)) as cursor:
+            # 아래의 "다른 워커가 하고 있는지"는 한 번에 한 워커만 봐야 맞다.
+            cursor.execute("SELECT pg_advisory_xact_lock(hashtext('tieout.claim'))")
             return cursor.execute(
                 """
                 UPDATE request SET state = 'RUNNING', attempts = attempts + 1,
@@ -60,6 +62,14 @@ class Store:
                           SELECT 1 FROM request other
                           WHERE other.account_id = request.account_id AND other.stage = 'MODEL'
                             AND other.state = 'RUNNING' AND other.lease_until >= now()))
+                      -- 같은 공시를 하고 있으면 끝난 뒤에 저장된 결과를 쓴다.
+                      AND NOT EXISTS (
+                          SELECT 1 FROM request other
+                          WHERE other.stage = request.stage
+                            AND other.state = 'RUNNING' AND other.lease_until >= now()
+                            AND (other.rcept_no = request.rcept_no
+                                 OR (other.corp_code, other.year, other.report)
+                                    = (request.corp_code, request.year, request.report)))
                     ORDER BY turn, created_at
                     FOR UPDATE SKIP LOCKED LIMIT 1)
                 RETURNING id, company, corp_code, year, report, rcept_no, with_model,

@@ -28,6 +28,11 @@
     <Class name="tieout.security.SecurityConfig"/>
     <Bug pattern="SPRING_CSRF_PROTECTION_DISABLED"/>
   </Match>
+  <!-- 세션을 미리 읽어 두는 것이 하는 일이다. -->
+  <Match>
+    <Class name="tieout.connect.TokenTransaction"/>
+    <Bug pattern="RV_RETURN_VALUE_IGNORED_NO_SIDE_EFFECT"/>
+  </Match>
   <!-- 세션 번호를 바꾸는 것이 하는 일이다. -->
   <Match>
     <Class name="tieout.account.AccountController"/>

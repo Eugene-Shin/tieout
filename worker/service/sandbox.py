@@ -8,6 +8,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
@@ -34,10 +35,12 @@ class Reason(StrEnum):
 class VerificationFailed(Exception):
     """검증을 끝내지 못했다. 메시지에 파일의 내용을 담지 않는다."""
 
-    def __init__(self, reason: Reason, detail: str) -> None:
+    def __init__(self, reason: Reason, detail: str, model_seconds: float = 0) -> None:
         super().__init__(f"{reason}: {detail}")
         self.reason = reason
         self.detail = detail
+        # 답을 받지 못했어도 GPU는 썼을 수 있다. 지출 한도에 넣는다.
+        self.model_seconds = model_seconds
 
 
 @dataclass(frozen=True, slots=True)
@@ -70,6 +73,12 @@ def verify(job: Job) -> Outcome:
         "model": job.model,
         "uploaded": [str(path) for path in job.uploaded],
     }
+    started = time.monotonic()
+
+    def crashed(detail: str) -> VerificationFailed:
+        spent = time.monotonic() - started if job.model else 0
+        return VerificationFailed(Reason.CRASHED, detail, spent)
+
     try:
         done = subprocess.run(
             [sys.executable, "-I", "-m", "worker.service.verify_once"],
@@ -81,10 +90,10 @@ def verify(job: Job) -> Outcome:
         )
     except subprocess.TimeoutExpired:
         # 원래 예외에는 그때까지의 출력이 붙어 있어 넘기지 않는다.
-        raise VerificationFailed(Reason.CRASHED, "시간 초과") from None
+        raise crashed("시간 초과") from None
     if done.returncode != 0:
         # 오류 출력에는 파일의 내용이 섞일 수 있어 종료 코드만 남긴다.
-        raise VerificationFailed(Reason.CRASHED, f"종료 코드 {done.returncode}")
+        raise crashed(f"종료 코드 {done.returncode}")
     output = json.loads(done.stdout)
     if "refused" in output:
         raise VerificationFailed(Reason.REFUSED, output["refused"])

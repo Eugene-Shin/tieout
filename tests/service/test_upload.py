@@ -100,6 +100,7 @@ def test_a_wrong_size_is_not_read(port: int, sizes: str) -> None:
 
 def test_no_more_than_a_few_run_at_once(port: int, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(upload.Handler, "_turns", threading.BoundedSemaphore(1))
+    monkeypatch.setattr(upload, "_WAIT_SECONDS", 0.1)
     with upload.Handler._turns:
         assert send(port, b"x")[0] == 503
     assert send(port, b"x")[0] == 200

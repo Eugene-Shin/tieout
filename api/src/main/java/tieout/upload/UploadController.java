@@ -2,7 +2,6 @@ package tieout.upload;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.io.IOException;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
@@ -37,7 +36,7 @@ class UploadController {
 
     @PostMapping(value = "/api/uploads", produces = MediaType.APPLICATION_JSON_VALUE)
     String verify(@AuthenticationPrincipal UUID account, @RequestParam("file") List<MultipartFile> files,
-            HttpServletRequest request, HttpServletResponse response) throws IOException {
+            HttpServletRequest request, HttpServletResponse response) {
         if (files.size() > MAX_FILES || files.stream().anyMatch(MultipartFile::isEmpty)) {
             throw new Problem(HttpStatus.BAD_REQUEST, "파일은 두 개까지 올릴 수 있습니다. 빈 파일은 검증할 수 없습니다.");
         }

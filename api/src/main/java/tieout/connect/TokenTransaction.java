@@ -29,6 +29,8 @@ final class TokenTransaction extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
         ContentCachingResponseWrapper held = new ContentCachingResponseWrapper(response);
+        // 세션은 다른 DB 연결로 읽는다. 트랜잭션 안에서 읽으면 연결을 쥔 요청끼리 서로를 기다릴 수 있다.
+        request.getSession(false);
         TransactionStatus transaction = transactions.getTransaction(new DefaultTransactionDefinition());
         boolean done = false;
         try {

@@ -16,6 +16,14 @@ public class ModelBudget {
         this.limits = limits.model();
     }
 
+    /** 여러 계정이 동시에 물어도 한도를 넘지 않게 줄을 세운다. 요청을 넣는 트랜잭션 안에서 부른다. */
+    public boolean isOpenForNext() {
+        jdbc.sql("SELECT 1 FROM pg_advisory_xact_lock(hashtext('tieout.model_budget'))")
+                .query(Integer.class)
+                .single();
+        return isOpen();
+    }
+
     /** 이미 쓴 시간에, 받아 두고 아직 끝나지 않은 분석이 쓸 시간을 어림해 더한다. */
     public boolean isOpen() {
         double seconds = jdbc.sql("""

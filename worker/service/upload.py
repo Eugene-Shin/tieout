@@ -26,6 +26,8 @@ MAX_FILE_BYTES = 30 * 1024 * 1024
 # 한 건이 메모리를 3GB까지 쓸 수 있어 한꺼번에 하는 수를 묶는다.
 _AT_ONCE = 2
 _READ_SECONDS = 30
+# 자리가 날 때까지 기다리는 시간. API 서버도 한꺼번에 받는 수를 묶는다.
+_WAIT_SECONDS = 60
 _MESSAGES = {
     Reason.UNREADABLE: "파일의 재무제표를 읽지 못했습니다. 알고 있는 형식이 아닙니다.",
     Reason.CRASHED: "검증을 끝내지 못했습니다. 잠시 뒤 다시 시도해 주세요.",
@@ -44,7 +46,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path != "/verify" or not sizes:
             self._answer(400, {})
             return
-        if not self._turns.acquire(blocking=False):
+        if not self._turns.acquire(timeout=_WAIT_SECONDS):
             self._answer(503, {})
             return
         try:
