@@ -16,7 +16,7 @@ source:
 valid_from: 2023-01-01
 confirmed_through: 2025
 confirmed_reports: [사업보고서]
-# 처음 보는 1,000건에서 세 사업연도 모두 오탐이 하나씩 나왔다. 고쳐서 새 공시로 다시 확인할 때까지
+# 처음 보는 1,000건에서 세 사업연도 모두 오탐이 나왔고, 고친 뒤의 재검사에서도 73개 중 13개가 오탐이었다.
 # "불일치 가능성"까지만 낸다(docs/false-positive-check.md).
 unconfirmed_years:
   - {first: 2023, last: 2025}
