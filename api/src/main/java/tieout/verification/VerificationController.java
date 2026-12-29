@@ -23,6 +23,7 @@ import tieout.Problem;
 import tieout.usage.VisitorUsage;
 import tieout.verification.Requests.Page;
 import tieout.verification.Requests.Request;
+import tieout.verification.Requests.Saved;
 import tieout.verification.Requests.Status;
 
 @RestController
@@ -77,6 +78,17 @@ class VerificationController {
     @GetMapping(value = "/api/verifications/{id}/result", produces = MediaType.APPLICATION_JSON_VALUE)
     String result(@PathVariable UUID id) {
         return requests.result(id).orElseThrow(VerificationController::notFound);
+    }
+
+    /** 저장된 결과 가운데 가장 새것. 공시 하나를 바로 여는 주소이고, 검증을 새로 시키지는 않는다. */
+    @GetMapping("/api/filings/{rceptNo:\\d{14}}")
+    Saved saved(@PathVariable String rceptNo) {
+        return requests.saved(rceptNo).orElseThrow(VerificationController::notFound);
+    }
+
+    @GetMapping(value = "/api/filings/{rceptNo:\\d{14}}/result", produces = MediaType.APPLICATION_JSON_VALUE)
+    String savedResult(@PathVariable String rceptNo) {
+        return requests.savedResult(rceptNo).orElseThrow(VerificationController::notFound);
     }
 
     private static Problem notFound() {
