@@ -13,6 +13,7 @@ from decimal import Decimal
 from worker.parsing.audited import YEARS, AuditedRow, AuditedStatements
 from worker.parsing.body import Statement
 from worker.parsing.statements import FilingStatements, PrintedRow
+from worker.parsing.table import PER_SHARE
 from worker.verifier.audited_table import (
     OPPOSITE,
     Pair,
@@ -175,7 +176,7 @@ def _judge_confirmed(table: Table, pair: Pair, number: int, other: Relation) -> 
     difference = abs(_oriented_difference(year, other))
     if (
         year.printed.text
-        and "주당" not in pair.printed.label
+        and not PER_SHARE.search(pair.printed.label)
         and difference <= year.tolerance * len(table.printed)
     ):
         reason = f"{reason}. 차이가 반올림한 금액을 더할 때 쌓이는 범위 안임"
@@ -262,7 +263,7 @@ def _is_itemized(table: Table, pair: Pair, number: int) -> bool:
 
 def _is_taxed_apart(table: Table, pair: Pair) -> bool:
     """기타포괄손익에 속한 줄이고, 한 문서에만 기타포괄손익의 법인세효과 줄이 있는지."""
-    if table.statement is not Statement.PROFIT_OR_LOSS or "주당" in pair.printed.label:
+    if table.statement is not Statement.PROFIT_OR_LOSS or PER_SHARE.search(pair.printed.label):
         return False
     found: list[bool] = []
     for rows, mine in ((table.printed, pair.printed), (table.audited, pair.audited)):

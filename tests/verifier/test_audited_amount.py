@@ -552,6 +552,20 @@ def test_tax_line_explains_only_other_comprehensive_income(tmp_path: Path, rule:
     assert [f.verdict for f in found] == [OK, DIFFERENT, OK, OK, OK, DIFFERENT]
 
 
+def test_profit_of_the_owners_is_not_earnings_per_share(tmp_path: Path, rule: Rule) -> None:
+    """붙여 쓴 `지배주주당기순이익`에는 `주당`이 들어 있다."""
+    owners = "지배주주당기총포괄이익"
+    found = _verify(
+        tmp_path, rule, [CASH, (owners, "500", "9,000")], [CASH, (owners, "502", "9,000")]
+    )
+    assert (found[2].verdict, found[2].cause) == (REVIEW, Cause.COVERAGE)
+    income: Row = ("기타포괄손익", "1,570", "700")
+    printed = [("매출액", "5,000", "4,000"), income, (owners, "24,400", "2,070")]
+    report = [printed[0], income, TAX, (owners, "24,400", "2,110")]
+    found = _verify(tmp_path, rule, printed, report, code="IS_S")
+    assert [f.verdict for f in found] == [OK, OK, OK, OK, OK, REVIEW]
+
+
 def test_missing_documents(tmp_path: Path, rule: Rule) -> None:
     group = tagged("BS_S", Tagged("자산", "a", ("500", "9,000")))
     equity = tagged("EF_S", Tagged("기말", "a", ("500", "9,000")), terms=DURATION)

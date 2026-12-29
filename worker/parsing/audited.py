@@ -21,7 +21,14 @@ from worker.parsing.document import (
     read_cell,
 )
 from worker.parsing.model import Precision, Scope
-from worker.parsing.table import HAS_AMOUNT, GridRow, parse_fragment, read_unit, split_header
+from worker.parsing.table import (
+    HAS_AMOUNT,
+    PER_SHARE,
+    GridRow,
+    parse_fragment,
+    read_unit,
+    split_header,
+)
 
 # 비교하는 기간은 당기와 전기뿐이다. 감사보고서에는 그 앞의 기간이 실리지 않는다.
 YEARS = 2
@@ -37,8 +44,6 @@ _CURRENT = re.compile(r"\(당\)|당기")
 _PRIOR = re.compile(r"\(전\)|전기")
 _TERM = re.compile(r"제(\d+)")
 _NOT_COMPARED = re.compile(r"기초|[당전]\)?기?초|감사받지|검토받지")
-# `지배주주당기순이익`과 `소유주당기순이익`은 주주의 당기순이익이라 주당이익이 아니다.
-_PER_SHARE = re.compile(r"주당(?!기)|(?<!지배주)(?<!기업주)(?<!회사주)(?<!소유)주당기")
 
 
 @dataclass(frozen=True, slots=True)
@@ -145,7 +150,7 @@ def _read_table(table: etree._Element, captions: list[str], lines_before: int) -
             # 금액 없이 이름만 있는 줄. 이름 칸을 금액 열까지 병합한 표가 있다.
             continue
         # 주당이익은 표의 단위와 관계없이 원으로 적는다.
-        unit = Precision(0) if _PER_SHARE.search(label) else precision
+        unit = Precision(0) if PER_SHARE.search(label) else precision
         cells = tuple(
             _read_year([slots[x][0] for x in columns], unit) if columns else None
             for columns in years

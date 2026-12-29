@@ -14,6 +14,8 @@ _STRAY_AMPERSAND = re.compile(r"&(?!(?:amp|lt|gt|quot|apos|#\d+|#x[0-9A-Fa-f]+);
 UNIT = re.compile(r"단위\s*[:：]?\s*([^)\]>]*)")
 # `천 원`처럼 띄어 쓴 단위. 붙이지 않으면 원으로 읽힌다.
 _SPACED_WON = re.compile(r"(천|백만)\s+원")
+# `지배주주당기순이익`과 `소유주당기순이익`은 주주의 당기순이익이라 주당이익이 아니다.
+PER_SHARE = re.compile(r"주당(?!기)|(?<!지배주)(?<!기업주)(?<!회사주)(?<!소유)주당기")
 HAS_AMOUNT = re.compile(r"\(?[-△]?\d{1,3}(?:,\d{3})+\)?")
 
 type Slot = tuple[str, bool]

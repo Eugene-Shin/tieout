@@ -16,7 +16,7 @@ from worker.parsing.document import UNIT_EXPONENT, Cell
 from worker.parsing.model import Scope, SourceLocation
 from worker.parsing.notes import FilingNotes, NoteProblem, NoteRow, NoteTable
 from worker.parsing.statements import FilingStatements, PrintedCell, PrintedRow
-from worker.parsing.table import written_units
+from worker.parsing.table import PER_SHARE, written_units
 from worker.verifier.calculation import MISMATCH_VERDICT
 from worker.verifier.finding import Cause, Evidence, Finding, Recalculation, Verdict
 from worker.verifier.interval import Interval, total
@@ -26,7 +26,7 @@ from worker.verifier.table_shift import has_wrong_unit
 # 우연히 같은 숫자를 막는 기준. 공식 기준이 아니라 이미 본 공시에서 정한 값이다.
 _DIGITS = 6
 # 표의 단위를 따르지 않는 행과 열.
-_OWN_UNIT = re.compile(r"천\s*원|백만\s*원|단위|주식|\(주\)|주당|\(원\)|좌수")
+_OWN_UNIT = re.compile(rf"천\s*원|백만\s*원|단위|주식|\(주\)|{PER_SHARE.pattern}|\(원\)|좌수")
 
 
 @dataclass(frozen=True, slots=True)
@@ -141,7 +141,7 @@ def _printed(statements: FilingStatements) -> _Printed:
             continue
         for row in rows:
             for cell in row.cells:
-                if cell.value and "주당" not in row.label:
+                if cell.value and not PER_SHARE.search(row.label):
                     for exponent, numbers in found.items():
                         for number in _written(cell.value, exponent):
                             numbers.setdefault(number, (row, cell))
