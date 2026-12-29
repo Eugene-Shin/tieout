@@ -5,6 +5,7 @@ import pytest
 
 from tests.kisa_builder import HEADER, build
 from worker.parsing.kisa import (
+    CERTIFICATES,
     INVESTMENT_RATIO,
     IT_STAFF,
     STAFF_RATIO,
@@ -54,3 +55,17 @@ def test_rejects_a_file_that_is_not_excel(tmp_path: Path) -> None:
     path.write_text("아님")
     with pytest.raises(KisaFormatError, match="Excel"):
         load_disclosures(path)
+
+
+def test_reads_certificates_as_written(tmp_path: Path) -> None:
+    rows = [(*ROW, "ISMS\nISO 27001"), (*ROW, " "), ROW]
+    first, second, third = load_disclosures(build(tmp_path / "k.xlsx", rows))
+    assert first.certificates == "ISMS\nISO 27001"
+    # 빈칸은 "해당사항 없음"과 다르다.
+    assert (second.certificates, third.certificates) == (None, None)
+
+
+def test_rejects_a_file_without_certificates(tmp_path: Path) -> None:
+    header = [name for name in HEADER if name != CERTIFICATES]
+    with pytest.raises(KisaFormatError, match="인증"):
+        load_disclosures(build(tmp_path / "k.xlsx", [], header))

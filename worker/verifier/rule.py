@@ -38,12 +38,16 @@ class Check(StrEnum):
     SUMMARY_UNIT = "summary_unit"
     KISA_INVESTMENT_RATIO = "kisa_investment_ratio"
     KISA_STAFF_RATIO = "kisa_staff_ratio"
+    KISA_CERTIFICATE_LENGTH = "kisa_certificate_length"
+    KISA_CERTIFICATE_YEAR = "kisa_certificate_year"
 
 
 class ToleranceMethod(StrEnum):
     ROUND_TO_NEAREST = "xbrl_calculation_1_1_round_to_nearest"
     ONE_DECIMAL = "one_decimal_unit"
     LAST_DIGIT = "last_reported_digit_unit"
+    THREE_DAYS = "three_days"
+    NONE = "none"
 
 
 class Report(StrEnum):
