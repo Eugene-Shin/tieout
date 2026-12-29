@@ -7,7 +7,17 @@ from pathlib import Path
 import pytest
 
 from tests.statements_builder import DURATION, Tagged, audited, build_filing, tagged
-from tests.xbrl_builder import ROOT, SEPARATE, FactSpec, ReportSpec, build, load_case
+from tests.xbrl_builder import (
+    ROLE,
+    ROOT,
+    SEPARATE,
+    FactSpec,
+    ReportSpec,
+    build,
+    load_case,
+    members,
+    write_zip,
+)
 from worker.parsing.audited import load_audited
 from worker.parsing.statements import load_statements
 from worker.parsing.xbrl import load_report
@@ -241,3 +251,63 @@ def test_scope_outside_the_rule(tmp_path: Path, rule: Rule) -> None:
         update={"applies_to": rule.applies_to.model_copy(update={"scopes": ()})}
     )
     assert _verify(tmp_path, narrow, [_fact(ASSETS, "900")], _balance("1", "2")) == ()
+
+
+CASH_ROLE, PAID = "http://example.com/role/D520005", "ifrs-full_Purchase"
+
+
+@pytest.mark.parametrize(
+    ("presented", "printed", "verdict"),
+    [
+        ([(CASH_ROLE, PAID, "negatedLabel")], None, Verdict.CONSISTENT),
+        ([(CASH_ROLE, PAID, "negatedTerseLabel")], None, Verdict.CONSISTENT),
+        # 본문에 적힌 표시가 먼저다.
+        ([(CASH_ROLE, PAID, "negatedLabel")], False, Verdict.POSSIBLE),
+        ([(CASH_ROLE, PAID, "label")], None, Verdict.POSSIBLE),
+        # 다른 재무제표의 지정이나, 한 재무제표에서 엇갈린 지정은 쓰지 않는다.
+        ([("http://example.com/role/D210005", PAID, "negatedLabel")], None, Verdict.NOT_VERIFIABLE),
+        (
+            [(CASH_ROLE, PAID, "negatedLabel"), (CASH_ROLE, PAID, "label")],
+            None,
+            Verdict.NOT_VERIFIABLE,
+        ),
+        ([], None, Verdict.NOT_VERIFIABLE),
+    ],
+)
+def test_sign_follows_the_presentation_when_the_body_does_not_say(
+    tmp_path: Path,
+    rule: Rule,
+    presented: list[tuple[str, str, str]],
+    printed: bool | None,
+    verdict: Verdict,
+) -> None:
+    roles = {
+        CASH_ROLE: "[D520005] 현금흐름표, 간접법 - 별도 | Statement",
+        "http://example.com/role/D210005": "[D210005] 재무상태표 - 별도 | Statement",
+        "http://example.com/role/D822105": "[D822105] 유형자산의 공시 - 별도 | Disclosure",
+    }
+    notes = [("http://example.com/role/D822105", PAID, "label")]
+    facts = [_fact(PAID, "500", YEAR)]
+    spec = ReportSpec(facts, [], roles, presented=[*presented, *notes] if presented else ())
+    body = tagged(
+        "CF_S", Tagged("유형자산의 취득", PAID, ("(500)", ""), negated=printed), terms=DURATION
+    )
+    report = load_report(build(tmp_path / "r.zip", spec))
+    path = build_filing(tmp_path / "b.zip", body)
+    (finding,) = verify_source_amounts(report, rule, load_statements(path), None)
+    assert finding.verdict is verdict
+
+
+@pytest.mark.parametrize("presentation", ["<broken", None])
+def test_unreadable_presentation_does_not_stop_the_other_checks(
+    tmp_path: Path, rule: Rule, presentation: str | None
+) -> None:
+    spec = ReportSpec([_fact(ASSETS, "900")], [], presented=[(ROLE, ASSETS, "label")])
+    files = members(spec)
+    (name,) = [name for name in files if name.endswith("_pre.xml")]
+    if presentation is None:
+        presentation = files[name].replace(f'xlink:to="{ASSETS}"', 'xlink:to="없는 항목"')
+    report = load_report(write_zip(tmp_path / "r.zip", files | {name: presentation}))
+    path = build_filing(tmp_path / "b.zip", _balance("900", ""))
+    (finding,) = verify_source_amounts(report, rule, load_statements(path), None)
+    assert finding.verdict is Verdict.CONSISTENT

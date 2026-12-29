@@ -52,8 +52,8 @@ class PrintedCell:
     # 원 단위 금액. text가 있는데 None이면 금액으로 읽지 못한 칸이다.
     value: Decimal | None
     precision: Precision
-    # 차감 항목처럼 XBRL 값과 부호를 반대로 보여 주는 칸.
-    negated: bool
+    # 차감 항목처럼 XBRL 값과 부호를 반대로 보여 주는 칸. None은 본문에 표시가 없음.
+    negated: bool | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -125,7 +125,7 @@ def _read_group(source: str, statement: Statement, lines_before: int) -> list[Pr
                     text=read.text,
                     value=read.value,
                     precision=unit,
-                    negated=cell.get("ANEGATED") == "Y",
+                    negated=cell.get("ANEGATED") == "Y" if "ANEGATED" in cell.attrib else None,
                 )
             )
         rows.append(PrintedRow(name, concept, tuple(printed), lines_before + source_line(row)))

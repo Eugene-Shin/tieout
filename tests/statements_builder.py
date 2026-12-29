@@ -26,7 +26,8 @@ class Tagged:
     concept: str
     amounts: Sequence[str]
     contexts: Sequence[str] = ()
-    negated: bool = False
+    # None이면 부호 표시를 적지 않는다.
+    negated: bool | None = False
 
 
 def tagged(
@@ -48,9 +49,9 @@ def tagged(
 def _tagged_row(row: Tagged) -> str:
     contexts = [*row.contexts, *[""] * (len(row.amounts) - len(row.contexts))]
     name = f'ACODE="{row.concept}" ' if row.concept else ""
+    sign = "" if row.negated is None else f'ANEGATED="{"Y" if row.negated else "N"}"'
     cells = "".join(
-        f"<TE {name}{f'ACONTEXT="{context}" ' if context else ''}"
-        f'ANEGATED="{"Y" if row.negated else "N"}">{amount or BLANK}</TE>'
+        f"<TE {name}{f'ACONTEXT="{context}" ' if context else ''}{sign}>{amount or BLANK}</TE>"
         for amount, context in zip(row.amounts, contexts, strict=True)
     )
     return f"<TR><TE>{row.label}</TE>{cells}</TR>"
