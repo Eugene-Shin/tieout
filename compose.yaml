@@ -53,6 +53,8 @@ services:
       TIEOUT_GOOGLE_CLIENT_SECRET: ${TIEOUT_GOOGLE_CLIENT_SECRET:-}
       TIEOUT_MODEL_MONTHLY_USD: ${TIEOUT_MODEL_MONTHLY_USD:-0}
       TIEOUT_MODEL_HOURLY_USD: ${TIEOUT_MODEL_HOURLY_USD:-1.22}
+      TIEOUT_MODEL_DAILY: ${TIEOUT_MODEL_DAILY:-1000}
+      TIEOUT_MODEL_PROVIDER: ${TIEOUT_MODEL_PROVIDER:-}
     tmpfs: [/tmp]
     # public은 로그인 서비스와 연결할 앱의 설명 문서를 읽는 데 쓴다.
     networks: [public, front, data, upload]
@@ -77,6 +79,7 @@ services:
       TIEOUT_MODEL: ${TIEOUT_MODEL:-}
       TIEOUT_MODEL_URL: ${TIEOUT_MODEL_URL:-}
       TIEOUT_MODEL_KEY: ${TIEOUT_MODEL_KEY:-}
+      TIEOUT_MODEL_PROVIDER: ${TIEOUT_MODEL_PROVIDER:-}
     tmpfs: [/tmp]
     volumes: ["filings:/data"]
     networks: [public, data]

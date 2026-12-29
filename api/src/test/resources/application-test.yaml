@@ -9,6 +9,8 @@ tieout:
   address-daily: 1000
   model:
     monthly-usd: 10
+    daily: 20
+    provider: 시험회사
   login:
     token-key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=
     clients:

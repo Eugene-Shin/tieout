@@ -378,4 +378,7 @@ a.item:hover { background: #f3f6f6; }
 }
 .plain { min-width: 0; margin: 0; padding: 0; border: 0; }
 .address { display: block; overflow-wrap: anywhere; }
+.terms p { margin: 8px 0 0; line-height: 1.7; word-break: keep-all; }
+.terms h2 { margin-top: 30px; }
+.test-notice { margin: 4px 0 0; padding: 12px 14px; border: 1.5px dashed var(--ink); font-size: 14px; line-height: 1.6; word-break: keep-all; }
 .address-note { margin: 10px 0 0; color: var(--muted); font-size: 14px; word-break: keep-all; }

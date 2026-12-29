@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Ad } from "@/components/Ad";
 import { HomeForm } from "@/components/HomeForm";
 import sample from "@/lib/sample.json";
@@ -15,7 +16,7 @@ export default function Page() {
           </div>
           <HomeForm thisYear={thisYear} counts={sample.counts} />
           <p className="fine" style={{ marginTop: 22 }}>
-            검증 결과는 회계감사 의견이나 투자 권유가 아닙니다.
+            검증 결과는 회계감사 의견이나 투자 권유가 아닙니다. <Link href="/terms">이용약관</Link>
           </p>
         </div>
       </main>

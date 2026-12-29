@@ -12,7 +12,7 @@ import pytest
 from tests.service.test_filing import RCEPT_NO, TODAY, FakeDart, listed
 from worker.collectors.opendart import Corp, DartError
 from worker.service import main
-from worker.service.main import Worker, engine_digest
+from worker.service.main import Worker, check_notice, engine_digest
 from worker.service.sandbox import Job, Outcome, Reason, VerificationFailed
 from worker.service.store import MAX_ATTEMPTS, Store
 
@@ -27,13 +27,22 @@ class Verifier:
         self.jobs: list[Job] = []
         self.error: Exception | None = None
         self.model_failed = False
+        self.model_limited = False
 
     def __call__(self, job: Job) -> Outcome:
         self.jobs.append(job)
         if self.error:
             raise self.error
         result = RESULT | {"model": job.model}
-        return Outcome(result, uuid4().hex, "{}", 12.5 if job.model else 0, self.model_failed)
+        seconds = 12.5 if job.model else 0
+        return Outcome(
+            result,
+            uuid4().hex,
+            "{}",
+            seconds,
+            self.model_failed,
+            model_limited=self.model_limited,
+        )
 
 
 class Service:
@@ -163,6 +172,26 @@ def test_a_failed_model_keeps_the_code_result(service: Service) -> None:
     row = service.row(number)
     assert (row["state"], row["model"]) == ("DONE", None)
     assert "코드로 검증한 결과" in row["model_failure"]
+
+
+def test_a_daily_limit_of_the_model_server_is_explained(service: Service) -> None:
+    number = service.add(with_model=True)
+    service.worker.run_one("CODE")
+    service.verifier.model_failed = service.verifier.model_limited = True
+    service.worker.run_one("MODEL")
+    row = service.row(number)
+    assert (row["state"], row["model"]) == ("DONE", None)
+    assert "하루 사용량" in row["model_failure"]
+
+
+def test_an_external_model_needs_the_name_shown_to_users(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("TIEOUT_MODEL_PROVIDER", raising=False)
+    check_notice(None)
+    check_notice("local")
+    with pytest.raises(ValueError, match="TIEOUT_MODEL_PROVIDER"):
+        check_notice("gemma-4-26b-a4b-gemini")
+    monkeypatch.setenv("TIEOUT_MODEL_PROVIDER", "Google")
+    check_notice("gemma-4-26b-a4b-gemini")
 
 
 def test_a_failure_is_shown_without_internal_details(service: Service) -> None:

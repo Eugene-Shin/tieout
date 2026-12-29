@@ -65,12 +65,13 @@ class AccountController {
      * @param providers 쓸 수 있는 로그인 서비스
      * @param pending 새 계정을 만들지 연결할지 아직 고르지 않은 로그인
      * @param modelReady 지금 AI 분석을 받을 수 있는지
+     * @param modelProvider AI 분석을 하면 공시 내용을 받는 외부 회사. 없으면 null
      * @param reports 지금 받는 보고서
      * @param code 오늘 남은 검증
      * @param model 오늘 남은 AI 분석. 로그인하지 않았으면 null
      */
     record SessionView(List<Login> logins, List<Provider> providers, Provider pending, boolean modelReady,
-            Set<ReportType> reports, Usage code, Usage model) {
+            String modelProvider, Set<ReportType> reports, Usage code, Usage model) {
     }
 
     /** 로그인 서비스에 연결 해제를 알리지 못한 것들. */
@@ -80,10 +81,11 @@ class AccountController {
     @GetMapping("/api/session")
     SessionView session(@AuthenticationPrincipal UUID account, HttpServletRequest request) {
         Provider pending = LoginAttempt.pending(request).map(Identity::provider).orElse(null);
+        String provider = limits.model().provider().isBlank() ? null : limits.model().provider();
         return account == null
-                ? new SessionView(null, settings.providers(), pending, budget.isOpen(), limits.reports(),
-                        visitors.of(request), null)
-                : new SessionView(accounts.logins(account), settings.providers(), null, budget.isOpen(),
+                ? new SessionView(null, settings.providers(), pending, budget.isOpen(), provider,
+                        limits.reports(), visitors.of(request), null)
+                : new SessionView(accounts.logins(account), settings.providers(), null, budget.isOpen(), provider,
                         limits.reports(), usage.code(account), usage.model(account));
     }
 

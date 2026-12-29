@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useSession } from "@/components/SessionProvider";
@@ -70,6 +71,9 @@ export default function Page() {
           {(unavailable || (session && !pending && providers.length === 0)) && <p className="problem">지금은 로그인을 이용할 수 없습니다.</p>}
         </div>
       </div>
+      <p className="fine">
+        로그인하면 <Link href="/terms">이용약관</Link>에 동의하게 됩니다.
+      </p>
     </main>
   );
 }

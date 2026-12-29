@@ -80,6 +80,20 @@ class AccountVerificationTest {
     }
 
     @Test
+    void theModelStopsWhenTheWholeServiceUsedTheDay() {
+        // application-test.yaml의 하루 상한은 20건이다.
+        jdbc.sql("""
+                INSERT INTO request (id, rcept_no, with_model, stage, state, model_used, turn)
+                SELECT gen_random_uuid(), '20260310000001', true, 'MODEL', 'DONE', n <= :used, 0
+                FROM generate_series(1, 30) n
+                """).param("used", 19).update();
+        assertThat(post(me, WITH_MODEL)).hasStatus(202);
+        assertThat(post(account(), WITH_MODEL)).hasStatus(202);
+        assertThat(jdbc.sql("SELECT count(*) FROM request WHERE account_id IS NOT NULL AND with_model")
+                .query(Integer.class).single()).isEqualTo(1);
+    }
+
+    @Test
     void theDailyLimitCountsABatchAsAWhole() {
         assertThat(batch(me, 48)).hasStatus(202);
         assertThat(batch(me, 3)).hasStatus(429).bodyText().contains("2건까지");

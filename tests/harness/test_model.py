@@ -5,7 +5,13 @@ from pathlib import Path
 import httpx
 import pytest
 
-from worker.harness.model import ChatModel, Endpoint, ModelError, load_endpoints
+from worker.harness.model import (
+    ChatModel,
+    DailyLimitError,
+    Endpoint,
+    ModelError,
+    load_endpoints,
+)
 
 ENDPOINT = Endpoint(
     name="시험",
@@ -118,9 +124,50 @@ def test_it_gives_up_after_repeated_failures() -> None:
     assert len(calls) == 3
 
 
+def limited(quota: str, message: str) -> httpx.Response:
+    violation = {"violations": [{"quotaId": quota}]}
+    return httpx.Response(429, json=[{"error": {"message": message, "details": [violation]}}])
+
+
+def test_it_waits_as_long_as_the_server_asks() -> None:
+    answers = [
+        limited("GenerateRequestsPerMinutePerProjectPerModel-FreeTier", "Please retry in 41.5s."),
+        *(httpx.Response(503) for _ in range(5)),
+        httpx.Response(200, json=BODY),
+    ]
+    waits: list[float] = []
+    http = httpx.Client(transport=httpx.MockTransport(lambda _: answers.pop(0)))
+    endpoint = ENDPOINT.model_copy(update={"max_attempts": 7})
+    assert ChatModel(endpoint, http, sleep=waits.append).ask(ASKED).content == "답"
+    assert waits == [42.5, 20, 40, 65, 65, 65]
+
+
+@pytest.mark.parametrize(
+    ("sent", "read"),
+    [('<thought>{"가"}\n</thought>```json\n{}```', "```json\n{}```"), ("<thought>끊긴 생각", "")],
+)
+def test_thoughts_are_not_part_of_the_answer(sent: str, read: str) -> None:
+    body = {"choices": [{"message": {"content": sent}, "finish_reason": "stop"}]}
+    assert chat(lambda _: httpx.Response(200, json=body)).ask(ASKED).content == read
+
+
+def test_a_daily_limit_is_not_waited_for() -> None:
+    calls = []
+
+    def handler(_: httpx.Request) -> httpx.Response:
+        calls.append(1)
+        return limited("GenerateRequestsPerDayPerProjectPerModel-FreeTier", "자산총계 1,204")
+
+    with pytest.raises(DailyLimitError) as caught:
+        chat(handler).ask(ASKED)
+    assert len(calls) == 1
+    assert "자산총계" not in str(caught.value)
+
+
 def test_the_listed_models() -> None:
     endpoints = load_endpoints()
     assert endpoints["gemma-4-26b-a4b"].external
+    assert endpoints["gemma-4-26b-a4b-gemini"].external
     assert not endpoints["local"].external
 
 
