@@ -1,3 +1,5 @@
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { ANONYMOUS, expect, MEMBER, problem, test, verification } from "./api";
 
 test("처음 보는 로그인은 새 계정을 만들지 먼저 묻는다", async ({ page, api }) => {
@@ -78,12 +80,13 @@ test("계정 삭제는 한 번 더 묻고, 실패하면 이유를 보인다", as
 });
 
 test("앱을 연결할지 물을 때 앱의 주소와 돌아갈 곳을 보인다", async ({ page, api }) => {
+  // 옮겨 간 뒤의 요청은 page.route가 가로채지 못해 앱 대신 받을 서버를 띄운다.
+  const client = createServer((_, answer) => answer.setHeader("Content-Type", "text/html; charset=utf-8").end("<p>돌아옴")).listen(0, "localhost");
   let sent = "";
   await page.route("**/oauth2/authorize", (route) => {
     sent = route.request().postData() ?? "";
-    return route.fulfill({ status: 302, headers: { Location: "http://localhost:3999/callback?code=x" } });
+    return route.fulfill({ status: 302, headers: { Location: `http://localhost:${(client.address() as AddressInfo).port}/callback?code=x` } });
   });
-  await page.route("http://localhost:3999/**", (route) => route.fulfill({ contentType: "text/html; charset=utf-8", body: "<p>돌아옴" }));
   const app = { clientId: "https://app.example.com/a.json", name: "예시 앱", appHost: "app.example.com" };
   api.session(MEMBER).on("GET /api/connect", (request) => {
     expect(new URL(request.url()).searchParams.get("state")).toBe("a+b=");
@@ -103,6 +106,7 @@ test("앱을 연결할지 물을 때 앱의 주소와 돌아갈 곳을 보인다
     ["state", "a+b="],
     ["scope", "read"],
   ]);
+  client.close();
 });
 
 test("앱 연결을 취소하면 권한 없이 답한다", async ({ page, api }) => {
