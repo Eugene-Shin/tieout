@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { Page } from "@playwright/test";
-import { ANONYMOUS, CODE_RESULT, expect, type FakeApi, MEMBER, problem, RESULT, test, verification } from "./api";
+import { ANONYMOUS, CODE_RESULT, expect, type FakeApi, MEMBER, problem, RESULT, test, UNMATCHED_RESULT, verification } from "./api";
 
 const JOB = `/api/verifications/${verification().id}`;
 
@@ -151,6 +151,7 @@ test("공시 전 파일은 어디로 전송되는지 확인해야 올릴 수 있
   await page.goto("/");
   await page.getByRole("button", { name: "공시 전 파일" }).click();
   await expect(page.getByText(/호주 시드니에 있는 서버로 전송됩니다/)).toBeVisible();
+  await expect(page.getByText("AI 분석 제외")).toBeVisible();
   await expect(page.getByRole("button", { name: "검증하기" })).toBeDisabled();
   await page.getByLabel(/위 내용을 확인했습니다/).check();
   await expect(page.getByRole("button", { name: "검증하기" })).toBeEnabled();
@@ -272,9 +273,13 @@ test.describe("공시 전 파일의 AI 분석", () => {
 
   test("로그인해야 할 수 있고 결과가 사라진다고 알린다", async ({ page, api }) => {
     api.session({ ...ANONYMOUS, modelProvider: "Google", draftAnalysis: true });
-    api.on("POST /api/uploads", () => CODE_RESULT);
+    api.on("POST /api/uploads", () => UNMATCHED_RESULT);
+    await page.goto("/");
+    await page.getByRole("button", { name: "공시 전 파일" }).click();
+    await expect(page.getByText(/결과 화면에서 따로 동의할 때만/)).toBeVisible();
+    await expect(page.getByRole("complementary", { name: "AI 분석 안내" })).toBeVisible();
     await open(page);
-    await page.getByRole("button", { name: "AI 분석하기" }).click();
+    await page.getByRole("button", { name: "로그인하고 AI 분석 받기" }).click();
     await expect(page.getByText(/로그인한 뒤 파일을 다시 올려 주세요/)).toBeVisible();
   });
 });

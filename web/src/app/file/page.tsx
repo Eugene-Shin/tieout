@@ -48,7 +48,6 @@ export default function Page() {
     onAnalyze: canAnalyze ? () => (kept?.isMine ? void analysis.start() : setAsking(true)) : undefined,
     onStop: state !== "idle" && kept?.isMine ? () => void analysis.stop() : undefined,
     analysisFailed: state === "failed",
-    showAd: false,
   };
   return (
     <>

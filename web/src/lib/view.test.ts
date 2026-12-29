@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import sample from "@/lib/sample.json";
 import type { Comparison, Issue, Line, Result } from "./result";
-import { barTicks, causeOf, describeIssue, documentName, groupIssues, modelProgress, periodText, summary, unusedRules } from "./view";
+import { barTicks, causeOf, describeIssue, documentName, groupIssues, modelProgress, periodText, summary, unmatchedOf, unusedRules } from "./view";
 
 const result = sample as Result;
 const issue = (id: number): Issue => result.issues[id - 1]!;
@@ -221,6 +221,18 @@ describe("원인", () => {
 
   it("합계의 원인을 묻지 않았으면 미확인으로 둔다", () => {
     expect(causeOf({ ...issue(2), explanation: null }).name).toBeNull();
+  });
+});
+
+describe("unmatchedOf", () => {
+  const row = (reason: string, count: number) => ({ rule: "r", reason, count, items: ["가", "나", "다", "라"].slice(0, count) });
+  it("감사보고서에서 찾지 못한 것을 먼저 알리고 이름은 세 개만 적는다", () => {
+    const unverifiable = [row("같은 금액이 실린 주석 표를 찾지 못함", 2), row("감사보고서에서 같은 항목을 찾지 못함", 30)];
+    expect(unmatchedOf({ ...result, unverifiable })).toEqual({ place: "감사보고서", names: ["가", "나", "다"], count: 30 });
+    expect(unmatchedOf({ ...result, unverifiable: unverifiable.slice(0, 1) })).toEqual({ place: "주석", names: ["가", "나"], count: 2 });
+  });
+  it("AI가 찾아볼 것이 없으면 알리지 않는다", () => {
+    expect(unmatchedOf({ ...result, unverifiable: [row("전기 금액 없음", 1)] })).toBeNull();
   });
 });
 

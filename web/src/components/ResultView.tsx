@@ -14,12 +14,13 @@ import {
   groupIssues,
   reportName,
   summary,
+  unmatchedOf,
   unusedRules,
   VERDICT_CLASS,
 } from "@/lib/view";
 import { resultWorkbook } from "@/lib/workbook";
 import { xlsx, XLSX_TYPE } from "@/lib/xlsx";
-import { Ad } from "./Ad";
+import { ResultAd, useCanAdvise } from "./Ad";
 import { Chevron } from "./icons";
 import { IssueDetail } from "./IssueDetail";
 import { LoginDialog } from "./LoginDialog";
@@ -47,7 +48,6 @@ export interface ResultInfo {
   onStop?: () => void;
   /** 맡긴 AI 분석이 끝나지 못했는지. 까닭은 note에 있다. */
   analysisFailed?: boolean;
-  showAd: boolean;
 }
 
 export function ResultView({ result, info }: { result: Result; info: ResultInfo }) {
@@ -57,8 +57,9 @@ export function ResultView({ result, info }: { result: Result; info: ResultInfo 
   const { session } = useSession();
   const { data: rules = [] } = useRules();
   const [asking, setAsking] = useState(false);
-  // 지적을 열었다 돌아와도 닫은 광고가 다시 뜨지 않게 여기에 둔다.
-  const [showAd, setShowAd] = useState(info.showAd);
+  // 지적을 열었다 돌아와도 닫은 안내가 다시 뜨지 않게 여기에 둔다.
+  const [adOpen, setAdOpen] = useState(true);
+  const canAdvise = useCanAdvise();
   const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState("");
 
@@ -112,10 +113,11 @@ export function ResultView({ result, info }: { result: Result; info: ResultInfo 
   ].filter((item) => item.count > 0);
   const total = counts.compared.toLocaleString("en-US");
   const signedIn = Boolean(session?.logins);
+  const canAnalyze = Boolean((info.canAnalyze || info.onAnalyze) && session?.modelReady);
+  const unmatched = canAnalyze && canAdvise && adOpen ? unmatchedOf(result) : null;
 
   return (
     <>
-      {showAd && <Ad onStart={info.canAnalyze ? remember : undefined} onClose={() => setShowAd(false)} />}
       <div className="wrap" style={{ paddingTop: 10 }}>
         <Link href={signedIn && info.rceptNo ? "/list" : "/"} className="back">
           <Chevron back />
@@ -134,7 +136,7 @@ export function ResultView({ result, info }: { result: Result; info: ResultInfo 
             {result.model && <span className="chip">AI 분석 포함</span>}
           </div>
           <div className="result-actions">
-            {(info.canAnalyze || info.onAnalyze) && session?.modelReady && (
+            {canAnalyze && !unmatched && (
               <button type="button" className="ai-button" disabled={sending} onClick={analyze}>
                 {info.analysisFailed ? "AI 분석 다시 시도" : "AI 분석하기"}
               </button>
@@ -188,6 +190,9 @@ export function ResultView({ result, info }: { result: Result; info: ResultInfo 
             </span>
           ))}
         </div>
+        {unmatched && (
+          <ResultAd unmatched={unmatched} onStart={remember} onAsk={info.rceptNo ? undefined : () => setAsking(true)} onClose={() => setAdOpen(false)} />
+        )}
         <Tabs
           tabs={[
             { key: "issues", name: `지적사항 ${result.counts.issues}` },

@@ -33,7 +33,7 @@ export default function Page() {
   if (result && data) {
     const sent = detailed ? "금액과 근거를 포함한 결과" : "지적사항과 검증 불가의 수, 지적사항의 종류";
     const note = `파일은 삭제했습니다. ${data.appHost}의 앱은 앞으로 30분 동안 ${sent}를 볼 수 있습니다. 이 화면을 나가면 여기서는 결과가 사라지니 필요하면 내려받으세요.`;
-    const info = { company: "", rceptNo: null, tag: "공시 전 파일", note, canAnalyze: false, showAd: false };
+    const info = { company: "", rceptNo: null, tag: "공시 전 파일", note, canAnalyze: false };
     return <ResultView result={result} info={info} />;
   }
   return (

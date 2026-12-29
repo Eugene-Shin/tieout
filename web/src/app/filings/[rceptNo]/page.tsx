@@ -22,7 +22,6 @@ export default function Page() {
     tag: `${dateText(filing.data.createdAt)} 검증`,
     note: result.data.model ? null : CODE_ONLY,
     canAnalyze: !result.data.model,
-    showAd: true,
   };
   return <ResultView result={result.data} info={info} />;
 }

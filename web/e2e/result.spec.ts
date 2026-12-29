@@ -1,4 +1,4 @@
-import { ANONYMOUS, expect, MEMBER, problem, CODE_RESULT, test, verification } from "./api";
+import { ANONYMOUS, expect, MEMBER, problem, CODE_RESULT, test, UNMATCHED_RESULT, verification } from "./api";
 
 const FILING = "/api/filings/20260318000001";
 const JOB = "/api/verifications/11111111-1111-4111-8111-111111111111";
@@ -15,10 +15,19 @@ test("예시 결과에서 지적을 열고 다음 지적으로 넘긴다", async
   await expect(page).toHaveURL(/\/example$/);
 });
 
-test("광고는 닫아도 화면에 새로 들어오면 다시 보인다", async ({ page }) => {
-  await page.goto("/example");
+test("안내는 닫아도 화면에 새로 들어오면 다시 보인다", async ({ page, api }) => {
+  api
+    .on(`GET ${FILING}`, () => ({ ...verification(), company: "으라차차전자" }))
+    .on(`GET ${FILING}/result`, () => UNMATCHED_RESULT);
+  await page.goto("/filings/20260318000001");
   const ad = page.getByRole("complementary", { name: "AI 분석 안내" });
-  await page.getByRole("button", { name: "광고 닫기" }).click();
+  await expect(ad).toContainText("감사보고서에서 찾지 못한 계정과목이 5개 있습니다!");
+  await expect(ad).toContainText("무형자산, 대여금, 보증금 외 2개.");
+  await expect(ad.getByRole("link", { name: "로그인하고 AI 분석 받기" })).toHaveAttribute("href", "/login?next=%2Ffilings%2F20260318000001");
+  // 안내와 같은 일을 하는 버튼을 나란히 두지 않는다.
+  await expect(page.getByRole("button", { name: "AI 분석하기" })).toHaveCount(0);
+  await page.getByRole("button", { name: "안내 닫기" }).click();
+  await expect(page.getByRole("button", { name: "AI 분석하기" })).toBeVisible();
   await expect(ad).toHaveCount(0);
   // 같은 화면 안에서 옮겨 다닐 때는 다시 뜨지 않는다.
   await page.getByRole("button", { name: /검증 불가/ }).click();
