@@ -6,6 +6,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 import tieout.Limits;
 import tieout.Problem;
 
@@ -50,6 +51,33 @@ public class AccountUsage {
                 .param("account", account)
                 .query(Used.class)
                 .single();
+    }
+
+    /** 목록에 남지 않는 검증(공시 전 파일) 하나를 쓴다. */
+    @Transactional
+    public void take(UUID account) {
+        lock(account);
+        check(account, 1);
+        jdbc.sql("""
+                UPDATE account SET
+                    carried = CASE WHEN carried_on = d.today THEN carried ELSE 0 END + 1,
+                    carried_model = CASE WHEN carried_on = d.today THEN carried_model ELSE 0 END,
+                    carried_on = d.today
+                FROM (SELECT (now() AT TIME ZONE 'Asia/Seoul')::date AS today) d
+                WHERE id = :account
+                """)
+                .param("account", account)
+                .update();
+    }
+
+    /** 검증을 이만큼 더 할 수 없으면 거절한다. */
+    public void check(UUID account, int adding) {
+        Usage left = code(account);
+        if (left.left() < adding) {
+            throw new Problem(HttpStatus.TOO_MANY_REQUESTS, left.left() == 0
+                    ? "오늘 검증할 수 있는 " + left.limit() + "건을 모두 썼습니다. 내일 다시 이용해 주세요."
+                    : "오늘은 " + left.left() + "건까지 더 검증할 수 있습니다.");
+        }
     }
 
     /** 같은 계정의 요청이 동시에 와도 한도를 넘지 않게 줄을 세운다. 트랜잭션 안에서 부른다. */

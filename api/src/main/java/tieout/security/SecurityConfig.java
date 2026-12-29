@@ -25,7 +25,7 @@ class SecurityConfig {
                                 "/api/rules", "/api/verifications/{id}", "/api/verifications/{id}/result")
                         .permitAll()
                         // 새 계정은 로그인 서비스를 다녀온 세션에서만 만들어진다(AccountController).
-                        .requestMatchers(HttpMethod.POST, "/api/verifications", "/api/account")
+                        .requestMatchers(HttpMethod.POST, "/api/verifications", "/api/uploads", "/api/account")
                         .permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/verifications")
                         .hasRole(AccountAuthentication.ROLE)

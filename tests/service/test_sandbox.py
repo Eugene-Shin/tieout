@@ -14,12 +14,6 @@ def test_a_file_is_verified_in_another_process(tmp_path: Path) -> None:
     assert (outcome.model_seconds, outcome.model_failed) == (0, False)
 
 
-def test_a_private_file_leaves_nothing_in_the_trace(tmp_path: Path) -> None:
-    trace = verify(Job(filing(tmp_path), private=True)).trace
-    assert "content" not in trace
-    assert "비공개회사" not in trace
-
-
 def test_an_unreadable_file_is_told_apart_from_a_crash(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

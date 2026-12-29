@@ -46,7 +46,7 @@ class VerificationService {
     UUID request(UUID account, Target target) {
         checkCapacity(1);
         usage.lock(account);
-        checkUsage(account, 1);
+        usage.check(account, 1);
         return add(account, target, company(target));
     }
 
@@ -54,7 +54,7 @@ class VerificationService {
     void requestAll(UUID account, List<Target> targets) {
         checkCapacity(targets.size());
         usage.lock(account);
-        checkUsage(account, targets.size());
+        usage.check(account, targets.size());
         for (Target target : targets) {
             try {
                 add(account, target, company(target));
@@ -92,15 +92,6 @@ class VerificationService {
         if (requests.queued() + adding > limits.maxQueued()) {
             throw new Problem(HttpStatus.SERVICE_UNAVAILABLE,
                     "지금 기다리는 검증이 많습니다. 잠시 뒤 다시 시도해 주세요.");
-        }
-    }
-
-    private void checkUsage(UUID account, int adding) {
-        Usage left = usage.code(account);
-        if (left.left() < adding) {
-            throw new Problem(HttpStatus.TOO_MANY_REQUESTS, left.left() == 0
-                    ? "오늘 검증할 수 있는 " + left.limit() + "건을 모두 썼습니다. 내일 다시 이용해 주세요."
-                    : "오늘은 " + left.left() + "건까지 더 검증할 수 있습니다.");
         }
     }
 

@@ -21,6 +21,12 @@ spring:
     clients:
       connect-timeout: 5s
       read-timeout: 10s
+  servlet:
+    multipart:
+      # 공시 전 파일을 디스크에 쓰지 않게 최대 크기까지 메모리에 둔다.
+      max-file-size: 30MB
+      max-request-size: 61MB
+      file-size-threshold: 61MB
   threads:
     virtual:
       enabled: true
@@ -65,6 +71,8 @@ tieout:
     hourly-usd: ${TIEOUT_MODEL_HOURLY_USD:1.22}
     # 아직 끝나지 않은 분석 하나가 쓸 시간의 어림값.
     expected-seconds: ${TIEOUT_MODEL_EXPECTED_SECONDS:120}
+  # 공시 전 파일을 여는 서버(python -m worker.service.upload).
+  reader-url: ${TIEOUT_READER_URL:http://localhost:8090}
   login:
     base-url: ${TIEOUT_BASE_URL:http://localhost:3000}
     # openssl rand -base64 32
