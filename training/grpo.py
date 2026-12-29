@@ -24,11 +24,12 @@ from transformers import (
     PreTrainedTokenizerBase,
     TrainerCallback,
 )
-from transformers.trainer_utils import get_last_checkpoint
 from trl import GRPOConfig, GRPOTrainer
 from trl.chat_template_utils import add_response_schema
 
+from training.courtesy import DEADLINE_CODE, YIELD_CODE, Courtesy, Pace, too_late
 from training.datasets.difficulty import ROLLOUTS
+from training.durable import last_checkpoint, recover_folder, replace_folder, write_atomic
 from training.quantized import load_quantized
 from training.roles import MixedReward, Role, Task, load_tasks, mix, role_means, weighted
 from training.rollout import VllmRollout, start_vllm
@@ -61,11 +62,17 @@ class RunConfig(BaseModel):
     # (training/rollout.py). vllm_memory는 vLLM이 깨어 있을 때 쓰는 GPU 비율이다.
     generator: Literal["trainer", "vllm"] = "trainer"
     vllm_memory: float = 0.45
+    # vLLM이 받아들일 최대 길이. 비우면 답 길이 상한 + 프롬프트 여유. GPU 점검은 짧은 답으로
+    # 돌면서도 본 학습의 가장 긴 길이로 KV 캐시가 충분한지 보려고 따로 준다.
+    vllm_max_model_len: int | None = None
     # 풀이 예시로 먼저 학습한 어댑터(training/sft.py). 여기서부터 이어 학습한다.
     init_adapter: Path | None = None
     # 평가 평균 보상이 이만큼 넘게 오르지 않은 평가가 patience번 이어지면 멈춘다. 0이면 끝까지 돈다.
     patience: int = 0
     min_delta: float = 0.03
+    # 짝이 있는 매핑 문제에서 "해당 없음"을 고른 비율이 첫 평가보다 이만큼 넘게 오른 평가는
+    # 최고점으로 고르지 않는다. None이면 경고만 남긴다.
+    missed_rise_limit: float | None = None
     lora: dict[str, Any]
     grpo: dict[str, Any]
 
@@ -95,6 +102,62 @@ def read_tokenizer(model: str) -> PreTrainedTokenizerBase:
     return tokenizer
 
 
+# 마감 전에 멈출 때 저장과 마무리에 남기는 시간(초).
+DEADLINE_MARGIN = 1800.0
+
+
+class YieldGpu(TrainerCallback):  # type: ignore[misc]
+    """단계가 끝날 때마다 묻고, 양보하거나 마감이 가까우면 그 단계를 저장한 뒤 학습을 멈춘다."""
+
+    def __init__(self, courtesy: Courtesy | None = None, pace: Pace | None = None) -> None:
+        self._courtesy = courtesy or Courtesy()
+        self._pace = pace
+        self.reason: str | None = None
+        self.late = False
+
+    def on_train_begin(self, *_: object, **__: object) -> None:
+        self._courtesy.calibrate()
+        self._pace = self._pace or Pace()
+
+    def on_step_end(self, _args: object, _state: object, control: object, **__: object) -> None:
+        longest = self._pace.tick() if self._pace else 0.0
+        reason = self._courtesy.reason()
+        if late := too_late(longest + DEADLINE_MARGIN):
+            reason, self.late = late, True
+        if reason:
+            print(f"GPU 양보: {reason}. 이 단계까지 저장하고 멈춥니다.", flush=True)
+            self.reason = reason
+            control.should_save = True  # type: ignore[attr-defined]
+            control.should_training_stop = True  # type: ignore[attr-defined]
+
+
+class Trainer(GRPOTrainer):  # type: ignore[misc]
+    """생성 모델(vLLM NVFP4)과 학습 모델(전문가 층 nf4)이 같은 답 토큰에 주는 로그 확률 차이.
+
+    TRL은 use_vllm이 꺼진 rollout_func 경로에서 이 차이를 재지 않는다. 보정은 하지 않고 기록만
+    한다(training/rollout.py). 크면 생성과 학습의 정책이 달라 GRPO 신호가 흐려진다.
+    """
+
+    _last_logps: torch.Tensor | None = None
+
+    def _get_per_token_logps_and_entropies(self, *args: Any, **kwargs: Any) -> Any:  # noqa: ANN401
+        result = super()._get_per_token_logps_and_entropies(*args, **kwargs)
+        self._last_logps = result[0]
+        return result
+
+    def _compute_loss(self, model: Any, inputs: dict[str, Any]) -> Any:  # noqa: ANN401
+        loss = super()._compute_loss(model, inputs)
+        sampling = inputs.get("sampling_per_token_logps")
+        if sampling is not None and self._last_logps is not None:
+            delta = (self._last_logps.detach() - sampling).abs()
+            delta = delta[inputs["completion_mask"].bool() & ~torch.isnan(delta)]
+            if delta.numel():
+                mode = "train" if self.model.training else "eval"
+                self._metrics[mode]["sampling/logp_difference/mean"].append(delta.mean().item())
+                self._metrics[mode]["sampling/logp_difference/max"].append(delta.max().item())
+        return loss
+
+
 class Timing(TrainerCallback):  # type: ignore[misc]
     """단계마다 생성과 학습에 걸린 시간, 생성한 토큰 수, GPU 메모리 최댓값을 남긴다."""
 
@@ -115,6 +178,18 @@ class Timing(TrainerCallback):  # type: ignore[misc]
         if torch.cuda.is_available():
             torch.cuda.reset_peak_memory_stats()
 
+    def on_log(
+        self,
+        _args: object,
+        _state: object,
+        _control: object,
+        logs: dict[str, float] | None = None,
+        **__: object,
+    ) -> None:
+        # 보상, 형식, 확률 차이 같은 단계별 지표. trainer_state.json은 저장 폴더 안에만 있다.
+        with (self._log.parent / "metrics.jsonl").open("a", encoding="utf-8") as file:
+            file.write(json.dumps(logs or {}, ensure_ascii=False) + "\n")
+
     def on_step_end(self, _args: object, state: Any, *_: object, **__: object) -> None:  # noqa: ANN401
         row = {
             "step": state.global_step,
@@ -124,8 +199,12 @@ class Timing(TrainerCallback):  # type: ignore[misc]
             # 생성 시간 중 vLLM을 올리고 내린 시간(training/rollout.py).
             "wake_seconds": round(self._rollout.wake_seconds, 3) if self._rollout else 0,
             "sleep_seconds": round(self._rollout.sleep_seconds, 3) if self._rollout else 0,
+            "offload_seconds": round(self._rollout.offload_seconds, 3) if self._rollout else 0,
+            "restore_seconds": round(self._rollout.restore_seconds, 3) if self._rollout else 0,
             "free_gb": round(self._rollout.free_gb, 1) if self._rollout else 0,
             "free_gb_before": round(self._rollout.free_gb_before, 1) if self._rollout else 0,
+            # 프로세스 방식에서 vLLM이 잡은 메모리와 KV 캐시(training/rollout.py memory_report).
+            "vllm": self._rollout.report if self._rollout else {},
             "peak_gb": round(torch.cuda.max_memory_reserved() / 1e9, 1)
             if torch.cuda.is_available()
             else 0,
@@ -146,9 +225,13 @@ class BestAdapter(TrainerCallback):  # type: ignore[misc]
         patience: int,
         min_delta: float,
         shares: dict[Role, float] | None = None,
+        missed_rise_limit: float | None = None,
     ) -> None:
+        self._missed_rise_limit = missed_rise_limit
         self._folder = folder
         self._record = folder / "best.json"
+        # 최고점 어댑터를 바꾸는 도중에 꺼졌으면 다 쓴 쪽으로 되돌린다.
+        recover_folder(folder / "best-adapter")
         self._patience = patience
         self._min_delta = min_delta
         self._shares = shares
@@ -178,21 +261,46 @@ class BestAdapter(TrainerCallback):  # type: ignore[misc]
         if means:
             entry["roles"] = {str(role): value for role, value in means.items()}
             saved.setdefault("warnings", []).extend(_dropped(saved["history"], means))
+        missed = missed_share(metrics)
+        excluded = False
+        if missed is not None:
+            entry["missed"] = missed
+            first = saved.setdefault("first_missed", missed)
+            if missed - first > MISSED_WARNING:
+                saved.setdefault("warnings", []).append(
+                    f'{state.global_step}단계: 짝 있는 매핑에서 "해당 없음" {missed:.1%}, '
+                    f"처음 {first:.1%}"
+                )
+            limit = self._missed_rise_limit
+            excluded = limit is not None and missed - first > limit
+            entry["excluded"] = excluded
         saved["history"].append(entry)
-        if saved["best"] is None or reward > saved["best"] + self._min_delta:
+        if not excluded and (saved["best"] is None or reward > saved["best"] + self._min_delta):
             saved |= {"best": reward, "step": state.global_step, "stale": 0}
             if model is not None:
-                model.save_pretrained(str(self._folder / "best-adapter"))
+                replace_folder(
+                    self._folder / "best-adapter", lambda path: model.save_pretrained(str(path))
+                )
         else:
             saved["stale"] += 1
         self._folder.mkdir(parents=True, exist_ok=True)
-        self._record.write_text(json.dumps(saved, indent=1), encoding="utf-8")
+        write_atomic(self._record, json.dumps(saved, indent=1))
         if self._patience and saved["stale"] >= self._patience:
             control.should_training_stop = True
 
 
 # 한 역할의 평가 보상이 그 역할의 최고점보다 이만큼 넘게 떨어지면 경고를 남긴다.
 ROLE_DROP = 0.05
+# 짝 있는 매핑에서 "해당 없음" 비율이 첫 평가보다 이만큼 넘게 오르면 경고를 남긴다.
+MISSED_WARNING = 0.10
+
+
+def missed_share(metrics: dict[str, float], prefix: str = "eval_") -> float | None:
+    """MixedReward가 남긴 값으로 짝 있는 매핑 문제의 "해당 없음" 비율을 구한다."""
+    matched = metrics.get(f"{prefix}짝 있는 매핑", 0.0)
+    if matched <= 0:
+        return None
+    return round(metrics.get(f"{prefix}놓친 매핑", 0.0) / matched, 4)
 
 
 def _dropped(history: Sequence[dict[str, Any]], means: dict[Role, float]) -> list[str]:
@@ -233,7 +341,7 @@ def build_trainer(config: RunConfig, mode: str) -> GRPOTrainer:
     if config.generator == "vllm":
         # vLLM이 먼저 GPU 메모리를 재고 잠든 뒤에 학습 모델을 올린다.
         generate, sleep, wake = start_vllm(
-            settings["max_completion_length"] + PROMPT_ROOM,
+            config.vllm_max_model_len or settings["max_completion_length"] + PROMPT_ROOM,
             config.vllm_memory,
             stop_ids(tokenizer),
         )
@@ -266,11 +374,13 @@ def build_trainer(config: RunConfig, mode: str) -> GRPOTrainer:
         config.output_dir / "timing.jsonl",
         rollout,
     )
-    best = BestAdapter(config.output_dir, config.patience, config.min_delta, shares)
-    return GRPOTrainer(
+    best = BestAdapter(
+        config.output_dir, config.patience, config.min_delta, shares, config.missed_rise_limit
+    )
+    return Trainer(
         model=model,
         reward_funcs=timing,
-        callbacks=[timing, best],
+        callbacks=[timing, best, YieldGpu()],
         args=GRPOConfig(output_dir=str(config.output_dir), **settings),
         train_dataset=dataset(train),
         eval_dataset=dataset(evaluation),
@@ -278,6 +388,14 @@ def build_trainer(config: RunConfig, mode: str) -> GRPOTrainer:
         peft_config=peft,
         rollout_func=rollout,
     )
+
+
+def yielded(trainer: Any) -> int:  # noqa: ANN401
+    """양보나 마감으로 멈췄으면 그 끝 코드, 아니면 0. 끝난 것이 아니라 어댑터를 저장하지 않는다."""
+    for callback in trainer.callback_handler.callbacks:
+        if isinstance(callback, YieldGpu) and callback.reason:
+            return DEADLINE_CODE if callback.late else YIELD_CODE
+    return 0
 
 
 # 가장 긴 프롬프트(세부 항목 30개 표)도 들어가는 여유.
@@ -300,8 +418,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         metrics = trainer.evaluate()
         trainer.save_metrics("probe", metrics)
     else:
-        last = config.output_dir.is_dir() and get_last_checkpoint(str(config.output_dir))
-        trainer.train(resume_from_checkpoint=last or None)
+        trainer.train(resume_from_checkpoint=last_checkpoint(config.output_dir))
+        if code := yielded(trainer):
+            return code
         trainer.save_model(str(config.output_dir / "adapter"))
     return 0
 
