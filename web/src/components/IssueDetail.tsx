@@ -167,7 +167,7 @@ function Basis({ issue, view, rule }: { issue: Issue; view: IssueView; rule: Cat
       <dt>원인</dt>
       <dd>
         {cause.name ? <b>{cause.name}</b> : <span className="unknown">원인 미확인</span>}
-        {cause.estimated && <span className="ai-mark">AI 추정</span>}
+        {cause.estimated && <> <span className="ai-mark">AI 추정</span></>}
         {cause.note && <small>{cause.note}</small>}
       </dd>
       <dt>판정 이유</dt>
@@ -177,7 +177,7 @@ function Basis({ issue, view, rule }: { issue: Issue; view: IssueView; rule: Cat
           <dt>계정 매칭</dt>
           <dd>
             {matching.text}
-            {matching.mark && <span className="ai-mark">{matching.mark}</span>}
+            {matching.mark && <> <span className="ai-mark">{matching.mark}</span></>}
             {matching.note && <small>{matching.note}</small>}
           </dd>
         </>

@@ -271,8 +271,8 @@ details[open] > summary .chevron { transform: rotate(90deg); }
 .basis { display: grid; grid-template-columns: 84px 1fr; padding-top: 8px; font-size: 15px; }
 .basis > * { padding: 12px 0; border-bottom: 1px solid #a3adb0; word-break: keep-all; overflow-wrap: anywhere; }
 .basis dt { color: var(--muted); }
-.basis .ai-mark { margin-left: 6px; }
-.basis small { display: block; color: var(--muted); font-size: 14px; }
+.basis .ai-mark { margin-left: 2px; line-height: 15px; }
+.basis small { display: block; margin-top: 7px; color: var(--muted); font-size: 14px; line-height: 21px; }
 
 /* 팝업 */
 .dialog { width: calc(100% - 40px); max-width: 400px; padding: 28px 24px 24px; border: 0; background: var(--paper); color: var(--ink); }
