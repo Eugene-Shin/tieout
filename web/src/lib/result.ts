@@ -98,6 +98,8 @@ export interface Result {
   model: string | null;
   /** 질문의 상한을 넘어 AI에 묻지 않은 항목의 수. 전에 저장한 결과에는 없다. */
   modelUnasked?: number;
+  /** AI 분석이 주석에서 짝을 찾지 못한 항목도 묻는지. 전에 저장한 결과에는 없고, 그때는 물었다. */
+  asksNotes?: boolean;
   /** AI가 이름이 다른 두 줄을 이어 금액이 일치한 것. 전에 저장한 결과에는 없다. */
   matched?: Matched[];
   rules: { id: string; version: number }[];

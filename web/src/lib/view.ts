@@ -449,6 +449,7 @@ export interface Unmatched {
 export function unmatchedOf(result: Result): Unmatched | null {
   const reasons = { 감사보고서: "감사보고서에서 같은 항목을 찾지 못함", 주석: "같은 금액이 실린 주석 표를 찾지 못함" };
   for (const [place, reason] of Object.entries(reasons)) {
+    if (place === "주석" && result.asksNotes === false) continue;
     const row = result.unverifiable.find((found) => found.reason === reason);
     if (row) return { place, names: row.items.slice(0, 3), count: row.count };
   }

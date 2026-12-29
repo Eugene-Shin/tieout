@@ -81,7 +81,13 @@ _LABEL_TAIL = re.compile(r"\s*\((?:주\s*[\d,\s.()-]+|단위\s*:[^)]*)\)\s*$")
 _SHOWN_ITEMS = 20
 
 
-def to_json(verification: Verification, rules: Sequence[Rule], *, model: str | None = None) -> Json:
+def to_json(
+    verification: Verification,
+    rules: Sequence[Rule],
+    *,
+    model: str | None = None,
+    asks_notes: bool = True,
+) -> Json:
     findings, linked = _with_links(verification)
     checks = {rule.id: rule.check for rule in rules}
     found = issues(findings)
@@ -100,6 +106,8 @@ def to_json(verification: Verification, rules: Sequence[Rule], *, model: str | N
         "model": model,
         # 질문의 상한을 넘어 모델에 묻지 않은 항목의 수. 판정은 모델이 없을 때와 같다.
         "modelUnasked": unanswered(verification.explanations, verification.links).count(OVER_LIMIT),
+        # AI 분석이 주석에서 짝을 찾지 못한 항목도 묻는지. 화면이 묻지 않을 것을 권하지 않게 한다.
+        "asksNotes": asks_notes,
         "matched": _matched(verification.links, checks, ids),
         "matrix": _matrix(findings, checks, ids, linked),
     }
@@ -142,6 +150,7 @@ def security_to_json(findings: Sequence[Finding], rules: Sequence[Rule]) -> Json
         "newYear": None,
         "model": None,
         "modelUnasked": 0,
+        "asksNotes": False,
         "matched": [],
         "matrix": None,
     }

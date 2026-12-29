@@ -97,10 +97,13 @@ def verify_filing(
     model: NamedModel | None = None,
     audits: Sequence[Path] = (),
     prepare: Callable[[list[list[dict[str, str]]]], None] | None = None,
+    *,
+    ask_notes: bool = True,
 ) -> Verification:
     """file은 XBRL이고 없으면 본문만으로 검증한다. audits는 본문과 따로 받은 감사보고서다.
 
     prepare에는 묻기 전에 모델에 물을 질문을 모두 알린다. 함께 물어 두면 model이 그 답을 쓴다.
+    ask_notes가 거짓이면 주석에서 짝을 찾지 못한 항목은 묻지 않고 "검증 불가"로 둔다.
     """
     started = time.monotonic()
     if file is not None:
@@ -127,9 +130,9 @@ def verify_filing(
         used: Model = _Blocked() if trace.private and model.endpoint.external else model
         if prepare is not None and used is model:
             collector = Collector()
-            _ask(normalized.report, source, rules, findings, collector)
+            _ask(normalized.report, source, rules, findings, collector, ask_notes)
             prepare(collector.asked)
-        explanations, links = _ask(normalized.report, source, rules, findings, used)
+        explanations, links = _ask(normalized.report, source, rules, findings, used, ask_notes)
         for finding, explanation in _once(explanations).items():
             _record_explanation(trace, model.endpoint, finding, explanation)
         for rule, link in links:
@@ -153,6 +156,7 @@ def _ask(
     rules: Sequence[Rule],
     findings: Sequence[Finding],
     model: Model,
+    ask_notes: bool,
 ) -> _Asked:
     """결과를 많이 바꾸는 것부터 묻는다. 질문의 상한에 걸리면 뒤의 것이 남는다."""
     (audited,) = (rule for rule in rules if rule.check is Check.AUDITED_AMOUNT)
@@ -165,7 +169,7 @@ def _ask(
         if explanation is not None:
             explanations[finding] = explanation
     rows = link_rows(audited, source.statements, source.audited, model)
-    notes = link_notes(noted, report, source.statements, source.notes, model)
+    notes = link_notes(noted, report, source.statements, source.notes, model) if ask_notes else ()
     return explanations, [*((audited, link) for link in rows), *((noted, link) for link in notes)]
 
 

@@ -163,3 +163,11 @@ def test_the_findings_stay_the_same_with_a_model(tmp_path: Path) -> None:
     (recorded,) = steps(trace, "매핑")
     assert recorded["facts"]["rule"] == "note-amount"
     assert recorded["facts"]["verdicts"] == {"일치": 1, "불일치 가능성": 1}
+
+
+def test_notes_are_not_asked_when_turned_off(tmp_path: Path) -> None:
+    file, body = files(tmp_path, [CASH, STOCK, OTHER], GOODS)
+    model = Named(picks("C02"))
+    asked = verify_filing(file, body, Trace(), model, ask_notes=False)
+    assert (model.asked, asked.links) == ([], ())
+    assert asked.findings == verify_filing(file, body, Trace()).findings
