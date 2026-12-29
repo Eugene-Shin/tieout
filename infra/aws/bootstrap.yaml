@@ -341,5 +341,5 @@ Resources:
 
 Outputs:
   DeployRoleArn:
-    Description: Put this in the GitHub repository variable AWS_ROLE_ARN
+    Description: Put this in the GitHub repository secret AWS_ROLE_ARN
     Value: !GetAtt DeployRole.Arn

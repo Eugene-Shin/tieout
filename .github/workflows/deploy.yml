@@ -29,6 +29,7 @@ concurrency:
 env:
   AWS_REGION: ap-southeast-2
 
+# AWS_ROLE_ARN에는 계정 번호가 있다. 로그인 단계가 입력값을 기록에 적으므로, 가려지는 비밀 값을 먼저 쓴다.
 jobs:
   terraform:
     if: github.ref == 'refs/heads/main' && contains(fromJSON('["plan", "apply", "destroy"]'), inputs.action)
@@ -51,7 +52,7 @@ jobs:
           terraform_wrapper: false
       - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
         with:
-          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN || vars.AWS_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
           mask-aws-account-id: true
       - run: terraform init -lockfile=readonly -backend-config="bucket=tieout-state-$(aws sts get-caller-identity --query Account --output text)"
@@ -82,7 +83,7 @@ jobs:
       - run: git merge-base --is-ancestor "$VERSION" origin/main
       - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
         with:
-          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN || vars.AWS_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
           mask-aws-account-id: true
       - name: 이미지와 배포 파일 올리기
@@ -130,7 +131,7 @@ jobs:
     steps:
       - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
         with:
-          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN || vars.AWS_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
           mask-aws-account-id: true
       - env:
