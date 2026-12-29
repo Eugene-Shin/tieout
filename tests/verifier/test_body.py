@@ -224,6 +224,52 @@ def test_item_split_over_several_columns(
     assert finding.cause is Cause.COVERAGE
 
 
+@pytest.mark.parametrize(
+    ("label", "amount", "verdict"),
+    [
+        ("합병소급적용", "15,300", Verdict.POSSIBLE),
+        ("재작성으로 인한 조정", "15,300", Verdict.POSSIBLE),
+        ("회계 정책의 변경", "15,300", Verdict.POSSIBLE),
+        ("전기오류의 수정", "15,300", Verdict.POSSIBLE),
+        ("유상증자", "15,300", Verdict.ERROR),
+        ("합병소급적용", "15,200", Verdict.ERROR),
+        ("합병소급적용", "(15,300)", Verdict.ERROR),
+        ("합병소급적용", "", Verdict.ERROR),
+    ],
+)
+def test_adjustment_written_in_another_period_explains_the_difference(
+    tmp_path: Path, label: str, amount: str, verdict: Verdict
+) -> None:
+    # 재무상태표만 소급 적용한 금액으로 다시 적고, 조정은 자본변동표의 다음 기간에 적은 공시.
+    equity = equity_statement(
+        ("자본금",),
+        ("2025.01.01 (기초자본)", "1,700"),
+        (CLOSING, "1,700"),
+        ("2026.01.01 (기초자본)", "1,700"),
+        (label, amount),
+        ("2026.12.31 (기말자본)", "17,000"),
+    )
+    finding = _verify(tmp_path, equity, _position(("자본금", "17,000")))
+    assert finding.verdict is verdict
+    assert (label in finding.reason) is (verdict is Verdict.POSSIBLE)
+
+
+def test_adjustment_already_carried_forward_does_not_explain_the_difference(
+    tmp_path: Path,
+) -> None:
+    equity = equity_statement(
+        ("자본금",),
+        ("2024.01.01 (기초자본)", "1,700"),
+        ("합병소급적용", "15,300"),
+        ("2024.12.31 (기말자본)", "17,000"),
+        ("2025.01.01 (기초자본)", "17,000"),
+        ("합병소급적용", "15,300"),
+        (CLOSING, "1,700"),
+    )
+    finding = _verify(tmp_path, equity, _position(("자본금", "17,000")))
+    assert finding.verdict is Verdict.ERROR
+
+
 def test_difference_equal_to_a_line_shown_in_both_is_not_a_split(tmp_path: Path) -> None:
     finding = _verify(
         tmp_path,
