@@ -115,7 +115,7 @@ export default function Page() {
                 </div>
               ),
           )}
-          <h2 className="setting-title">연결된 앱</h2>
+          {(session.appsOpen || Boolean(apps.data?.length)) && <h2 className="setting-title">연결된 앱</h2>}
           {apps.error && <p className="problem">{apps.error.message}</p>}
           {apps.data?.map((app) => (
             <div key={app.id} className="setting">
@@ -130,10 +130,12 @@ export default function Page() {
               </button>
             </div>
           ))}
-          <p className="app-address">
-            MCP를 지원하는 AI 앱에 아래 주소를 추가하면 대화에서 공시를 검증할 수 있습니다.
-            <code>{location.origin}/mcp</code>
-          </p>
+          {session.appsOpen && (
+            <p className="app-address">
+              MCP를 지원하는 AI 앱에 아래 주소를 추가하면 대화에서 공시를 검증할 수 있습니다.
+              <code>{location.origin}/mcp</code>
+            </p>
+          )}
           <h2 className="setting-title">계정 삭제</h2>
           {confirming ? (
             <div className="confirm">

@@ -36,6 +36,8 @@ XBRL zip, 사업보고서와 감사보고서의 `.dsd`(또는 DART 원본 XML zi
 
 ## 앱 연결
 
+`TIEOUT_APPS=true`일 때만 열린다. 적지 않으면 이 절과 아래 MCP 절의 주소는 모두 404로 답하고 화면에도 보이지 않는다.
+
 다른 앱(MCP 클라이언트)이 이용자의 허락을 받아 그 계정으로 검증을 요청하게 하는 OAuth 2.1 인가 서버다(`tieout.connect`).
 
 - 앱을 미리 등록받지 않는다. `client_id`로 온 https 주소의 설명 문서([Client ID Metadata Document](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization/client-registration))를 읽는다. 동적 등록(DCR)은 지원하지 않는다.

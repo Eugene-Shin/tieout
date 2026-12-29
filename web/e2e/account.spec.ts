@@ -193,3 +193,11 @@ test("올리기 링크는 로그인한 뒤에 열리고, 이미 쓴 링크는 �
   await expect(page.getByText("이미 썼거나 시간이 지난 링크입니다.")).toBeVisible();
   await expect(page.getByRole("button", { name: "검증하기" })).toHaveCount(0);
 });
+
+test("앱 연결을 열지 않았으면 계정 화면에 보이지 않는다", async ({ page, api }) => {
+  api.session({ ...MEMBER, appsOpen: false }).on("GET /api/account/apps", () => []);
+  await page.goto("/account");
+  await expect(page.getByText("오늘 남은 이용량")).toBeVisible();
+  await expect(page.getByText("연결된 앱", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("/mcp")).toHaveCount(0);
+});
