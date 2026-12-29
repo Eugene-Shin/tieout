@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.RestController;
 import tieout.Problem;
 import tieout.connect.Apps.App;
 import tieout.connect.Connections.Connection;
+import tieout.upload.Drafts;
 
 @RestController
 class ConnectController {
@@ -29,13 +30,15 @@ class ConnectController {
     private final Apps apps;
     private final OAuth2AuthorizationService authorizations;
     private final ConnectSettings settings;
+    private final Drafts drafts;
 
     ConnectController(Connections connections, Apps apps, OAuth2AuthorizationService authorizations,
-            ConnectSettings settings) {
+            ConnectSettings settings, Drafts drafts) {
         this.connections = connections;
         this.apps = apps;
         this.authorizations = authorizations;
         this.settings = settings;
+        this.drafts = drafts;
     }
 
     /**
@@ -74,6 +77,7 @@ class ConnectController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void remove(@AuthenticationPrincipal UUID account, @RequestParam String id) {
         connections.remove(account, id);
+        drafts.remove(account, id);
     }
 
     /** 어디서 연결을 허락받는지 앱에 알린다(RFC 9728). */

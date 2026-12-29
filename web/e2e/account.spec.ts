@@ -1,6 +1,6 @@
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { ANONYMOUS, expect, MEMBER, problem, test, verification } from "./api";
+import { ANONYMOUS, expect, MEMBER, problem, RESULT, test, verification } from "./api";
 
 test("처음 보는 로그인은 새 계정을 만들지 먼저 묻는다", async ({ page, api }) => {
   api
@@ -150,4 +150,39 @@ test("계정에서 연결된 앱을 해제한다", async ({ page, api }) => {
   await expect(page.getByText("http://localhost:3100/mcp")).toBeVisible();
   await page.getByRole("button", { name: "app.example.com 연결 해제" }).click();
   await expect(page.getByText("예시 앱")).toHaveCount(0);
+});
+
+const DRAFT = "22222222-2222-4222-8222-222222222222";
+
+for (const detailed of [false, true]) {
+  test(`AI 앱이 준 링크로 파일을 올린다: 자세한 결과 ${detailed ? "보냄" : "보내지 않음"}`, async ({ page, api }) => {
+    let asked = "";
+    api
+      .session(MEMBER)
+      .on(`GET /api/drafts/${DRAFT}`, () => ({ appHost: "ai.example.com", appName: "예시 AI" }))
+      .on(`POST /api/drafts/${DRAFT}`, (request) => {
+        asked = new URL(request.url()).search;
+        return RESULT;
+      });
+    await page.goto(`/file/${DRAFT}`);
+    await expect(page.getByText("ai.example.com의 앱(예시 AI)이 요청한 검증입니다.")).toBeVisible();
+    const box = page.getByRole("checkbox", { name: /자세한 결과도/ });
+    // 미공개 정보라 직접 켜야 한다.
+    await expect(box).not.toBeChecked();
+    await expect(page.getByText("그 앱을 만든 회사로 넘어갑니다.")).toBeVisible();
+    if (detailed) await box.check();
+    await page.locator("input[type=file]").setInputFiles({ name: "xbrl.zip", mimeType: "application/zip", buffer: Buffer.from("PK") });
+    await page.getByRole("button", { name: "검증하기" }).click();
+    await expect(page.getByText(detailed ? /금액과 근거를 포함한 결과를 볼 수/ : /지적사항의 종류를 볼 수/)).toBeVisible();
+    expect(asked).toBe(`?detailed=${detailed}`);
+  });
+}
+
+test("올리기 링크는 로그인한 뒤에 열리고, 이미 쓴 링크는 이유를 보인다", async ({ page, api }) => {
+  await page.goto(`/file/${DRAFT}`);
+  await expect(page).toHaveURL(new RegExp(`/login\\?next=.*${DRAFT}`));
+  api.session(MEMBER).on(`GET /api/drafts/${DRAFT}`, () => problem(404, "이미 썼거나 시간이 지난 링크입니다."));
+  await page.goto(`/file/${DRAFT}`);
+  await expect(page.getByText("이미 썼거나 시간이 지난 링크입니다.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "검증하기" })).toHaveCount(0);
 });

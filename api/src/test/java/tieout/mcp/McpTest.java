@@ -1,8 +1,11 @@
 package tieout.mcp;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -17,18 +20,23 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.core.OAuth2AccessToken;
 import org.springframework.security.oauth2.server.authorization.OAuth2Authorization;
 import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationService;
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClientRepository;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import tieout.ApiTest;
+import tieout.Problem;
 import tieout.account.AccountAuthentication;
+import tieout.upload.Reader;
 import tieout.verification.RuleController;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -58,6 +66,9 @@ class McpTest {
     @MockitoSpyBean
     private RuleController rules;
 
+    @MockitoBean
+    private Reader reader;
+
     private UUID me;
     private String mine;
 
@@ -79,9 +90,10 @@ class McpTest {
     void anyoneCanSeeTheToolsAndTheRules(Spec spec) throws Exception {
         JsonNode tools = result(send(spec, null, "tools/list", "{}")).path("tools");
         assertThat(tools.valueStream().map(tool -> tool.path("name").asString())).containsExactly("verify_filing",
-                "get_findings", "explain_finding", "coverage", "comparison_table", "list_verifications", "list_rules");
+                "verify_draft", "get_findings", "explain_finding", "coverage", "comparison_table",
+                "list_verifications", "list_rules");
         assertThat(tools.path(0).path("annotations").path("readOnlyHint").asBoolean()).isFalse();
-        assertThat(tools.path(1).path("annotations").path("readOnlyHint").asBoolean()).isTrue();
+        assertThat(tools.path(2).path("annotations").path("readOnlyHint").asBoolean()).isTrue();
 
         jdbc.sql("DELETE FROM rule_catalog").update();
         jdbc.sql("INSERT INTO rule_catalog (rules) VALUES (:rules::jsonb)").param("rules", """
@@ -141,11 +153,11 @@ class McpTest {
     @ParameterizedTest
     @EnumSource
     void whatNeedsAnAccountAsksToConnect(Spec spec) {
-        for (String tool : new String[] {"verify_filing", "list_verifications"}) {
+        for (String tool : new String[] {"verify_filing", "verify_draft", "list_verifications"}) {
             assertThat(call(spec, null, tool, "{}")).hasStatus(401).headers()
                     .hasValue("WWW-Authenticate", "Bearer error=\"invalid_token\", resource_metadata=\""
                             + "http://localhost:3000/.well-known/oauth-protected-resource/mcp\","
-                            + " scope=\"read verify\"");
+                            + " scope=\"read verify draft\"");
         }
         assertThat(count()).isZero();
     }
@@ -180,6 +192,66 @@ class McpTest {
                 .content(message(Spec.EARLIER, "tools/call",
                         "{\"name\": \"verify_filing\", \"arguments\": " + BY_NUMBER + "}"))).hasStatus(401);
         assertThat(count()).isZero();
+    }
+
+    /** 앱에는 링크만 주고, 이용자가 허용한 것만 돌려준다. */
+    @ParameterizedTest
+    @EnumSource
+    void aDraftIsUploadedByThePersonNotTheApp(Spec spec) throws Exception {
+        String app = token(me, "draft");
+        for (boolean detailed : new boolean[] {false, true}) {
+            JsonNode link = answer(call(spec, app, "verify_draft", "{}"));
+            assertThat(link.path("status").asString()).isEqualTo("WAITING");
+            String id = link.path("filing").asString();
+            assertThat(link.path("url").asString()).isEqualTo("http://localhost:3000/file/" + id);
+            // 접근 토큰으로는 올릴 수 없다. 로그인한 사람, 그것도 이 계정이어야 한다.
+            assertThat(upload(id, null, detailed).header("Authorization", "Bearer " + app)).hasStatus(401);
+            assertThat(upload(id, account(), detailed)).hasStatus(404);
+            assertThat(mvc.get().uri("/api/drafts/" + id).with(authentication(new AccountAuthentication(me))))
+                    .hasStatusOk().bodyText().contains("app.example.com");
+
+            doReturn(Files.readString(Path.of("../web/src/lib/sample.json"))).when(reader).verify(any());
+            assertThat(upload(id, me, detailed)).hasStatusOk().bodyText().contains("이익잉여금");
+            assertThat(upload(id, me, detailed)).hasStatus(404);
+
+            String filing = "{\"filing\": \"" + id + "\", \"finding\": 1}";
+            String brief = "{\"filing\": \"" + id + "\"}";
+            JsonNode found = answer(call(spec, app, "get_findings", brief));
+            assertThat(found.path("counts").path("issues").asInt()).isEqualTo(7);
+            for (String tool : new String[] {"get_findings", "coverage", "comparison_table", "explain_finding"}) {
+                String input = "explain_finding".equals(tool) ? filing : brief;
+                String text = answer(call(spec, app, tool, input)).toString();
+                assertThat(text.contains("이익잉여금")).as(tool).isEqualTo(detailed);
+                // 권한이 없거나 다른 계정이면 없는 번호와 같다.
+                for (String who : new String[] {mine, token(account(), "draft"), null}) {
+                    assertThat(text(result(call(spec, who, tool, input)))).isEqualTo("검증 결과를 찾을 수 없습니다.");
+                }
+            }
+        }
+        assertThat(count()).isZero();
+        assertThat(call(spec, mine, "verify_draft", "{}")).hasStatus(403);
+    }
+
+    @Test
+    void aFileThatCannotBeReadEndsTheLinkButABusyServerDoesNot() throws Exception {
+        String app = token(me, "draft");
+        String id = answer(call(Spec.CURRENT, app, "verify_draft", "{}")).path("filing").asString();
+        String filing = "{\"filing\": \"" + id + "\"}";
+        doThrow(new Problem(HttpStatus.SERVICE_UNAVAILABLE, "잠시 뒤")).when(reader).verify(any());
+        assertThat(upload(id, me, true)).hasStatus(503);
+        assertThat(answer(call(Spec.CURRENT, app, "get_findings", filing)).path("status").asString())
+                .isEqualTo("WAITING");
+        doThrow(new Problem(HttpStatus.UNPROCESSABLE_CONTENT, "읽지 못함")).when(reader).verify(any());
+        assertThat(upload(id, me, true)).hasStatus(422);
+        assertThat(answer(call(Spec.CURRENT, app, "get_findings", filing)).path("failure").asString())
+                .isEqualTo("읽지 못함");
+        assertThat(upload(id, me, true)).hasStatus(404);
+    }
+
+    private MockMvcTester.MockMultipartMvcRequestBuilder upload(String id, UUID account, boolean detailed) {
+        var request = mvc.post().uri("/api/drafts/" + id + "?detailed=" + detailed).multipart()
+                .file(new MockMultipartFile("file", "a.zip", null, new byte[] {1})).with(csrf());
+        return account == null ? request : request.with(authentication(new AccountAuthentication(account)));
     }
 
     @ParameterizedTest

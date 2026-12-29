@@ -18,7 +18,7 @@ import tools.jackson.databind.JsonNode;
 
 /** 파일을 여는 서버. 형식은 worker/service/upload.py에 있다. */
 @Component
-class Reader {
+public class Reader {
 
     /** 그 서버는 한 건을 180초까지 검증한다. */
     private static final Duration TIMEOUT = Duration.ofSeconds(200);
@@ -33,7 +33,7 @@ class Reader {
     }
 
     /** 결과 JSON을 그대로 돌려준다. */
-    String verify(List<MultipartFile> files) {
+    public String verify(List<MultipartFile> files) {
         JsonNode answer = ask(files);
         if (answer.hasNonNull("failure")) {
             throw new Problem(HttpStatus.UNPROCESSABLE_CONTENT, answer.get("failure").asString());
