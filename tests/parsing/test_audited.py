@@ -100,6 +100,31 @@ def test_title_in_a_paragraph_and_a_separate_unit(tmp_path: Path) -> None:
     assert (row.cells[0].value, row.precision.digits) == (Decimal(1_000_000), -3)
 
 
+@pytest.mark.parametrize(
+    ("label", "digits"),
+    [
+        ("지배주주당기순이익", -3),
+        ("비지배주주당기총포괄이익(손실)", -3),
+        ("지배기업소유주당기순이익(손실)", -3),
+        ("기본주당기순이익(손실)", 0),
+        ("지배기업주주당기순이익", -3),
+        ("우선주주당기순이익", 0),
+        ("종류주주당기순이익", 0),
+        ("지배주주주당기순이익", 0),
+        ("지배기업소유주주당기순이익", 0),
+        ("지배주주당기주당이익", 0),
+        ("1.기본주당이익 (단위:원)", 0),
+    ],
+)
+def test_only_per_share_rows_are_in_won(tmp_path: Path, label: str, digits: int) -> None:
+    """`지배주주 당기순이익`을 붙여 쓰면 `주당`이 들어 있지만 표의 단위를 따른다."""
+    block = audited("손익계산서", (label, "", "1,000", "900"), unit_name="천원")
+    found = load_audited(build_filing(tmp_path / "f.zip", separate=[block]))
+    (row,) = found.rows[Statement.PROFIT_OR_LOSS, Scope.SEPARATE]
+    assert row.precision.digits == digits
+    assert _amounts([row]) == [(label, [Decimal(amount).scaleb(-digits) for amount in (1000, 900)])]
+
+
 def test_split_income_statement_is_read_in_order(tmp_path: Path) -> None:
     path = build_filing(
         tmp_path / "f.zip",
