@@ -20,6 +20,8 @@ SUMMATION_ARCROLES = frozenset(
 _DIMENSION_ARCROLE = "http://xbrl.org/int/dim/arcrole/"
 STANDARD_LABEL = "http://www.xbrl.org/2003/role/label"
 
+type DisplaySigns = dict[tuple[Scope, str, str], bool]
+
 
 class XbrlFormatError(ValueError):
     """XBRL 압축 파일의 구조가 예상과 다르다."""
@@ -93,6 +95,26 @@ def read_tables(linkbase: etree._Element, roles: dict[str, tuple[Scope, str]]) -
             TaggedTable(*roles[role_uri], _below(children, defaults.values()), children, defaults)
         )
     return tables
+
+
+def read_display_signs(
+    linkbase: etree._Element, roles: dict[str, tuple[Scope, str]]
+) -> DisplaySigns:
+    """표시 링크베이스에서 항목마다 부호를 반대로 보여 주라고 지정했는지 읽는다."""
+    signs: dict[tuple[Scope, str, str], set[bool]] = defaultdict(set)
+    for link in linkbase.iterfind(f"{{{LINK}}}presentationLink"):
+        role_uri = required(link, f"{{{XLINK}}}role")
+        if role_uri not in roles:
+            continue
+        concepts = locators(link)
+        for arc in link.iterfind(f"{{{LINK}}}presentationArc"):
+            concept = concepts.get(required(arc, f"{{{XLINK}}}to"))
+            if concept is None:
+                raise XbrlFormatError(f"{arc.sourceline}행의 표시 관계를 읽을 수 없다")
+            label = arc.get("preferredLabel", "").rpartition("/")[2]
+            signs[(*roles[role_uri], concept)].add(label.startswith("negated"))
+    # 한 재무제표에서 지정이 엇갈리면 어느 줄의 것인지 알 수 없어 뺀다.
+    return {key: True in found for key, found in signs.items() if len(found) == 1}
 
 
 def _below(children: dict[str, tuple[str, ...]], domains: Iterable[str]) -> frozenset[str]:

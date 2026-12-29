@@ -1,6 +1,6 @@
 """파싱 결과의 자료형. 값은 원문 그대로 담고, 비교·합산은 하지 않는다."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
 from enum import StrEnum
@@ -122,6 +122,8 @@ class XbrlReport:
     namespaces: dict[str, str]
     metadata: ReportMetadata
     note_tables: tuple[TaggedTable, ...] = ()
+    # (범위, 재무제표, 공시에 적힌 항목 이름)마다 부호를 반대로 보여 주는지. 알 수 없으면 없다.
+    display_signs: dict[tuple[Scope, str, str], bool] = field(default_factory=dict)
 
     def label(self, concept: str) -> str:
         return self.labels.get(concept, concept)

@@ -39,6 +39,8 @@ class _Place:
     cell: PrintedCell
     # 감사보고서에서 같은 항목으로 찾은 행과 그 파일.
     audited: tuple[AuditedRow, str] | None
+    # XBRL 값과 부호를 반대로 보여 주는 칸인지. None은 알 수 없음.
+    negated: bool | None
 
     @property
     def label(self) -> str:
@@ -101,8 +103,11 @@ def verify_source_amounts(
         pairs = pair_rows(rows, others)
         for i, row in enumerate(rows):
             pair = (others[pairs[i]], audited.files[scope]) if audited and i in pairs else None
+            by_report = report.display_signs.get((scope, statement, row.concept))
             for cell in row.cells:
-                place = _Place(rule, statement, scope, statements.file, row, cell, pair)
+                # 본문의 칸에 부호 표시가 없는 공시가 있어 XBRL의 표시 방법으로 대신한다.
+                negated = by_report if cell.negated is None else cell.negated
+                place = _Place(rule, statement, scope, statements.file, row, cell, pair, negated)
                 if finding := _verify_cell(place, facts):
                     findings.append(finding)
     return tuple(findings)
@@ -126,12 +131,16 @@ def _verify_cell(place: _Place, facts: _Facts) -> Finding | None:
     if cell.value is None and not reported.value:
         return None
     shown = cell.value or Decimal(0)
-    expected = -shown if cell.negated else shown
+    expected = -shown if place.negated else shown
     printed = Interval.of(expected, cell.precision)
     if printed.overlaps(reported.interval):
         reason = "XBRL 금액과 재무제표에 적힌 금액이 같음"
         return _finding(place, reported, expected, Verdict.CONSISTENT, reason, None)
     cause, reason = _describe(reported, expected, cell)
+    if cause is Cause.SIGN and place.negated is None:
+        return _unverifiable(
+            place, "XBRL과 부호만 다르지만 부호를 반대로 보여 주는 항목인지 알 수 없음"
+        )
     found, compared = _compare_audited(place, reported)
     if cause is Cause.COVERAGE:
         return _finding(place, reported, expected, Verdict.REVIEW, reason, cause)
@@ -169,7 +178,7 @@ def _compare_audited(place: _Place, reported: Amount) -> tuple[Cause | None, str
     value, interval = amount
     cell = place.cell
     shown = Interval.of(cell.value or Decimal(0), cell.precision)
-    in_xbrl = reported.interval.scaled(Decimal(-1 if cell.negated else 1))
+    in_xbrl = reported.interval.scaled(Decimal(-1 if place.negated else 1))
     if interval.overlaps(shown):
         return None, ". 감사보고서의 금액은 보고서 본문과 같아 XBRL 값이 잘못된 것일 수 있음"
     if interval.overlaps(in_xbrl):

@@ -15,12 +15,15 @@ from pathlib import Path
 from lxml import etree
 
 from worker.parsing.base_taxonomy import BaseTaxonomy, load_base
+from worker.parsing.body import Statement
 from worker.parsing.linkbase import (
     LINK,
     XLINK,
     Arc,
+    DisplaySigns,
     XbrlFormatError,
     read_arcs,
+    read_display_signs,
     read_labels,
     read_role_names,
     read_tables,
@@ -56,16 +59,26 @@ MAX_MEMBER_BYTES = 200 * 1024 * 1024
 # 주석 표의 역할 번호. 끝자리가 연결은 0, 별도는 5다. U는 공식 번호가 없어 회사가 만든 주석이다.
 _NOTE_ROLE = re.compile(r"\[[DU]8\d*([05])[a-z]*\]")
 _NOTE_SCOPES = {"0": Scope.CONSOLIDATED, "5": Scope.SEPARATE}
+# 재무제표의 역할 번호. 회사가 따로 만든 표는 D 대신 U나 DX 등으로 시작한다.
+_STATEMENT_ROLE = re.compile(r"\[[A-Z]+([2-6])\d+[a-z]*\]")
+_ROLE_STATEMENTS = {
+    "2": Statement.FINANCIAL_POSITION,
+    "3": Statement.PROFIT_OR_LOSS,
+    "4": Statement.PROFIT_OR_LOSS,
+    "5": Statement.CASH_FLOWS,
+    "6": Statement.CHANGES_IN_EQUITY,
+}
 
 
 @dataclass(frozen=True, slots=True)
 class _Definitions:
-    """인스턴스 밖에서 읽는 것: 계산 관계, 역할 이름, 레이블, 주석 표."""
+    """인스턴스 밖에서 읽는 것: 계산 관계, 역할 이름, 레이블, 주석 표, 부호 표시."""
 
     arcs: list[Arc]
     role_names: dict[str, str]
     labels: dict[str, str]
     note_tables: list[TaggedTable] = field(default_factory=list)
+    display_signs: DisplaySigns = field(default_factory=dict)
 
 
 def load_report(path: Path) -> XbrlReport:
@@ -90,6 +103,7 @@ def load_report(path: Path) -> XbrlReport:
         namespaces={prefix: uri for prefix, uri in instance.nsmap.items() if prefix},
         metadata=_read_metadata(instance, contexts, definitions.role_names),
         note_tables=tuple(definitions.note_tables),
+        display_signs=definitions.display_signs,
     )
 
 
@@ -112,7 +126,22 @@ def _read_definitions(archive: zipfile.ZipFile) -> _Definitions:
         role_names=role_names,
         labels=read_labels(_parse(archive, label_name)) if label_name else {},
         note_tables=read_tables(_parse(archive, table_name), notes) if table_name else [],
+        display_signs=_read_display_signs(archive, role_names),
     )
+
+
+def _read_display_signs(archive: zipfile.ZipFile, role_names: dict[str, str]) -> DisplaySigns:
+    statements: dict[str, tuple[Scope, str]] = {
+        uri: (scope, _ROLE_STATEMENTS[match[1]])
+        for uri, name in role_names.items()
+        if (match := _STATEMENT_ROLE.match(name)) and (scope := _scope_of(name))
+    }
+    try:
+        name = _find_optional(archive, "_pre.xml")
+        return read_display_signs(_parse(archive, name), statements) if name else {}
+    except XbrlFormatError:
+        # 본문에 부호 표시가 있으면 쓰지 않는 파일이라 읽지 못해도 나머지는 검증한다.
+        return {}
 
 
 def _read_legacy_definitions(

@@ -79,6 +79,8 @@ class ReportSpec:
     )
     document_period: str = "2025-01-01~2025-12-31"
     note_tables: Sequence[NoteTableSpec] = ()
+    # 표시 링크베이스: (역할, 항목, 레이블 종류) 목록. 비어 있으면 파일을 만들지 않는다.
+    presented: Sequence[tuple[str, str, str]] = ()
 
 
 def _loc(concept: str) -> str:
@@ -213,6 +215,15 @@ def members(spec: ReportSpec) -> dict[str, str]:
     if spec.note_tables:
         links = "".join(map(_definition_link, spec.note_tables))
         files[f"{stem}_def.xml"] = f"<link:linkbase {ns}>{links}</link:linkbase>"
+    if spec.presented:
+        links = "".join(
+            f'<link:presentationLink xlink:type="extended" xlink:role="{role}">'
+            f'{_loc("Items")}{_loc(concept)}<link:presentationArc xlink:type="arc" '
+            f'xlink:from="Items" xlink:to="{concept}" '
+            f'preferredLabel="http://www.xbrl.org/2009/role/{label}"/></link:presentationLink>'
+            for role, concept, label in spec.presented
+        )
+        files[f"{stem}_pre.xml"] = f"<link:linkbase {ns}>{links}</link:linkbase>"
     return files
 
 
