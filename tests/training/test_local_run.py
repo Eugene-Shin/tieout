@@ -15,8 +15,26 @@ from tests.training.samples import broken, clean
 from training.problem import save_problems
 
 SCRIPT = Path(__file__).resolve().parents[2] / "training/local/run.sh"
-STAGES = ["install", "download-26b", "download-fast", "sample-pilot", "pilot-sft", "pilot-grpo"]
-MAIN = ["plan", "sample-train", "refine", "sft", "eval-base", "eval-sft", "grpo", "eval-final"]
+STAGES = [
+    "install",
+    "download-26b",
+    "download-fast",
+    "gpu-check",
+    "sample-pilot",
+    "pilot-sft",
+    "pilot-grpo",
+]
+MAIN = [
+    "gpu-check",
+    "plan",
+    "sample-train",
+    "refine",
+    "sft",
+    "eval-base",
+    "eval-sft",
+    "grpo",
+    "eval-final",
+]
 PLAN = (
     'if [[ "$*" == *training.plan* && "$*" != *--out* ]]; then mkdir -p data/training/runs/plan; '
     'echo \'{"sft": SFT, "max_completion_length": 8192}\' > data/training/runs/plan/plan.json; '
@@ -83,7 +101,8 @@ class Machine:
         return self.calls.read_text(encoding="utf-8") if self.calls.exists() else ""
 
     def done(self) -> list[str]:
-        return [s for s in STAGES + MAIN if (self.root / "state" / f"{s}.done").exists()]
+        stages = dict.fromkeys(STAGES + MAIN)
+        return [s for s in stages if (self.root / "state" / f"{s}.done").exists()]
 
 
 @pytest.fixture
@@ -176,6 +195,7 @@ def test_the_main_run_continues_where_it_stopped(machine: Machine) -> None:
     process.communicate(timeout=20)
     assert machine.done() == [
         "install",
+        "gpu-check",
         "plan",
         "sample-train",
         "refine",
@@ -261,7 +281,7 @@ def test_ctrl_c_stops_everything_and_keeps_finished_stages(machine: Machine) -> 
     output, _ = process.communicate(timeout=20)
     assert process.returncode != 0
     assert "이어서" in output
-    assert machine.done() == ["install", "download-26b", "download-fast"]
+    assert machine.done() == ["install", "download-26b", "download-fast", "gpu-check"]
     assert (machine.windows / "result.zip").is_file()
     running = subprocess.run(["ps", "-eo", "args"], capture_output=True, text=True)  # noqa: S607
     assert "sleep 987" not in running.stdout.splitlines()
@@ -303,6 +323,36 @@ def test_nothing_runs_on_the_gpu_when_a_package_name_is_missing(machine: Machine
     assert "결과 파일을 보내 주세요" in result.stdout
     assert machine.done() == ["install"]
     assert (machine.windows / "result.zip").exists()
+
+
+def test_the_chosen_vllm_mode_is_passed_to_later_stages(machine: Machine) -> None:
+    folder = "data/training/runs/gpu-check"
+    machine.python(
+        f'[[ "$*" == *training.gpu_check* ]] && mkdir -p {folder} && echo process > {folder}/mode\n'
+        'echo "mode=$TIEOUT_VLLM" >> $CALLS'
+    )
+    result = machine.run()
+    assert result.returncode == 0, result.stdout
+    assert "vLLM 방식: process" in result.stdout
+    calls = machine.called().splitlines()
+    sample = calls.index(next(c for c in calls if "training.sample" in c))
+    assert calls[sample + 1] == "mode=process"
+
+
+def test_a_failed_gpu_check_stops_before_long_stages_and_estimates(machine: Machine) -> None:
+    machine.python('[[ "$*" == *training.gpu_check* ]] && exit 1; exit 0')
+    result = machine.run()
+    assert result.returncode != 0
+    assert machine.done() == ["install", "download-26b", "download-fast"]
+    called = machine.called()
+    assert "training.sample" not in called
+    assert "training.grpo" not in called
+    assert "training.plan" not in called
+    assert "결과 파일을 보내 주세요" in result.stdout
+
+    machine.calls.unlink()
+    assert machine.run("main").returncode != 0
+    assert "training.plan" not in machine.called()
 
 
 def test_packages_are_installed_again_only_when_the_lock_changes(machine: Machine) -> None:

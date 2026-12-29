@@ -205,9 +205,23 @@ echo "$lock" > state/install.done
 $PY training.preflight > result/preflight.log 2>&1 ||
   { cat result/preflight.log; stop "설치된 패키지에 학습 코드가 쓰는 이름이 없습니다. 결과 파일을 보내 주세요."; }
 
+# 긴 단계 전에 본 학습과 같은 코드로 GRPO 두 단계를 짧게 돌린다(training/gpu_check.py).
+# vLLM 재우기 방식이 안 되면 별도 프로세스 방식으로 넘어가고, 고른 방식을 다음 단계에 넘긴다.
+# 둘 다 안 되면 긴 단계와 본 학습 시간 추정을 하지 않고 멈춘다.
+gpu_check() {
+  gpu_stage gpu-check 3h $PY training.gpu_check $RUNS/gpu-check $CONFIGS/pilot.yaml \
+    $CONFIGS/local-fast.yaml $CONFIGS/local-check.yaml || return
+  if [[ -f $RUNS/gpu-check/mode ]]; then
+    TIEOUT_VLLM=$(cat "$RUNS/gpu-check/mode")
+    export TIEOUT_VLLM
+    say "vLLM 방식: $TIEOUT_VLLM"
+  fi
+}
+
 pilot() {
   stage download-26b 12h bash -c "download $MODEL" || return
   stage download-fast 6h bash -c "download $FAST_MODEL" || return
+  gpu_check || return
   # 문제마다 답 8개를 16,384토큰까지 만든다. 난이도, 답 길이, 풀이 예시 후보를 한 번에 잰다.
   gpu_stage sample-pilot 8h $PY training.sample $MAIN/train.jsonl $RUNS/sample-pilot \
     --limit $PILOT_PROBLEMS --answers 8 --max-tokens 16384 || failed=1
@@ -233,6 +247,7 @@ pilot() {
 }
 
 main_run() {
+  gpu_check || return
   stage plan 10m $PY training.plan $RUNS --pilot-problems $PILOT_PROBLEMS || return
   local plan=$RUNS/plan adapter=()
   say "본 학습 설정: $plan/plan.md"
