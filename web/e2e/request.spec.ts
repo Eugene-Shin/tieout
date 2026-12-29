@@ -139,7 +139,7 @@ test("화면 아래에서 이용약관과 개인정보 처리방침을 연다", 
   await page.goto("/");
   await page.getByRole("link", { name: "이용약관" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("이용약관");
-  await expect(page.getByText("서비스는 만 18세 이상만 이용할 수 있습니다.")).toBeVisible();
+  await expect(page.getByText("서비스는 만 18세 이상만 이용할 수 있습니다. 유럽경제지역")).toBeVisible();
   await page.getByRole("link", { name: "개인정보 처리방침" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("개인정보 처리방침");
   await expect(page.getByRole("contentinfo").getByRole("link", { name: "tieout.help@gmail.com" })).toHaveAttribute("href", "mailto:tieout.help@gmail.com");
