@@ -30,6 +30,7 @@ class FakeDart:
         self.available = {ReportCode.ANNUAL, ReportCode.Q3}
         self.code = "11011"
         self.name = "사업보고서"
+        self.company = "예시전자"
 
     def filings(
         self,
@@ -50,7 +51,7 @@ class FakeDart:
             raise self.error
         text = (
             f'<DOCUMENT><DOCUMENT-NAME ACODE="{self.code}">{self.name}</DOCUMENT-NAME>'
-            '<COMPANY-NAME AREGCIK="00000001">예시전자</COMPANY-NAME></DOCUMENT>'
+            f'<COMPANY-NAME AREGCIK="00000001">{self.company}</COMPANY-NAME></DOCUMENT>'
         )
         return write_zip(self.folder / "d.zip", {f"{rcept_no}.xml": text})
 
@@ -99,6 +100,15 @@ def test_the_document_tells_the_company_and_the_kind_of_report(
     assert (fetched.company, fetched.title) == ("예시전자", "사업보고서")
     dart.code, dart.name = "11013", "분기보고서"
     assert fetch(dart, RCEPT_NO).xbrl.name == "Q3.zip"
+
+
+@pytest.mark.parametrize(
+    "name", ["(주)예시전자", "예시전자(주)", "㈜예시전자", "예시전자 주식회사"]
+)
+def test_the_legal_form_is_left_out_of_the_company_name(tmp_path: Path, name: str) -> None:
+    dart = FakeDart(tmp_path)
+    dart.company = name
+    assert fetch(dart, RCEPT_NO).company == "예시전자"
 
 
 def test_a_report_not_yet_opened_is_refused(tmp_path: Path) -> None:
