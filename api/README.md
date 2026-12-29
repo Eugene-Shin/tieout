@@ -35,6 +35,22 @@ createdb tieout_test && createuser tieout_worker   # 한 번만
 - 돌아갈 주소는 설명 문서에 적힌 것과 똑같아야 한다. 이용자의 컴퓨터에서 도는 앱(`localhost`, `127.0.0.1`)만 포트를 견주지 않는다([RFC 8252 7.3](https://www.rfc-editor.org/rfc/rfc8252#section-7.3)).
 - 연결할 때마다 `/connect` 화면에서 허락을 받는다. 접근 토큰은 15분, 갱신 토큰은 30일이고 쓸 때마다 바뀐다. 이미 쓴 갱신 토큰이 다시 오면 그 연결을 끊는다. DB에는 해시만 남긴다.
 
+## MCP
+
+`/mcp`가 AI 앱에 여는 [MCP](https://modelcontextprotocol.io) 서버다(`tieout.mcp`). 웹과 같은 계정, 한도, 저장된 결과를 쓰려고 백엔드 안에 두었다. 2026-07-28 규격과 그 앞의 규격을 함께 받는다.
+
+| 도구 | 하는 일 | 권한 |
+| --- | --- | --- |
+| `verify_filing` | 접수번호나 회사와 사업연도로 검증 요청. AI 분석 포함 여부 선택 | `verify` |
+| `list_verifications` | 내 검증 목록 | `read` |
+| `get_findings`, `explain_finding`, `comparison_table`, `coverage` | 지적사항, 근거, 대조표, 검증 범위 | 없음 |
+| `list_rules` | 규칙과 공식 출처 | 없음 |
+
+- 접수번호로는 저장된 결과를 누구나 보고, 검증 번호로는 그 검증을 요청한 계정만 본다. 다른 계정의 번호는 없는 번호와 똑같이 답한다.
+- 계정 변경과 삭제, 로그인 연결, 공시 전 파일은 도구로 만들지 않았다.
+- 세션 쿠키는 보지 않고 우리가 준 접근 토큰만 받는다. 이 토큰은 `/mcp` 밖에서 쓸 수 없다.
+- 공시에서 옮긴 글은 지시가 아니라 자료라고 답마다 적는다. 앱의 모델이 그대로 따른다는 보장은 아니다.
+
 ## 한도
 
 모두 `application.yaml`의 `tieout.*`에서 환경 변수로 바꾼다. AI 분석은 로그인한 사람만 쓰고, `TIEOUT_MODEL_MONTHLY_USD`를 넣기 전에는 꺼져 있다.

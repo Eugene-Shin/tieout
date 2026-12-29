@@ -15,7 +15,7 @@ import tieout.usage.ModelBudget;
 import tieout.usage.Usage;
 
 @Service
-class VerificationService {
+public class VerificationService {
 
     private final Requests requests;
     private final Companies companies;
@@ -44,7 +44,7 @@ class VerificationService {
     }
 
     @Transactional
-    UUID request(UUID account, Target target) {
+    public UUID request(UUID account, Target target) {
         checkCapacity(1);
         usage.lock(account);
         usage.check(account, 1);

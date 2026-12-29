@@ -100,9 +100,8 @@ XBRL 금액이 공시 원본과 다른 공시는 두 단계로 찾는다. XBRL�
 | `worker/normalize/` | 항목 이름 표준화([기록](docs/taxonomy-normalization.md)) | 동작 |
 | `worker/summary.py` | 지적을 원인과 기간으로 묶기 | 동작 |
 | `worker/harness/` | 조회, 검증, 모델의 원인 추정과 재확인, 단계별 기록([설명](docs/harness.md)) | 동작 |
-| `worker/mcp_server/` | MCP | 예정 |
 | `training/` | 오류 주입, 항목 매핑 문제([기록](docs/mapping-problems.md)), 보상 함수, GRPO 시험 학습 | 준비됨, GPU 실행 전 |
 | `web/` | Next.js 화면([설명](web/README.md)) | 동작 |
 | `worker/service/` | 대기열의 검증 요청을 처리하는 워커, 공시 전 파일 검증 | 동작 |
-| `api/` | Spring Boot 백엔드([설명](api/README.md)) | 동작 |
+| `api/` | Spring Boot 백엔드와 MCP 서버([설명](api/README.md)) | 동작 |
 | `eval/` | 평가 | 준비됨 |

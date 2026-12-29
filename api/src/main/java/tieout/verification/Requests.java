@@ -16,7 +16,7 @@ import tieout.company.Companies.Company;
 
 /** 검증 요청(대기열)과 결과. 상태를 바꾸는 것은 워커다. */
 @Repository
-class Requests {
+public class Requests {
 
     /** 로그인하지 않은 요청을 남겨 두는 기간. 결과는 공시별로 따로 남는다. */
     private static final Duration ANONYMOUS_KEPT = Duration.ofDays(7);
@@ -48,7 +48,7 @@ class Requests {
     }
 
     /** issues부터 model까지는 결과가 나온 뒤에 채워진다. model은 결과에 쓴 모델이다. */
-    record Request(
+    public record Request(
             UUID id,
             String company,
             String title,
@@ -69,12 +69,12 @@ class Requests {
     }
 
     /** 목록을 거르는 상태. */
-    enum Status {
+    public enum Status {
         RUNNING, DONE, FAILED
     }
 
     /** total은 거른 뒤의 전체 수다. */
-    record Page(List<Request> items, int total, int size) {
+    public record Page(List<Request> items, int total, int size) {
     }
 
     /** account는 로그인하지 않았으면 null. */
@@ -120,7 +120,7 @@ class Requests {
                 .update();
     }
 
-    Page list(UUID account, String text, Status status, int page) {
+    public Page list(UUID account, String text, Status status, int page) {
         String wanted = text.strip().toLowerCase(Locale.ROOT);
         String where = """
                 WHERE r.account_id = :account
@@ -158,7 +158,16 @@ class Requests {
         return jdbc.sql(SELECT + "WHERE r.id = :id").param("id", id).query(Request.class).optional();
     }
 
-    Optional<String> result(UUID id) {
+    /** 이 사람이 볼 수 있는 요청. 로그인하지 않고 한 요청은 주인이 없어 누구나 본다. account는 모르면 null. */
+    public Optional<Request> findFor(UUID account, UUID id) {
+        return jdbc.sql(SELECT + "WHERE r.id = :id AND (r.account_id IS NULL OR r.account_id = :account)")
+                .param("id", id)
+                .param("account", account, Types.OTHER)
+                .query(Request.class)
+                .optional();
+    }
+
+    public Optional<String> result(UUID id) {
         return jdbc.sql("""
                 SELECT v.result FROM request r JOIN verification v ON v.id = r.verification_id WHERE r.id = :id
                 """)
@@ -168,11 +177,11 @@ class Requests {
     }
 
     /** 요청과 관계없이 저장된 결과. */
-    record Saved(String rceptNo, String company, String title, int issues, int errors, int unverifiable,
+    public record Saved(String rceptNo, String company, String title, int issues, int errors, int unverifiable,
             String model, Instant createdAt) {
     }
 
-    Optional<Saved> saved(String rceptNo) {
+    public Optional<Saved> saved(String rceptNo) {
         return jdbc.sql("SELECT v.rcept_no, f.company, f.title, v.issues, v.errors, v.unverifiable, v.model, "
                 + "v.created_at " + LATEST)
                 .param("rceptNo", rceptNo)
@@ -180,7 +189,7 @@ class Requests {
                 .optional();
     }
 
-    Optional<String> savedResult(String rceptNo) {
+    public Optional<String> savedResult(String rceptNo) {
         return jdbc.sql("SELECT v.result " + LATEST).param("rceptNo", rceptNo).query(String.class).optional();
     }
 
