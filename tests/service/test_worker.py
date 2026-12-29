@@ -256,6 +256,11 @@ def test_an_external_model_needs_the_name_shown_to_users(monkeypatch: pytest.Mon
         check_notice("gemma-4-26b-a4b-gemini")
     monkeypatch.setenv("TIEOUT_MODEL_PROVIDER", "Google")
     check_notice("gemma-4-26b-a4b-gemini")
+    monkeypatch.setenv("TIEOUT_DRAFT_ANALYSIS", "true")
+    check_notice("gemma-4-26b-a4b-gemini")
+    monkeypatch.setenv("TIEOUT_MODEL_PROVIDER", "다른 회사")
+    with pytest.raises(ValueError, match="Google"):
+        check_notice("gemma-4-26b-a4b-gemini")
 
 
 def test_a_failure_is_shown_without_internal_details(service: Service) -> None:

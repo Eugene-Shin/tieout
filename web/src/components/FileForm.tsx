@@ -77,9 +77,10 @@ export function FileForm({ path, onDone, options, children }: { path: string; on
           <b>테스트 중인 서비스입니다.</b> 올린 파일은 {session?.serverLocation ? `${session.serverLocation}에 있는 ` : ""}서버로 전송됩니다. 검증이
           끝나면 바로 삭제하며, 저장하거나 로그에 남기지 않습니다. 파일 내용은 AI{session?.modelProvider ? `와 ${session.modelProvider}` : ""}에 전송하지 않습니다.
         </p>
+        <p>올릴 권한이 있는 파일인지 먼저 확인해 주세요. 주민등록번호나 건강정보가 든 파일은 올리지 마세요.</p>
         <label className="agree">
           <input type="checkbox" checked={agreed} disabled={sending} onChange={(event) => setAgreed(event.target.checked)} />
-          <span>위 내용을 확인했습니다.</span>
+          <span>(필수) 이 파일을 올릴 권한이 있으며, 위 내용을 확인했습니다.</span>
         </label>
       </div>
       <button type="submit" className="primary" disabled={sending || !agreed}>

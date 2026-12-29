@@ -113,8 +113,9 @@ class AnalysisApiTest {
     @Test
     void nothingIsReadWithoutConsentOrALogin() {
         assertThat(post("/api/analyses").with(mine())).hasStatus(400).bodyText().contains("동의");
-        assertThat(post("/api/analyses").param("consent", "false").with(mine())).hasStatus(400);
-        assertThat(post("/api/analyses").param("consent", "true")).hasStatus(401);
+        assertThat(post("/api/analyses").param("consent", "true").with(mine())).hasStatus(400);
+        assertThat(post("/api/analyses").param("consent", "2020-01-01").with(mine())).hasStatus(400);
+        assertThat(post("/api/analyses").param("consent", "2026-12-29")).hasStatus(401);
         assertThat(mvc.get().uri("/api/analyses/" + JOB)).hasStatus(401);
         assertThat(SENT).isEmpty();
     }
@@ -128,6 +129,7 @@ class AnalysisApiTest {
         String file = "3a3372d414b5c53565da1f0d9a30c5234d20bfd615709850c520606f5133e163";
         assertThat(SENT.getLast()).contains(file);
         assertThat(used()).isEqualTo(1);
+        assertThat(agreed()).isEqualTo(1);
         assertThat(mvc.get().uri("/api/analyses/" + JOB).with(mine())).hasStatusOk().bodyText().contains("RUNNING");
 
         // 화면을 닫았다가 같은 파일을 다시 보내면 새로 읽거나 세지 않는다.
@@ -219,6 +221,11 @@ class AnalysisApiTest {
         assertThat(SENT).last().asString().startsWith("DELETE /drafts/" + JOB);
     }
 
+    private int agreed() {
+        return jdbc.sql("SELECT count(*) FROM consent WHERE account_id = :id AND kind = 'FILE_ANALYSIS'")
+                .param("id", me).query(Integer.class).single();
+    }
+
     private int used() {
         return jdbc.sql("SELECT carried_model FROM account WHERE id = :id").param("id", me)
                 .query(Integer.class).single();
@@ -229,7 +236,7 @@ class AnalysisApiTest {
     }
 
     private MockMultipartMvcRequestBuilder analyze() {
-        return post("/api/analyses").param("consent", "true").with(mine());
+        return post("/api/analyses").param("consent", "2026-12-29").with(mine());
     }
 
     private MockMultipartMvcRequestBuilder post(String path) {

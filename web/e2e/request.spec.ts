@@ -70,7 +70,7 @@ test("공시 전 파일은 결과를 보여 주고 화면을 떠나면 남기지
   await page.goto("/");
   await page.getByRole("button", { name: "공시 전 파일" }).click();
   await page.locator("input[type=file]").setInputFiles({ name: "xbrl.zip", mimeType: "application/zip", buffer: Buffer.from("PK") });
-  await page.getByLabel("위 내용을 확인했습니다.").check();
+  await page.getByLabel(/위 내용을 확인했습니다/).check();
   await page.getByRole("button", { name: "검증하기" }).click();
   await expect(page).toHaveURL(/\/file/);
   await expect(page.getByText(/파일은 삭제했습니다/)).toBeVisible();
@@ -89,7 +89,7 @@ test("비교한 것이 없으면 지적사항이 없다고 하지 않는다", as
   await page.getByRole("button", { name: "공시 전 파일" }).click();
   const file = (name: string) => ({ name, mimeType: "application/octet-stream", buffer: Buffer.from("PK") });
   await page.locator("input[type=file]").setInputFiles(["1.dsd", "2.dsd", "3.dsd", "4.zip", "5.zip"].map(file));
-  await page.getByLabel("위 내용을 확인했습니다.").check();
+  await page.getByLabel(/위 내용을 확인했습니다/).check();
   await page.getByRole("button", { name: "검증하기" }).click();
   await expect(page.getByText("파일은 네 개까지 올릴 수 있습니다.")).toBeVisible();
   await page.locator("input[type=file]").setInputFiles(["1.dsd", "2.dsd", "3.dsd"].map(file));
@@ -103,7 +103,7 @@ test("읽지 못한 파일은 검증 불가와 이유를 보인다", async ({ pa
   await page.goto("/");
   await page.getByRole("button", { name: "공시 전 파일" }).click();
   await page.locator("input[type=file]").setInputFiles({ name: "xbrl.zip", mimeType: "application/zip", buffer: Buffer.from("PK") });
-  await page.getByLabel("위 내용을 확인했습니다.").check();
+  await page.getByLabel(/위 내용을 확인했습니다/).check();
   await page.getByRole("button", { name: "검증하기" }).click();
   await expect(page.locator("p[role=alert]")).toHaveText("검증 불가 XBRL 파일을 읽을 수 없습니다.");
 });
@@ -152,7 +152,7 @@ test("공시 전 파일은 어디로 전송되는지 확인해야 올릴 수 있
   await page.getByRole("button", { name: "공시 전 파일" }).click();
   await expect(page.getByText(/호주 시드니에 있는 서버로 전송됩니다/)).toBeVisible();
   await expect(page.getByRole("button", { name: "검증하기" })).toBeDisabled();
-  await page.getByLabel("위 내용을 확인했습니다.").check();
+  await page.getByLabel(/위 내용을 확인했습니다/).check();
   await expect(page.getByRole("button", { name: "검증하기" })).toBeEnabled();
 });
 
@@ -161,7 +161,7 @@ test.describe("공시 전 파일의 AI 분석", () => {
     await page.goto("/");
     await page.getByRole("button", { name: "공시 전 파일" }).click();
     await page.locator("input[type=file]").setInputFiles({ name: "xbrl.zip", mimeType: "application/zip", buffer: Buffer.from("PK") });
-    await page.getByLabel("위 내용을 확인했습니다.").check();
+    await page.getByLabel(/위 내용을 확인했습니다/).check();
     await page.getByRole("button", { name: "검증하기" }).click();
   };
   const sha = (text: string) => createHash("sha256").update(text).digest("hex");
@@ -170,7 +170,9 @@ test.describe("공시 전 파일의 AI 분석", () => {
   const google = { ...MEMBER, modelProvider: "Google", draftAnalysis: true };
   const agree = async (page: Page) => {
     await page.getByRole("button", { name: "AI 분석하기" }).click();
-    await page.getByLabel(/Google 전송에 동의합니다/).check();
+    await page.getByLabel(/개인정보가 없음을 확인/).check();
+    await expect(page.getByRole("button", { name: "동의하고 분석하기" })).toBeDisabled();
+    await page.getByLabel(/국외로 전송하는 데 동의합니다/).check();
     await page.getByRole("button", { name: "동의하고 분석하기" }).click();
   };
 
@@ -181,9 +183,9 @@ test.describe("공시 전 파일의 AI 분석", () => {
     api.on("POST /api/uploads", () => CODE_RESULT).on("POST /api/analyses", () => result).on("GET /api/analyses/a1", () => status);
     await open(page);
     await page.getByRole("button", { name: "AI 분석하기" }).click();
-    await expect(page.getByText("AI 분석을 시작하면 파일 내용이 Google로 전송됩니다.")).toBeVisible();
+    await expect(page.getByText("AI 분석을 시작하면 파일 내용의 일부가 Google로 전송됩니다.")).toBeVisible();
     await expect(page.getByRole("button", { name: "동의하고 분석하기" })).toBeDisabled();
-    await page.getByRole("button", { name: "코드 검증 결과만 보기" }).click();
+    await page.getByRole("button", { name: "취소" }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     expect(posts(api)).toBe(0);
     await agree(page);
@@ -249,7 +251,7 @@ test.describe("공시 전 파일의 AI 분석", () => {
     await expect(page.getByRole("button", { name: "분석 그만두기" })).toHaveCount(0);
     await page.getByRole("button", { name: "AI 분석하기" }).click();
     await expect(page.getByText(/다른 파일의 분석은 중단하고 삭제합니다/)).toBeVisible();
-    await page.getByRole("button", { name: "코드 검증 결과만 보기" }).click();
+    await page.getByRole("button", { name: "취소" }).click();
     await agree(page);
     await expect(page.getByText(/8개 중 3개 완료/)).toBeVisible();
     expect(api.sent.slice(-2).map((sent) => sent.path)).toEqual(["/api/analyses/b1", "/api/analyses"]);

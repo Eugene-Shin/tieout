@@ -53,7 +53,7 @@ export default function Page() {
   return (
     <>
       <ResultView result={result} info={info} />
-      {asking && <ConsentDialog replaces={Boolean(kept && !kept.isMine)} provider={session?.modelProvider ?? null} onAgree={() => void analysis.start()} onClose={() => setAsking(false)} />}
+      {asking && <ConsentDialog replaces={Boolean(kept && !kept.isMine)} isExternal={Boolean(session?.modelProvider)} onAgree={() => void analysis.start()} onClose={() => setAsking(false)} />}
     </>
   );
 }

@@ -243,8 +243,14 @@ def engine_digest(root: Path = ROOT, most_questions: str = "") -> str:
 
 def check_notice(model: str | None) -> None:
     """공시 내용이 외부로 나가는데 화면에 알리지 않는 일이 없게 한다."""
-    if model and load_endpoints()[model].external and not os.environ.get("TIEOUT_MODEL_PROVIDER"):
+    if not model or not load_endpoints()[model].external:
+        return
+    provider = os.environ.get("TIEOUT_MODEL_PROVIDER")
+    if not provider:
         raise ValueError(f"{model}은 외부 서버다. TIEOUT_MODEL_PROVIDER에 받는 회사를 적는다")
+    if os.environ.get("TIEOUT_DRAFT_ANALYSIS") == "true" and provider != "Google":
+        # 동의 화면(ConsentDialog.tsx)에 받는 회사를 적었다. 문구부터 바꾸고 다시 동의받는다.
+        raise ValueError("공시 전 파일의 동의 문구는 Google로 보낼 때만 맞다")
 
 
 def main() -> int:

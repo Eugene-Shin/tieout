@@ -25,6 +25,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 import tieout.Problem;
+import tieout.account.Consents;
 import tieout.usage.AccountUsage;
 import tieout.usage.ModelBudget;
 import tools.jackson.databind.JsonNode;
@@ -44,15 +45,17 @@ class AnalysisController {
     private final Asker asker;
     private final AccountUsage accounts;
     private final ModelBudget budget;
+    private final Consents consents;
     private final JsonMapper json;
     private final boolean isOpen;
 
-    AnalysisController(Reader reader, Asker asker, AccountUsage accounts, ModelBudget budget, JsonMapper json,
-            @Value("${tieout.draft-analysis}") boolean isOpen) {
+    AnalysisController(Reader reader, Asker asker, AccountUsage accounts, ModelBudget budget,
+            Consents consents, JsonMapper json, @Value("${tieout.draft-analysis}") boolean isOpen) {
         this.reader = reader;
         this.asker = asker;
         this.accounts = accounts;
         this.budget = budget;
+        this.consents = consents;
         this.json = json;
         this.isOpen = isOpen;
     }
@@ -63,15 +66,13 @@ class AnalysisController {
 
     /**
      * 물을 것이 남았으면 {"id"}, 끝났으면 {"result"}로 답한다. 이미 맡긴 파일이면 새로 세지 않고 이어서 한다.
-     * 결과를 받은 화면이 DELETE를 부를 때까지 답을 두어, 결과를 보내다 끊겨도 다시 받을 수 있다.
+     * consent는 동의한 문구의 버전이다. 결과를 받은 화면이 DELETE를 부를 때까지 답을 두어, 결과를 보내다 끊겨도 다시 받을 수 있다.
      */
     @PostMapping(value = "/api/analyses", produces = MediaType.APPLICATION_JSON_VALUE)
     String analyze(@AuthenticationPrincipal UUID account, @RequestParam("file") List<MultipartFile> files,
-            @RequestParam(defaultValue = "false") boolean consent) {
+            @RequestParam(required = false) String consent) {
         checkOpen();
-        if (!consent) {
-            throw new Problem(HttpStatus.BAD_REQUEST, "파일의 내용을 보내는 데 동의해야 AI로 분석할 수 있습니다.");
-        }
+        consents.check(Consents.Kind.FILE_ANALYSIS, consent);
         UploadController.check(files);
         String file = digest(files);
         JsonNode current = asker.current(account).orElse(null);
@@ -101,6 +102,7 @@ class AnalysisController {
             accounts.take(account);
             return read.toString();
         }
+        consents.record(account, Consents.Kind.FILE_ANALYSIS);
         try {
             UUID id = asker.ask(account, null, file, read.get("questions"));
             if (!accounts.exists(account)) {
