@@ -45,6 +45,11 @@
 - 올리기: `git pull && docker compose up -d --build`. DB 구조는 `api`가 켜질 때 바꾼다. 처리하던 검증은 새 워커가 다시 잡는다.
 - AI 앱 연결(MCP)은 `TIEOUT_APPS=true`일 때만 열린다. 적지 않으면 `/mcp`와 앱이 쓰는 인가 주소가 모두 404로 답하고 계정 화면에도 보이지 않는다.
 - 이용약관 동의와 공시 전 파일의 AI 분석 동의는 `consent` 표에 계정, 시각, 종류, 문구 버전만 남긴다. 문구를 바꾸면 `Consents.java`와 `web/src/lib/operator.ts`의 버전을 함께 올린다. 파일 분석의 동의 문구에는 받는 회사가 Google로 적혀 있어, 다른 외부 회사로 바꾸고 켜면 워커가 켜지지 않는다.
+- 약관 변경, 이용 제한, 장애 같은 알림은 `notice` 표에 넣으면 모든 화면 위에 보인다. `account_id`를 비우면 모두에게, 적으면 그 계정에만 보인다. `link`에는 `/terms`처럼 우리 화면만 적는다.
+  ```sql
+  INSERT INTO notice (title, body, link, shown_from, shown_until)
+  VALUES ('2027년 2월 1일부터 이용약관이 바뀝니다.', '바뀌는 내용: …', '/terms', '2027-01-01 00:00+09', '2027-02-08 00:00+09');
+  ```
 - `TIEOUT_DRAFT_ANALYSIS=true`이면 공시 전 파일도 이용자가 파일마다 동의할 때 AI로 분석한다. 파일은 `reader`에서 지우고, 뽑은 질문만 `worker`가 모델에 보낸다. 질문과 답은 `worker`의 메모리에만 있어 다시 띄우면 사라진다.
 - `TIEOUT_SERVER_LOCATION`에 서버가 있는 곳을 적는다(예: `호주 시드니`). 공시 전 파일을 올리기 전에 어디로 전송되는지 알리고, 확인란을 체크해야 올릴 수 있다. 서버를 옮기면 함께 바꾼다.
 - 받는 보고서를 줄이려면 `TIEOUT_REPORTS`에 받을 것만 쉼표로 적는다(`ANNUAL`, `HALF`, `Q1`, `Q3`). 적지 않으면 모두 받는다.

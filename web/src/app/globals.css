@@ -35,6 +35,9 @@ h1, .ad-title { font-family: var(--title); font-weight: 700; }
 .fine { margin-top: 14px; max-width: 760px; font-size: 13px; color: var(--muted); word-break: keep-all; }
 .notice { padding-top: 14px; padding-bottom: 14px; font-size: 15px; font-weight: 650; word-break: keep-all; }
 .problem { font-size: 15px; font-weight: 650; word-break: keep-all; }
+.notices { border-bottom: 1px solid var(--line); background: var(--ai-pale); }
+.notices p { padding-block: 12px; font-size: 15px; line-height: 1.6; word-break: keep-all; white-space: pre-line; }
+.notices p + p { padding-top: 0; }
 
 /* 머리 */
 .top { background: var(--ink); color: var(--paper); }

@@ -10,6 +10,7 @@ import { connection } from "next/server";
 import type { ReactNode } from "react";
 import { Footer } from "@/components/Footer";
 import { Header } from "@/components/Header";
+import { Notices } from "@/components/Notices";
 import { SessionProvider } from "@/components/SessionProvider";
 
 export const metadata: Metadata = {
@@ -27,6 +28,7 @@ export default async function Layout({ children }: { children: ReactNode }) {
       <body>
         <SessionProvider>
           <Header />
+          <Notices />
           {children}
           <Footer />
         </SessionProvider>

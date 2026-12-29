@@ -218,6 +218,22 @@ class LoginApiTest {
     }
 
     @Test
+    void aNoticeIsShownToEveryoneOrOnlyToItsAccount() throws Exception {
+        signUp("naver", user);
+        jdbc.sql("""
+                INSERT INTO notice (account_id, title, body, link, shown_from, shown_until) VALUES
+                    (NULL, '약관 변경', '바뀌는 내용', '/terms', now() - interval '1 day', now() + interval '1 day'),
+                    ((SELECT id FROM account), '이용 제한', '이유', NULL, now() - interval '1 day', now() + interval '1 day'),
+                    (NULL, '지난 알림', '', NULL, now() - interval '2 day', now() - interval '1 day'),
+                    (NULL, '다음 알림', '', NULL, now() + interval '1 day', now() + interval '2 day')
+                """).update();
+        assertThat(sessionBody()).contains("약관 변경", "\"link\":\"/terms\"", "이용 제한")
+                .doesNotContain("지난 알림", "다음 알림");
+        session = null;
+        assertThat(sessionBody()).contains("약관 변경").doesNotContain("이용 제한");
+    }
+
+    @Test
     void loggingOutEndsTheSession() throws Exception {
         signUp("naver", user);
         Cookie used = session;
