@@ -133,15 +133,8 @@ def _table(
         {i: pair_of(printed[i], others[j]) for i, j in pairs.items()},
         [row for j, row in enumerate(others) if j not in pairs.values()],
         audited.rows.get((statement, OPPOSITE[scope]), ()),
-        _mismatch_verdict(rule, printed),
+        MISMATCH_VERDICT[rule.tier],
     )
-
-
-def _mismatch_verdict(rule: Rule, rows: Sequence[PrintedRow]) -> Verdict:
-    ends = [cell.period.end for row in rows for cell in row.cells if cell.period]
-    if rule.confirmed_from and ends and max(ends) < rule.confirmed_from:
-        return Verdict.POSSIBLE
-    return MISMATCH_VERDICT[rule.tier]
 
 
 def pair_of(printed: PrintedRow, audited: AuditedRow) -> Pair:

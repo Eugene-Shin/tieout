@@ -123,6 +123,19 @@ class RuleTests(_Strict):
     violation: NonEmpty
 
 
+class YearRange(_Strict):
+    """first부터 last까지의 사업연도. 양 끝을 포함한다."""
+
+    first: int
+    last: int
+
+    @model_validator(mode="after")
+    def _is_ordered(self) -> Self:
+        if self.last < self.first:
+            raise ValueError("last가 first보다 빠르다")
+        return self
+
+
 class Rule(_Strict):
     id: NonEmpty
     version: Annotated[int, Field(ge=1)]
@@ -132,9 +145,13 @@ class Rule(_Strict):
     source: Source
     valid_from: date
     valid_to: date | None = None
-    # 있으면 이 날 이후에 끝난 사업연도에서만 불일치를 오류로 확정한다. 그 전 양식은 오탐 검사를
-    # 통과하지 못했다.
-    confirmed_from: date | None = None
+    # "오류"를 내도 되는 마지막 사업연도. A·B등급에는 반드시 있다. 그 뒤 연도는 새 공시로
+    # 확인한 다음 올린다.
+    confirmed_through: int | None = None
+    # 오탐 검사를 통과한 보고서 종류. A·B등급에는 반드시 있다. 다른 종류에서는 "오류"를 내지 않는다.
+    confirmed_reports: tuple[Report, ...] = ()
+    # confirmed_through까지의 연도 가운데 오탐 검사를 통과하지 못한 사업연도.
+    unconfirmed_years: tuple[YearRange, ...] = ()
     tolerance: Tolerance
     applies_to: AppliesTo
     links: tuple[Link, ...] = ()
@@ -153,6 +170,13 @@ class Rule(_Strict):
     def _links_match_check(self) -> Self:
         if bool(self.links) != (self.check is Check.CROSS_STATEMENT):
             raise ValueError("links는 cross_statement 규칙에만, 반드시 있어야 한다")
+        return self
+
+    @model_validator(mode="after")
+    def _confirming_tiers_say_where_they_were_checked(self) -> Self:
+        checked = self.confirmed_through is not None and self.confirmed_reports
+        if self.tier in (Tier.A, Tier.B) and not checked:
+            raise ValueError("A·B등급에는 confirmed_through와 confirmed_reports가 있어야 한다")
         return self
 
     def is_valid_on(self, day: date) -> bool:

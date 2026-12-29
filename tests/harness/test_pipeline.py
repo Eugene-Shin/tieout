@@ -18,7 +18,7 @@ from worker.harness.explain import State
 from worker.harness.model import Endpoint
 from worker.harness.pipeline import verify_filing
 from worker.harness.trace import Trace
-from worker.verifier.finding import Verdict
+from worker.verifier.finding import Hold, Verdict
 
 ENDPOINT = Endpoint(name="시험", url="http://model.test", model="base", max_tokens=1)
 
@@ -31,7 +31,7 @@ class External(Script):
     endpoint = ENDPOINT.model_copy(update={"external": True})
 
 
-def filing(tmp_path: Path) -> Path:
+def filing(tmp_path: Path, document_period: str = "2025-01-01~2025-12-31") -> Path:
     """재고에 전기 값을 적은 공시."""
     years = {"2024-12-31": (1101, 791, 377, 67), "2025-12-31": (1204, 862, 377, 73)}
     facts = [
@@ -40,12 +40,20 @@ def filing(tmp_path: Path) -> Path:
         for concept, value in zip((TOTAL, *WEIGHTS), values, strict=True)
     ]
     labels = {TOTAL: "자산합계", CASH: "현금", STOCK: "재고"}
-    spec = ReportSpec(facts, [RelationSpec(TOTAL, WEIGHTS)], labels=labels)
+    relations = [RelationSpec(TOTAL, WEIGHTS)]
+    spec = ReportSpec(facts, relations, labels=labels, document_period=document_period)
     return build(tmp_path / "비공개회사.zip", spec)
 
 
 def steps(trace: Trace, name: str) -> list[dict[str, Any]]:
     return [step for step in json.loads(trace.dumps())["steps"] if step["name"] == name]
+
+
+def test_errors_of_a_new_fiscal_year_are_held(tmp_path: Path) -> None:
+    path = filing(tmp_path, "2026-01-01~2026-12-31")
+    found = verify_filing(path, None, Trace()).findings
+    assert Verdict.ERROR not in {finding.verdict for finding in found}
+    assert [f.verdict for f in found if f.hold is Hold.NEW_YEAR] == [Verdict.POSSIBLE]
 
 
 def test_the_explanation_is_attached_without_changing_the_verdict(tmp_path: Path) -> None:
@@ -77,7 +85,7 @@ def test_the_trace_records_every_step(tmp_path: Path) -> None:
 
     rules = steps(trace, "검증")
     (calculation,) = [s for s in rules if s["facts"]["rule"] == "xbrl-calculation-linkbase"]
-    assert calculation["facts"]["version"] == 3
+    assert calculation["facts"]["version"] == 4
     assert calculation["facts"]["verdicts"] == {"일치": 1, "오류": 1}
     assert calculation["content"]["findings"][1]["recalculation"]["difference"] == "38000000"
     recorded = sum(len(step["content"]["findings"]) for step in rules)

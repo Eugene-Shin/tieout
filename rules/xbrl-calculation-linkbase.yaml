@@ -1,5 +1,5 @@
 id: xbrl-calculation-linkbase
-version: 3
+version: 4
 description: 보고서가 계산 링크베이스에 선언한 합계는 세부 항목의 가중합과 같아야 한다.
 tier: A
 check: calculation_linkbase
@@ -9,6 +9,8 @@ source:
   url: https://www.xbrl.org/Specification/XBRL-2.1/REC-2003-12-31/XBRL-2.1-REC-2003-12-31+corrected-errata-2013-02-20.html
 valid_from: 2003-12-31
 valid_to: null
+confirmed_through: 2025
+confirmed_reports: [사업보고서]
 # 규격 2.1의 비교 방식은 항목이 많을 때 단순 반올림 차이도 불일치로 본다.
 # 그래서 관계의 뜻은 2.1을 따르고 허용 오차는 Calculations 1.1을 따른다.
 tolerance:

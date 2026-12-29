@@ -14,16 +14,19 @@ _TITLES = (
 )
 
 
+def report_kind(report: XbrlReport) -> Report | None:
+    compact = "".join((report.metadata.report_type or "").split())
+    return next((kind for pattern, kind in _TITLES if pattern.fullmatch(compact)), None)
+
+
 def not_applicable(report: XbrlReport, rule: Rule) -> Finding | None:
     """규칙의 applies_to.reports에 없는 보고서면 "검증 불가". 쓸 수 있는 보고서면 None."""
-    title = report.metadata.report_type
-    compact = "".join((title or "").split())
-    kind = next((kind for pattern, kind in _TITLES if pattern.fullmatch(compact)), None)
+    kind = report_kind(report)
     if kind in rule.applies_to.reports:
         return None
     if kind is None:
         # 종류를 모르면 그 보고서에서 확인한 적 없는 규칙을 쓰게 될 수 있다.
-        reason = f"보고서 종류를 알 수 없음: {title or '표시 없음'}"
+        reason = f"보고서 종류를 알 수 없음: {report.metadata.report_type or '표시 없음'}"
     else:
         reason = f"{kind}에는 적용하지 않는 규칙"
     return Finding(
