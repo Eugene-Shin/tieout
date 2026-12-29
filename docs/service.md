@@ -50,6 +50,14 @@
   INSERT INTO notice (title, body, link, shown_from, shown_until)
   VALUES ('2027년 2월 1일부터 이용약관이 바뀝니다.', '바뀌는 내용: …', '/terms', '2027-01-01 00:00+09', '2027-02-08 00:00+09');
   ```
+- 약관을 어긴 계정은 `account.suspended_until`에 끝나는 시각을 넣어 정지한다. 그때까지 새 검증, 파일 올리기, AI 분석을 거절하고, 저장된 결과를 보거나 계정을 지우는 것은 막지 않는다. 이미 맡긴 분석은 끝까지 한다. 지우고 다시 가입해도 정지는 이어진다. 약관 제12조에 따라 이유, 기간, 이의를 제기하는 방법을 그 계정에 알리는 `notice`를 함께 넣는다.
+  ```sql
+  UPDATE account SET suspended_until = now() + interval '30 days' WHERE id = '계정';
+  -- 풀기. 끝나는 시각이 같은 것이 한 정지다. 지웠거나 해제한 로그인에 남긴 것까지 함께 푼다.
+  WITH lifted AS (SELECT suspended_until AS until FROM account WHERE id = '계정'),
+       kept AS (UPDATE deleted_usage SET suspended_until = NULL FROM lifted WHERE suspended_until = until)
+  UPDATE account SET suspended_until = NULL FROM lifted WHERE suspended_until = until;
+  ```
 - `TIEOUT_DRAFT_ANALYSIS=true`이면 공시 전 파일도 이용자가 파일마다 동의할 때 AI로 분석한다. 파일은 `reader`에서 지우고, 뽑은 질문만 `worker`가 모델에 보낸다. 질문과 답은 `worker`의 메모리에만 있어 다시 띄우면 사라진다.
 - `TIEOUT_SERVER_LOCATION`에 서버가 있는 곳을 적는다(예: `호주 시드니`). 공시 전 파일을 올리기 전에 어디로 전송되는지 알리고, 확인란을 체크해야 올릴 수 있다. 서버를 옮기면 함께 바꾼다.
 - 받는 보고서를 줄이려면 `TIEOUT_REPORTS`에 받을 것만 쉼표로 적는다(`ANNUAL`, `HALF`, `Q1`, `Q3`). 적지 않으면 모두 받는다.

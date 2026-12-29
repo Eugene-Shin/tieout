@@ -1,6 +1,8 @@
 package tieout.usage;
 
 import java.time.Clock;
+import java.time.OffsetDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -13,6 +15,8 @@ import tieout.Problem;
 /** 계정이 오늘 쓴 검증과 AI 분석. 요청 기록에서 센다. */
 @Repository
 public class AccountUsage {
+
+    private static final DateTimeFormatter UNTIL = DateTimeFormatter.ofPattern("yyyy년 M월 d일 H시 m분");
 
     private final JdbcClient jdbc;
     private final Limits limits;
@@ -65,6 +69,7 @@ public class AccountUsage {
     @Transactional
     public Runnable takeModel(UUID account) {
         lock(account);
+        checkSuspension(account);
         Usage left = model(account);
         if (left.left() == 0) {
             throw new Problem(HttpStatus.TOO_MANY_REQUESTS,
@@ -97,14 +102,27 @@ public class AccountUsage {
                 .update();
     }
 
-    /** 검증을 이만큼 더 할 수 없으면 거절한다. */
+    /** 이용이 정지됐거나 검증을 이만큼 더 할 수 없으면 거절한다. */
     public void check(UUID account, int adding) {
+        checkSuspension(account);
         Usage left = code(account);
         if (left.left() < adding) {
             throw new Problem(HttpStatus.TOO_MANY_REQUESTS, left.left() == 0
                     ? "오늘 검증할 수 있는 " + left.limit() + "건을 모두 썼습니다. 내일 다시 이용해 주세요."
                     : "오늘은 " + left.left() + "건까지 더 검증할 수 있습니다.");
         }
+    }
+
+    /** 정지된 동안에도 저장된 결과를 보고 계정을 지울 수는 있다. */
+    private void checkSuspension(UUID account) {
+        jdbc.sql("SELECT suspended_until FROM account WHERE id = :account AND suspended_until > now()")
+                .param("account", account)
+                .query(OffsetDateTime.class)
+                .optional()
+                .ifPresent(until -> {
+                    throw new Problem(HttpStatus.FORBIDDEN, "이용이 정지된 계정입니다. "
+                            + until.atZoneSameInstant(Day.KST).format(UNTIL) + "까지 검증을 요청할 수 없습니다.");
+                });
     }
 
     public boolean exists(UUID account) {
@@ -125,11 +143,12 @@ public class AccountUsage {
                 .orElseThrow(() -> new Problem(HttpStatus.UNAUTHORIZED, "로그인이 끝났습니다. 다시 로그인해 주세요."));
     }
 
-    /** 계정을 만든다. 오늘 지운 계정에 연결됐던 로그인이면 그 계정이 쓴 만큼 이어서 센다. */
+    /** 계정을 만든다. 오늘 지운 계정에 연결됐던 로그인이면 그 계정이 쓴 만큼 이어서 세고, 정지됐던 로그인이면 정지도 잇는다. */
     public void open(UUID account, byte[] login) {
         jdbc.sql("""
-                INSERT INTO account (id, carried_on, carried, carried_model)
-                SELECT :account, d.today, coalesce(u.used, 0), coalesce(u.used_model, 0)
+                INSERT INTO account (id, carried_on, carried, carried_model, suspended_until)
+                SELECT :account, d.today, coalesce(u.used, 0), coalesce(u.used_model, 0),
+                       (SELECT max(suspended_until) FROM deleted_usage WHERE login_hash = :login)
                 FROM (SELECT (now() AT TIME ZONE 'Asia/Seoul')::date AS today) d
                 LEFT JOIN deleted_usage u ON u.day = d.today AND u.login_hash = :login
                 """)
@@ -138,11 +157,17 @@ public class AccountUsage {
                 .update();
     }
 
-    public void keep(byte[] login, Used used) {
+    /** 지우는 계정의 로그인에 오늘 쓴 수와 정지를 남긴다. */
+    public void keep(UUID account, byte[] login, Used used) {
         jdbc.sql("""
-                INSERT INTO deleted_usage VALUES (:login, (now() AT TIME ZONE 'Asia/Seoul')::date, :code, :model)
-                ON CONFLICT (login_hash, day) DO UPDATE SET used = excluded.used, used_model = excluded.used_model
+                INSERT INTO deleted_usage VALUES (:login, (now() AT TIME ZONE 'Asia/Seoul')::date, :code, :model,
+                    (SELECT suspended_until FROM account WHERE id = :account))
+                ON CONFLICT (login_hash, day) DO UPDATE SET
+                    used = greatest(deleted_usage.used, excluded.used),
+                    used_model = greatest(deleted_usage.used_model, excluded.used_model),
+                    suspended_until = greatest(deleted_usage.suspended_until, excluded.suspended_until)
                 """)
+                .param("account", account)
                 .param("login", login)
                 .param("code", used.code())
                 .param("model", used.model())
@@ -150,7 +175,10 @@ public class AccountUsage {
     }
 
     @Scheduled(cron = "0 5 0 * * *", zone = "Asia/Seoul")
-    void forgetDeleted() {
-        jdbc.sql("DELETE FROM deleted_usage WHERE day < (now() AT TIME ZONE 'Asia/Seoul')::date").update();
+    public void forgetDeleted() {
+        jdbc.sql("""
+                DELETE FROM deleted_usage WHERE day < (now() AT TIME ZONE 'Asia/Seoul')::date
+                    AND (suspended_until IS NULL OR suspended_until <= now())
+                """).update();
     }
 }

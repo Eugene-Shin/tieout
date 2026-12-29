@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { EFFECTIVE, EMAIL, OPERATOR } from "@/lib/operator";
+import { EFFECTIVE, EMAIL, OPERATOR, PHONE } from "@/lib/operator";
 
 export const metadata: Metadata = { title: "개인정보 처리방침" };
 
@@ -66,7 +66,7 @@ export default function Page() {
               <tr>
                 <th scope="row">접속</th>
                 <td>IP 주소를 알아볼 수 없게 바꾼 값, 방문 구분 쿠키, 계정 식별자를 알아볼 수 없게 바꾼 값</td>
-                <td>하루 이용 한도 적용, 한도를 피하려는 이용 방지</td>
+                <td>하루 이용 한도 적용, 한도를 피하려는 이용과 이용 정지를 피하려는 가입 방지</td>
                 <td>제15조제1항제6호 (정당한 이익)</td>
               </tr>
               <tr>
@@ -151,8 +151,8 @@ export default function Page() {
                 <td>로그아웃할 때까지. 이용하지 않으면 마지막으로 이용한 날부터 14일</td>
               </tr>
               <tr>
-                <th scope="row">한도를 피하는 이용을 막으려고 바꾼 계정 식별자</th>
-                <td>그날까지 (다음 날 0시 5분쯤 삭제)</td>
+                <th scope="row">한도나 이용 정지를 피하는 이용을 막으려고 바꾼 계정 식별자</th>
+                <td>그날까지 (다음 날 0시 5분쯤 삭제). 이용이 정지된 계정이면 정지가 끝날 때까지</td>
               </tr>
               <tr>
                 <th scope="row">IP 주소를 알아볼 수 없게 바꾼 값</th>
@@ -372,6 +372,7 @@ export default function Page() {
           <li>
             이메일: <a href={`mailto:${EMAIL}`}>{EMAIL}</a>
           </li>
+          {PHONE && <li>전화: {PHONE}</li>}
         </ul>
         <h2>11. 안전하게 지키는 방법</h2>
         <ul>

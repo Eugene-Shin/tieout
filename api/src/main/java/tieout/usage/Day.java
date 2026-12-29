@@ -8,7 +8,7 @@ import java.time.ZoneId;
 /** 한도를 세는 하루. 한국 시각 0시에 시작한다. */
 record Day(Instant start, Instant end) {
 
-    private static final ZoneId KST = ZoneId.of("Asia/Seoul");
+    static final ZoneId KST = ZoneId.of("Asia/Seoul");
 
     static Day today(Clock clock) {
         LocalDate date = LocalDate.ofInstant(clock.instant(), KST);
