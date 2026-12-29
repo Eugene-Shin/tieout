@@ -9,6 +9,8 @@ import type { Result } from "@/lib/result";
 import { useGet } from "@/lib/useGet";
 
 interface Asked {
+  /** 앱의 설명 문서 주소. */
+  app: string;
   appHost: string;
   /** 앱이 스스로 적은 이름. */
   appName: string;
@@ -70,6 +72,7 @@ export default function Page() {
             >
               <p style={{ wordBreak: "keep-all" }}>
                 <b>{data.appHost}</b>의 앱({data.appName})이 요청한 검증입니다. 직접 요청한 것이 아니면 올리지 마세요.
+                <small className="address">{data.app}</small>
               </p>
               <p style={{ wordBreak: "keep-all" }}>
                 이 링크는 한 번만 쓸 수 있습니다. 앱이 볼 결과는 서버의 메모리에만 30분 동안 두었다가 지웁니다.

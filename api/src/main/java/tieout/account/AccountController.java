@@ -105,9 +105,15 @@ class AccountController {
     }
 
     @DeleteMapping("/api/account/logins/{provider}")
-    Unlinked disconnect(@AuthenticationPrincipal UUID account, @PathVariable Provider provider) {
-        return new Unlinked(unlinker.unlink(List.of(accounts.disconnect(account, provider)
+    Unlinked disconnect(@AuthenticationPrincipal UUID account, @PathVariable Provider provider,
+            HttpServletRequest request) {
+        Accounts.Removed removed = accounts.disconnect(account, provider)
                 .orElseThrow(() -> new Problem(HttpStatus.CONFLICT,
-                        "하나 남은 로그인은 해제할 수 없습니다. 다른 로그인을 먼저 연결해 주세요.")))));
+                        "하나 남은 로그인은 해제할 수 없습니다. 다른 로그인을 먼저 연결해 주세요."));
+        // 빼앗긴 로그인을 해제하는 것일 수 있으니 그 로그인으로 들어온 다른 브라우저도 내보낸다.
+        String mine = request.getSession().getId();
+        sessions.findByPrincipalName(account.toString()).keySet().stream()
+                .filter(id -> !id.equals(mine)).forEach(sessions::deleteById);
+        return new Unlinked(unlinker.unlink(List.of(removed)));
     }
 }

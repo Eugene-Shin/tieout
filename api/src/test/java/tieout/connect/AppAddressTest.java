@@ -73,12 +73,26 @@ class AppAddressTest {
             inside.incrementAndGet();
             exchange.sendResponseHeaders(200, -1);
         });
+        server.createContext("/text", exchange -> {
+            exchange.getResponseHeaders().add("Content-Type", "text/plain; charset=utf-8");
+            exchange.sendResponseHeaders(200, 0);
+            exchange.getResponseBody().write('{');
+            exchange.close();
+        });
+        server.createContext("/json", exchange -> {
+            exchange.getResponseHeaders().add("Content-Type", "application/json; charset=utf-8");
+            exchange.sendResponseHeaders(200, 0);
+            exchange.getResponseBody().write('{');
+            exchange.close();
+        });
         server.createContext("/large", exchange -> {
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
             exchange.sendResponseHeaders(200, 0);
             exchange.getResponseBody().write(new byte[20_000]);
             exchange.close();
         });
         server.createContext("/slow", exchange -> {
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
             exchange.sendResponseHeaders(200, 0);
             try (var body = exchange.getResponseBody()) {
                 for (int i = 0; i < 50; i++) {
@@ -94,7 +108,9 @@ class AppAddressTest {
             server.setExecutor(threads);
             server.start();
             AppDocuments documents = new AppDocuments(new SystemDefaultDnsResolver(), Duration.ofMillis(500));
-            for (String path : new String[] {"/moved", "/large", "/slow"}) {
+            URI json = URI.create("http://localhost:" + server.getAddress().getPort() + "/json");
+            assertThat(documents.fetch(json)).containsExactly('{');
+            for (String path : new String[] {"/moved", "/text", "/large", "/slow"}) {
                 URI uri = URI.create("http://localhost:" + server.getAddress().getPort() + path);
                 long start = System.nanoTime();
                 assertThatThrownBy(() -> documents.fetch(uri)).as(path).isInstanceOf(IOException.class);

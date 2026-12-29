@@ -35,17 +35,18 @@ class DraftController {
     /**
      * 누가 부탁한 링크인지.
      *
+     * @param app 앱의 설명 문서 주소
      * @param appHost 앱의 설명 문서가 있는 곳
      * @param appName 앱이 스스로 적은 이름
      */
-    record Asked(String appHost, String appName, Instant expires) {
+    record Asked(String app, String appHost, String appName, Instant expires) {
     }
 
     @GetMapping("/api/drafts/{id}")
     Asked asked(@AuthenticationPrincipal UUID account, @PathVariable UUID id) {
         Draft draft = drafts.find(account, id).filter(found -> found.state() == State.WAITING)
                 .orElseThrow(Drafts::ended);
-        return new Asked(URI.create(draft.app()).getHost(), draft.appName(), draft.expires());
+        return new Asked(draft.app(), URI.create(draft.app()).getHost(), draft.appName(), draft.expires());
     }
 
     /** 올린 사람에게는 늘 모든 결과를 돌려준다. detailed는 앱에도 그렇게 할지다. */

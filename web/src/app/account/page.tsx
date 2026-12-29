@@ -4,9 +4,10 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useSession } from "@/components/SessionProvider";
 import { loginHref, PROVIDER_NAMES } from "@/components/SocialButton";
-import { type App, call, messageOf, type Provider } from "@/lib/api";
+import { type App, call, messageOf, type Provider, type Scope } from "@/lib/api";
 import { useGet } from "@/lib/useGet";
 
+const SCOPES: Record<Scope, string> = { read: "결과 보기", verify: "검증 실행", draft: "공시 전 파일 검증" };
 const LOGIN_ERRORS: Record<string, string> = {
   taken: "다른 Tieout 계정에 연결된 로그인입니다.",
   duplicate: "이 서비스의 다른 계정이 이미 연결되어 있습니다. 먼저 해제해 주세요.",
@@ -116,6 +117,8 @@ export default function Page() {
               <span>
                 {app.host}
                 <small>{app.name}</small>
+                <small className="address">{app.id}</small>
+                <small>허용한 일: {app.scopes.map((scope) => SCOPES[scope]).join(", ")}</small>
               </span>
               <button type="button" className="button" disabled={busy} aria-label={`${app.host} 연결 해제`} onClick={() => removeApp(app.id)}>
                 해제

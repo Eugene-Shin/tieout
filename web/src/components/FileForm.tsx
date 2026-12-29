@@ -69,7 +69,10 @@ export function FileForm({ path, onDone, options, children }: { path: string; on
           <b>검증 후 즉시 삭제.</b> 로그에 남기지 않고 AI에 보내지 않음.
         </dd>
       </dl>
-      {options}
+      {/* 보내는 동안 고치면 보낸 것과 화면이 달라진다. */}
+      <fieldset className="plain" disabled={sending}>
+        {options}
+      </fieldset>
       <button type="submit" className="primary" disabled={sending}>
         {sending ? "검증 중" : "검증하기"}
       </button>

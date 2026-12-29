@@ -37,7 +37,9 @@ final class HashedAuthorizations implements OAuth2AuthorizationService {
 
     @Override
     public void save(OAuth2Authorization authorization) {
-        OAuth2Authorization hashed = replace(authorization, HashedAuthorizations::hash);
+        OAuth2Authorization hashed = replace(authorization,
+                // 저장된 것을 읽어 고친 뒤 다시 저장할 때는 이미 해시다.
+                value -> value.startsWith(MARK) ? value : hash(value));
         OAuth2Authorization.Token<OAuth2RefreshToken> refresh = hashed.getRefreshToken();
         if (refresh != null) {
             jdbc.sql("""
@@ -66,10 +68,6 @@ final class HashedAuthorizations implements OAuth2AuthorizationService {
     public OAuth2Authorization findByToken(String token, OAuth2TokenType type) {
         if (type != null && OAuth2ParameterNames.STATE.equals(type.getValue())) {
             return stored.findByToken(token, type);
-        }
-        if (token.startsWith(MARK)) {
-            // 저장된 해시를 그대로 내밀어도 받지 않는다.
-            return null;
         }
         String hashed = hash(token);
         // 같은 코드나 갱신 토큰을 동시에 내밀면 하나씩 본다. TokenTransaction이 끝날 때까지 잡고 있다.
@@ -127,10 +125,8 @@ final class HashedAuthorizations implements OAuth2AuthorizationService {
         return to.build();
     }
 
+    /** 저장된 해시를 토큰이라고 내밀면 한 번 더 바뀌어 맞지 않는다. */
     static String hash(String value) {
-        if (value.startsWith(MARK)) {
-            return value;
-        }
         try {
             // 발급하는 값이 768비트의 난수라 소금이나 느린 해시가 필요 없다.
             return MARK + HexFormat.of().formatHex(

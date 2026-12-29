@@ -11,12 +11,12 @@
 # TIEOUT_DOMAIN에 도메인을 넣으면 인증서를 스스로 받는다.
 {$TIEOUT_DOMAIN} {
 	header Strict-Transport-Security "max-age=31536000"
-	# 공시 전 파일 두 개(30MB씩)까지. 나머지 요청은 작다.
-	@upload path /api/uploads
+	# 공시 전 파일을 모두 합해 60MB까지. 나머지 요청은 작다.
+	@upload path /api/uploads /api/drafts/*
 	request_body @upload {
 		max_size 62MB
 	}
-	@small not path /api/uploads
+	@small not path /api/uploads /api/drafts/*
 	request_body @small {
 		max_size 1MB
 	}

@@ -2,11 +2,13 @@ package tieout.connect;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.Objects;
 import org.springframework.http.HttpHeaders;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
+import org.springframework.security.oauth2.core.OAuth2ErrorCodes;
 import org.springframework.security.oauth2.server.authorization.authentication.OAuth2AuthorizationCodeRequestAuthenticationException;
 import org.springframework.security.oauth2.server.authorization.authentication.OAuth2AuthorizationCodeRequestAuthenticationToken;
 import org.springframework.security.web.authentication.AuthenticationFailureHandler;
@@ -36,12 +38,21 @@ record ConnectReplies(String issuer) implements AuthenticationSuccessHandler, Au
         if (exception instanceof OAuth2AuthorizationCodeRequestAuthenticationException failure) {
             var asked = failure.getAuthorizationCodeRequestAuthentication();
             // 확인하지 못한 주소이면 비어 있다.
-            if (asked != null && asked.getRedirectUri() != null) {
+            if (asked != null && asked.getRedirectUri() != null && isSafe(asked.getRedirectUri(), failure)) {
                 reply(response, asked, "error", failure.getError().getErrorCode());
                 return;
             }
         }
         redirect(response, PROBLEM_PAGE + "request");
+    }
+
+    /**
+     * 누구나 앱을 만들 수 있어, 묻지도 않고 앱의 사이트로 보내면 우리 주소가 가짜 화면으로 가는 길이 된다
+     * (RFC 9700 4.11.2). 이용자가 취소했거나 이용자의 컴퓨터에서 도는 앱일 때만 돌려보낸다.
+     */
+    private static boolean isSafe(String redirect, OAuth2AuthorizationCodeRequestAuthenticationException failure) {
+        return OAuth2ErrorCodes.ACCESS_DENIED.equals(failure.getError().getErrorCode())
+                || Apps.isLoopback(URI.create(redirect));
     }
 
     private void reply(HttpServletResponse response, OAuth2AuthorizationCodeRequestAuthenticationToken request,

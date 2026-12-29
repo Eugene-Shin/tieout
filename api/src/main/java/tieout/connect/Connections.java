@@ -24,8 +24,9 @@ public class Connections {
      *
      * @param name 앱이 스스로 적은 이름
      * @param host 앱의 설명 문서가 있는 곳
+     * @param scopes 지금 허락된 모든 권한. 다시 연결하며 줄여도 앞서 한 연결은 남는다.
      */
-    record Connection(String id, String name, String host, Instant connectedAt) {
+    record Connection(String id, String name, String host, Instant connectedAt, List<String> scopes) {
     }
 
     /** 어느 앱이 어느 계정으로 무엇을 할 수 있는지. appName은 앱이 스스로 적은 이름이다. */
@@ -50,14 +51,20 @@ public class Connections {
     List<Connection> of(UUID account) {
         return jdbc.sql("""
                 SELECT c.id, c.name, substring(c.id FROM 'https://([^/]+)') AS host,
-                       min(o.created_at) AS connected_at
+                       min(o.created_at) AS connected_at,
+                       string_agg(o.access_token_scopes, ',') AS scopes
                 FROM oauth2_authorization o JOIN connected_app c ON c.id = o.registered_client_id
                 WHERE o.principal_name = :account AND o.refresh_token_expires_at > now()
                   AND NOT (o.refresh_token_metadata::jsonb -> 'metadata.token.invalidated')::boolean
                 GROUP BY c.id ORDER BY connected_at
                 """)
                 .param("account", account.toString())
-                .query(Connection.class)
+                .query((row, number) -> {
+                    List<String> granted = List.of(row.getString("scopes").split(","));
+                    return new Connection(row.getString("id"), row.getString("name"), row.getString("host"),
+                            row.getTimestamp("connected_at").toInstant(),
+                            ConnectConfig.SCOPES.stream().filter(granted::contains).toList());
+                })
                 .list();
     }
 

@@ -160,6 +160,21 @@ class LoginApiTest {
     }
 
     @Test
+    void disconnectingALoginSignsOutOtherBrowsers() throws Exception {
+        signUp("naver", user);
+        login("kakao", user, "?connect");
+        Cookie mine = session;
+        session = null;
+        login("naver", user, "");
+        Cookie other = session;
+        session = mine;
+        assertThat(send(mvc.delete().uri("/api/account/logins/NAVER").with(csrf())).getStatus()).isEqualTo(200);
+        assertThat(sessionBody()).contains("KAKAO");
+        session = other;
+        assertThat(sessionBody()).contains("\"logins\":null");
+    }
+
+    @Test
     void deletingAnAccountSignsOutEveryBrowser() throws Exception {
         signUp("naver", user);
         Cookie first = session;

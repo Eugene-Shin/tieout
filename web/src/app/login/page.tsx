@@ -12,8 +12,8 @@ export default function Page() {
   const query = useSearchParams();
   const { session, unavailable, refresh } = useSession();
   const wanted = query.get("next") ?? "/";
-  // 다른 사이트로 보내지 않는다.
-  const next = /^\/(?![/\\])/.test(wanted) ? wanted : "/";
+  // 다른 사이트로 보내지 않는다. 브라우저는 주소 속의 탭과 줄바꿈을 지우고 읽는다.
+  const next = /^\/(?![/\\])[^\\\p{Cc}]*$/u.test(wanted) ? wanted : "/";
   const intent = useIntentKind();
   const [problem, setProblem] = useState(query.get("error") ? "로그인하지 못했습니다. 다시 시도해 주세요." : "");
   const [creating, setCreating] = useState(false);
