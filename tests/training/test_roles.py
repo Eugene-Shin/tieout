@@ -92,6 +92,9 @@ def test_the_reward_function_records_and_reports_each_role(tmp_path: Path) -> No
         (3, "항목 매핑", "1", 1),
     ]
     assert metrics["형식 맞음"] == 0.75
+    # 두 매핑 문제 모두 짝이 있고, 놓친 답은 없다.
+    assert metrics["짝 있는 매핑"] == 0.5
+    assert metrics["놓친 매핑"] == 0.0
     means = role_means(metrics, prefix="")
     assert means == {Role.CAUSE: 0.5, Role.MAPPING: 0.0}
 

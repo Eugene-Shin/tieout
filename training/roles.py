@@ -98,7 +98,7 @@ def _grade_mapping(problem: str, content: str) -> Graded:
     return Graded(
         result.reward / MAX_REWARD[Role.MAPPING],
         result.correct,
-        asdict(result) | {"group": str(parsed.kind)},
+        asdict(result) | {"group": str(parsed.kind), "has_match": parsed.match is not None},
     )
 
 
@@ -160,6 +160,9 @@ class MixedReward:
                 log_metric(f"보상 합/{r}", sum(g.reward for g in mine) / size)
                 log_metric(f"수/{r}", len(mine) / size)
             log_metric("형식 맞음", mean(bool(g.record["well_formed"]) for g in graded))
+            # 짝이 있는 매핑 문제에서 "해당 없음"을 고른 비율을 평가마다 보려고 둘 다 남긴다.
+            log_metric("짝 있는 매핑", sum(bool(g.record.get("has_match")) for g in graded) / size)
+            log_metric("놓친 매핑", sum(bool(g.record.get("missed")) for g in graded) / size)
         return [g.reward for g in graded]
 
 
