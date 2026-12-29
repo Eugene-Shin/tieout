@@ -11,7 +11,7 @@ export const ANONYMOUS: Session = {
   providers: ["NAVER", "KAKAO", "GOOGLE"],
   pending: null,
   modelReady: true,
-  reports: ["ANNUAL"],
+  reports: ["ANNUAL", "HALF", "Q1", "Q3"],
   code: USAGE,
   model: null,
 };

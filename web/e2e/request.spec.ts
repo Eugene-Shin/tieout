@@ -35,6 +35,21 @@ test("접수번호가 짧으면 보내지 않고, 서버가 거절하면 이유�
   await expect(page.getByText("오늘 검증할 수 있는 건수를 모두 썼습니다.")).toBeVisible();
 });
 
+test("1분기, 반기, 3분기보고서도 올해 것까지 고른다", async ({ page, api }) => {
+  await page.clock.setFixedTime("2026-12-29T03:00:00Z");
+  api.on("POST /api/verifications", () => problem(422, "공시를 찾을 수 없습니다."));
+  await page.goto("/");
+  const report = page.locator("select").nth(1);
+  await expect(report.locator("option")).toHaveText(["사업보고서", "1분기보고서", "반기보고서", "3분기보고서"]);
+  await expect(page.locator("select").first().locator("option").first()).toHaveText("2025");
+  await page.getByRole("combobox", { name: "회사명" }).fill("예시전자");
+  await report.selectOption("HALF");
+  await page.locator("select").first().selectOption("2026");
+  await page.getByRole("button", { name: "검증하기" }).click();
+  await expect(page.getByText("공시를 찾을 수 없습니다.")).toBeVisible();
+  expect(api.sent[0]!.body).toMatchObject({ company: "예시전자", year: 2026, report: "HALF" });
+});
+
 test("여러 건은 로그인한 뒤에 이어서 등록한다", async ({ page, api }) => {
   api.on("POST /api/verifications/batch", () => undefined).on("GET /api/verifications", () => ({ items: [], total: 0, size: 20 }));
   await page.goto("/?tab=many");

@@ -66,7 +66,8 @@ function Modes({ mode, onSelect }: { mode: Mode; onSelect: (mode: Mode) => void 
 /** 어느 해의 어느 보고서인지. */
 function usePeriod(thisYear: number) {
   const { session } = useSession();
-  const reports = session?.reports ?? ["ANNUAL"];
+  const open = session?.reports ?? ["ANNUAL"];
+  const reports = (Object.keys(REPORT_NAMES) as ReportType[]).filter((value) => open.includes(value));
   const [year, setYear] = useState(thisYear - 1);
   const [report, setReport] = useState<ReportType>("ANNUAL");
   // 올해 사업보고서는 내년에 나온다.

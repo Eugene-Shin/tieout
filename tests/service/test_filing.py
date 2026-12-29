@@ -114,9 +114,14 @@ def test_the_legal_form_is_left_out_of_the_company_name(tmp_path: Path, name: st
     assert fetch(dart, RCEPT_NO).company == "예시전자"
 
 
-def test_a_report_not_yet_opened_is_refused(tmp_path: Path) -> None:
+def test_a_report_not_yet_opened_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     dart = FakeDart(tmp_path)
     dart.code, dart.name = "11012", "반기보고서"
+    dart.available = {ReportCode.HALF}
+    assert fetch(dart, RCEPT_NO).title == "반기보고서"
+    monkeypatch.setenv("TIEOUT_REPORTS", "ANNUAL")
     with pytest.raises(FetchFailed, match="지금은 사업보고서만"):
         fetch(dart, RCEPT_NO)
 

@@ -38,8 +38,9 @@ _LEGAL_FORM = re.compile(r"\(주\)|㈜|주식회사")
 
 
 def open_reports() -> list[str]:
-    """지금 받는 보고서. 반기와 분기는 오탐을 확인한 뒤에 연다. API 서버의 설정과 같아야 한다."""
-    names = [name.strip() for name in os.environ.get("TIEOUT_REPORTS", "ANNUAL").split(",")]
+    """지금 받는 보고서. 적지 않으면 모두 받는다. API 서버의 설정과 같아야 한다."""
+    listed = os.environ.get("TIEOUT_REPORTS") or ",".join(_TITLES)
+    names = [name.strip() for name in listed.split(",")]
     if unknown := [name for name in names if name not in _TITLES]:
         raise ValueError(f"TIEOUT_REPORTS에 모르는 보고서가 있다: {', '.join(unknown)}")
     return names

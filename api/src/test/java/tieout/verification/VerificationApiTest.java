@@ -63,10 +63,10 @@ class VerificationApiTest {
 
     @Test
     void aReportNotYetOpenedIsRefused() {
-        assertThat(post("{\"company\":\"예시전자\",\"year\":2025,\"report\":\"HALF\"}"))
-                .hasStatus(422).bodyText().contains("지금은 사업보고서만");
+        assertThat(post("{\"company\":\"예시전자\",\"year\":2025,\"report\":\"Q1\"}"))
+                .hasStatus(422).bodyText().contains("지금은 사업보고서, 반기보고서만");
         assertThat(mvc.get().uri("/api/session")).bodyJson().extractingPath("$.reports").asArray()
-                .containsExactly("ANNUAL");
+                .containsExactlyInAnyOrder("ANNUAL", "HALF");
     }
 
     @Test

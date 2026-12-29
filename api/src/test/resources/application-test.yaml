@@ -4,6 +4,7 @@ spring:
     username: ${TIEOUT_TEST_DB_USER:postgres}
     password: ${TIEOUT_TEST_DB_PASSWORD:}
 tieout:
+  reports: ANNUAL,HALF
   anonymous-daily: 1000
   address-daily: 1000
   model:
