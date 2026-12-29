@@ -1,0 +1,7 @@
+spring:
+  datasource:
+    url: ${TIEOUT_TEST_DB_URL:jdbc:postgresql://localhost:5432/tieout_test}
+    username: ${TIEOUT_TEST_DB_USER:postgres}
+    password: ${TIEOUT_TEST_DB_PASSWORD:}
+tieout:
+  anonymous-daily: 1000

@@ -1,0 +1,47 @@
+spring:
+  application:
+    name: tieout-api
+  datasource:
+    url: ${TIEOUT_DB_URL:jdbc:postgresql://localhost:5432/tieout}
+    username: ${TIEOUT_DB_USER:tieout}
+    password: ${TIEOUT_DB_PASSWORD:}
+  flyway:
+    placeholders:
+      # 워커가 접속하는 DB 사용자. 계정과 세션 표에는 권한이 없다.
+      worker: ${TIEOUT_WORKER_DB_USER:tieout_worker}
+  mvc:
+    problemdetails:
+      enabled: true
+  threads:
+    virtual:
+      enabled: true
+
+server:
+  port: ${PORT:8080}
+  # 프록시 뒤에서만 띄운다. 프록시가 보낸 X-Forwarded-*로 주소와 https 여부를 안다.
+  forward-headers-strategy: native
+  error:
+    include-message: never
+    include-stacktrace: never
+  max-http-request-header-size: 16KB
+  servlet:
+    session:
+      cookie:
+        name: tieout
+        http-only: true
+        same-site: lax
+        secure: ${TIEOUT_SECURE_COOKIE:true}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+
+tieout:
+  # 로그인하지 않은 사람이 한 주소에서 하루에 걸 수 있는 검증의 수. 하루는 한국 시각 0시에 바뀐다.
+  anonymous-daily: ${TIEOUT_ANONYMOUS_DAILY:20}
+  # 서비스 전체에서 하루에 받는 검증의 수. 한 건에 OpenDART를 4번쯤 부르고, 워커의 하루 한도는 18,000번이다.
+  total-daily: ${TIEOUT_TOTAL_DAILY:4000}
+  # 기다리는 검증이 이만큼 쌓이면 새로 받지 않는다.
+  max-queued: ${TIEOUT_MAX_QUEUED:500}
