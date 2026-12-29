@@ -1,9 +1,24 @@
+{
+	servers {
+		timeouts {
+			# 본문을 아주 천천히 보내 자리를 차지하지 못하게 한다.
+			read_header 10s
+			read_body 2m
+		}
+	}
+}
+
 # TIEOUT_DOMAIN에 도메인을 넣으면 인증서를 스스로 받는다.
 {$TIEOUT_DOMAIN} {
 	header Strict-Transport-Security "max-age=31536000"
-	request_body {
-		# 공시 전 파일 두 개(30MB씩)까지.
+	# 공시 전 파일 두 개(30MB씩)까지. 나머지 요청은 작다.
+	@upload path /api/uploads
+	request_body @upload {
 		max_size 62MB
+	}
+	@small not path /api/uploads
+	request_body @small {
+		max_size 1MB
 	}
 	# 여기에 없는 백엔드 주소(/actuator 등)는 밖에서 열리지 않는다.
 	@api path /api/* /oauth2/* /login/oauth2/* /mcp /.well-known/oauth-*

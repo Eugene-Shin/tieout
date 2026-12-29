@@ -56,7 +56,8 @@ services:
     networks: [public, front, data, upload]
     depends_on:
       db: {condition: service_healthy}
-    mem_limit: 1g
+    # 공시 전 파일을 네 건까지 메모리에 둔다(UploadGate).
+    mem_limit: 1536m
 
   worker:
     <<: *hardened

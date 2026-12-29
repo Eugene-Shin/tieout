@@ -1,10 +1,9 @@
 package tieout.upload;
 
-import java.io.ByteArrayOutputStream;
-import java.io.IOException;
+import java.io.InputStream;
 import java.time.Duration;
-import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.http.client.ClientHttpRequestFactoryBuilder;
 import org.springframework.boot.http.client.HttpClientSettings;
@@ -34,26 +33,29 @@ class Reader {
     }
 
     /** 결과 JSON을 그대로 돌려준다. */
-    String verify(List<MultipartFile> files) throws IOException {
-        ByteArrayOutputStream body = new ByteArrayOutputStream();
-        List<String> sizes = new ArrayList<>();
-        for (MultipartFile file : files) {
-            body.writeBytes(file.getBytes());
-            sizes.add(String.valueOf(file.getSize()));
-        }
-        JsonNode answer = ask(body.toByteArray(), String.join(",", sizes));
+    String verify(List<MultipartFile> files) {
+        JsonNode answer = ask(files);
         if (answer.hasNonNull("failure")) {
             throw new Problem(HttpStatus.UNPROCESSABLE_CONTENT, answer.get("failure").asString());
         }
         return answer.get("result").toString();
     }
 
-    private JsonNode ask(byte[] body, String sizes) {
+    private JsonNode ask(List<MultipartFile> files) {
         try {
             return http.post().uri("/verify")
                     .contentType(MediaType.APPLICATION_OCTET_STREAM)
-                    .header("X-Sizes", sizes)
-                    .body(body)
+                    .contentLength(files.stream().mapToLong(MultipartFile::getSize).sum())
+                    .header("X-Sizes", files.stream().map(file -> String.valueOf(file.getSize()))
+                            .collect(Collectors.joining(",")))
+                    // 파일을 이어 붙인 사본을 메모리에 더 만들지 않고 바로 흘려보낸다.
+                    .body(out -> {
+                        for (MultipartFile file : files) {
+                            try (InputStream in = file.getInputStream()) {
+                                in.transferTo(out);
+                            }
+                        }
+                    })
                     .retrieve()
                     .body(JsonNode.class);
         } catch (RestClientException e) {

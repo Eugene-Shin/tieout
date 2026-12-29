@@ -77,7 +77,7 @@ public class VerificationService {
 
     /** AI 분석을 맡길 수 없는 까닭. 맡길 수 있으면 null. */
     private String modelRefusal(UUID account) {
-        if (!budget.isOpen()) {
+        if (!budget.isOpenForNext()) {
             return "지금은 AI 분석을 이용할 수 없습니다. 코드로 검증한 결과만 보여 드립니다.";
         }
         Usage left = usage.model(account);

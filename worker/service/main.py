@@ -11,7 +11,7 @@ import sys
 import threading
 import time
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from datetime import UTC, date, datetime
 from functools import partial
 from pathlib import Path
@@ -82,7 +82,7 @@ class Worker:
         except VerificationFailed as error:
             logger.warning("%s %s: %s", request.id, stage, error)
             message = _UNREADABLE if error.reason is Reason.UNREADABLE else _CRASHED
-            self._give_up(stage, request, message)
+            self._give_up(stage, request, message, error.model_seconds)
         except Exception as error:
             # 원래 메시지에는 공시의 내용이나 요청 주소가 섞일 수 있어 종류만 남긴다.
             logger.error("%s %s: %s", request.id, stage, type(error).__name__)
@@ -106,11 +106,13 @@ class Worker:
             done.set()
             thread.join()
 
-    def _give_up(self, stage: str, request: Request, message: str) -> None:
+    def _give_up(
+        self, stage: str, request: Request, message: str, model_seconds: float = 0
+    ) -> None:
         if stage == "CODE":
             self._store.fail(request, message)
         else:
-            self._store.finish_model(request, None, 0, _MODEL_FAILED)
+            self._store.finish_model(request, None, model_seconds, _MODEL_FAILED)
 
     def _code(self, request: Request) -> None:
         rcept_no, title = request.rcept_no, None
@@ -242,20 +244,23 @@ def main() -> int:
 
 
 def _keep_running(job: Callable[[], None], stop: threading.Event) -> None:
-    """DB 연결이 끊기면 다시 잇는다."""
+    """DB 연결이 끊기거나 뜻밖의 오류가 나면 다시 시작한다."""
     while not stop.is_set():
         try:
             job()
-        except psycopg.Error as error:
-            logger.warning("DB 오류, 다시 연결: %s", type(error).__name__)
+        except Exception as error:
+            # 잡지 않으면 이 스레드만 조용히 사라진다. 메시지에는 접속 정보가 섞일 수 있다.
+            logger.warning("멈춰서 다시 시작: %s", type(error).__name__)
             stop.wait(_RECONNECT_SECONDS)
 
 
 def delete_old(cache: Path, before: float) -> None:
     """받아 둔 공시 원본을 오래되면 지운다. 다시 필요하면 다시 받는다."""
     for path in cache.rglob("*"):
-        if path.is_file() and path.stat().st_mtime < before:
-            path.unlink(missing_ok=True)
+        # 보는 사이에 다른 스레드가 쓰던 임시 파일이 없어질 수 있다.
+        with suppress(FileNotFoundError):
+            if path.is_file() and path.stat().st_mtime < before:
+                path.unlink()
 
 
 if __name__ == "__main__":

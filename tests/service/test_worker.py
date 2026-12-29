@@ -1,4 +1,6 @@
+import threading
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -9,6 +11,7 @@ import pytest
 
 from tests.service.test_filing import RCEPT_NO, TODAY, FakeDart, listed
 from worker.collectors.opendart import Corp, DartError
+from worker.service import main
 from worker.service.main import Worker, engine_digest
 from worker.service.sandbox import Job, Outcome, Reason, VerificationFailed
 from worker.service.store import MAX_ATTEMPTS, Store
@@ -197,9 +200,12 @@ def test_one_account_uses_the_model_once_at_a_time(service: Service) -> None:
     accounts = [uuid4(), uuid4()]
     for account in accounts:
         service.admin.execute("INSERT INTO account VALUES (%s, now(), 0, 0)", (account,))
-    mine = [service.add(with_model=True, account=accounts[0]) for _ in range(2)]
-    theirs = service.add(with_model=True, account=accounts[1])
-    service.admin.execute("UPDATE request SET stage = 'MODEL'")
+    mine = [
+        service.add(with_model=True, account=accounts[0], rcept_no=f"2026039900000{number}")
+        for number in range(2)
+    ]
+    theirs = service.add(with_model=True, account=accounts[1], rcept_no="20260399000002")
+    service.admin.execute("UPDATE request SET stage = 'MODEL', corp_code = NULL")
     claimed = [service.store.claim("MODEL") for _ in range(3)]
     assert [request and request.id for request in claimed] == [mine[0], theirs, None]
     first = claimed[0]
@@ -208,6 +214,71 @@ def test_one_account_uses_the_model_once_at_a_time(service: Service) -> None:
     second = service.store.claim("MODEL")
     assert second is not None
     assert second.id == mine[1]
+
+
+def test_the_same_filing_is_not_verified_twice_at_the_same_time(service: Service) -> None:
+    first, second = service.add(), service.add()
+    same_company = [service.add(rcept_no=None, turn=1) for _ in range(2)]
+    other = service.add(rcept_no="20260399999999", turn=2)
+    # 회사와 연도로 찾는 두 요청은 앞의 것과 다른 회사다.
+    service.admin.execute(
+        "UPDATE request SET corp_code = '00000002' WHERE id = ANY(%s)", (same_company,)
+    )
+    service.admin.execute("UPDATE request SET corp_code = NULL WHERE id = %s", (other,))
+    claimed = [service.store.claim("CODE") for _ in range(4)]
+    assert [request and request.id for request in claimed] == [first, same_company[0], other, None]
+    assert claimed[0] is not None
+    service.store.fail(claimed[0], "실패")
+    again = service.store.claim("CODE")
+    assert again is not None
+    assert again.id == second
+
+
+def test_many_workers_never_take_the_same_request(service: Service, dsn: str) -> None:
+    accounts = [uuid4() for _ in range(5)]
+    for account in accounts:
+        service.admin.execute("INSERT INTO account VALUES (%s, now(), 0, 0)", (account,))
+    for number in range(40):
+        service.add(rcept_no=f"{20260399000000 + number}", account=accounts[number % 5])
+    service.admin.execute("UPDATE request SET corp_code = NULL")
+
+    def take_all(stage: str) -> list[UUID]:
+        with Store(dsn) as store:
+            start.wait()
+            taken = []
+            while request := store.claim(stage):
+                taken.append(request.id)
+            return taken
+
+    for stage, expected in (("CODE", 40), ("MODEL", 5)):
+        # 모델 단계는 계정마다 하나씩만 나간다.
+        service.admin.execute("UPDATE request SET stage = %s, state = 'QUEUED'", (stage,))
+        start = threading.Barrier(8)
+        with ThreadPoolExecutor(8) as pool:
+            taken = [n for part in pool.map(take_all, [stage] * 8) for n in part]
+        assert len(taken) == len(set(taken)) == expected
+
+
+def test_gpu_time_is_counted_when_the_model_stage_dies(service: Service) -> None:
+    service.add(with_model=True)
+    service.worker.run_one("CODE")
+    service.verifier.error = VerificationFailed(Reason.CRASHED, "시간 초과", 3600)
+    service.worker.run_one("MODEL")
+    assert service.admin.execute("SELECT seconds FROM model_usage").fetchall() == [(3600,)]
+
+
+def test_a_thread_starts_again_after_any_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(main, "_RECONNECT_SECONDS", 0)
+    stop, runs = threading.Event(), []
+
+    def job() -> None:
+        runs.append(1)
+        if len(runs) == 3:
+            stop.set()
+        raise OSError
+
+    main._keep_running(job, stop)
+    assert len(runs) == 3
 
 
 def test_the_worker_fills_companies_and_rules(service: Service) -> None:
