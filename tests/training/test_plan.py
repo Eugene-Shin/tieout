@@ -9,7 +9,7 @@ import yaml
 from tests.training.samples import broken, clean
 from tests.training.test_mapping_reward import problem
 from training.mapping import save_mapping
-from training.plan import Plan, decide, easy_causes, long_problems, main, refine
+from training.plan import Plan, decide, describe, easy_causes, long_problems, main, refine
 from training.problem import Cause, Problem, save_problems
 
 
@@ -65,6 +65,39 @@ def test_every_finished_answer_fits_under_the_answer_length(tmp_path: Path) -> N
 def test_many_unfinished_answers_raise_a_warning(tmp_path: Path) -> None:
     plan = decide(runs(tmp_path, summary(finished=0.9)), train(), 120)
     assert any("되풀이" in warning for warning in plan.warnings)
+
+
+def test_switching_models_is_its_own_line_in_the_estimate(tmp_path: Path) -> None:
+    folder = runs(tmp_path, summary())
+    steps = [
+        {"generate_seconds": g, "update_seconds": 100, "wake_seconds": w, "sleep_seconds": 5}
+        for g, w in ((900, 150), (200, 60), (260, 70))
+    ]
+    timing = "\n".join(json.dumps(row) for row in steps)
+    (folder / "pilot-grpo/timing.jsonl").write_text(timing, encoding="utf-8")
+    check = [
+        {"mode": "sleep", "ok": False},
+        {
+            "mode": "process",
+            "ok": True,
+            "model_load_seconds": 300.0,
+            "steps": [{"wake_seconds": 150.0, "sleep_seconds": 4.0}, {"wake_seconds": 61.0}],
+        },
+    ]
+    (folder / "gpu-check").mkdir()
+    (folder / "gpu-check/summary.json").write_text(json.dumps(check), encoding="utf-8")
+    (folder / "gpu-check/mode").write_text("process", encoding="utf-8")
+    plan = decide(folder, train(), 120)
+    # 한 단계 330초 중 70초(중앙값, 첫 단계 제외)가 vLLM을 올리고 내리는 시간이다.
+    assert plan.step_seconds == 330
+    assert plan.switch_seconds == 70
+    assert plan.hours["grpo"] == round(500 * 260 / 3600, 1)
+    assert plan.hours["switch"] == round(500 * 70 / 3600, 1)
+    text = describe(plan)
+    assert "모델 전환" in text
+    assert "vLLM 방식: 별도 프로세스" in text
+    assert "첫 올리기 150.0초, 두 번째 61.0초" in text
+    assert "학습 모델 올리기 300.0초" in text
 
 
 def test_steps_come_from_the_data_not_from_the_clock(tmp_path: Path) -> None:

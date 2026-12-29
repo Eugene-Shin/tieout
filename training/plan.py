@@ -70,6 +70,10 @@ class Plan:
     hours: dict[str, float] = field(default_factory=dict)
     warnings: list[str] = field(default_factory=list)
     reasons: list[str] = field(default_factory=list)
+    # 한 단계 중 vLLM을 올리고 내리는 시간. 프로세스 방식이면 모델을 다시 올리는 시간이다.
+    switch_seconds: float = 0.0
+    # GPU 점검이 고른 vLLM 방식(sleep, process). 점검 전이면 빈 값.
+    vllm_mode: str = ""
 
 
 def _json(path: Path) -> Any:  # noqa: ANN401
@@ -102,6 +106,33 @@ def step_seconds(runs: Path) -> float | None:
     rows = read_rows(timing)
     steps = [row["generate_seconds"] + row["update_seconds"] for row in rows[1:] or rows]
     return float(median(steps)) if steps else None
+
+
+def switch_seconds(runs: Path) -> float:
+    """한 단계 중 vLLM을 올리고 내린 시간의 중앙값. 첫 단계는 디스크 캐시가 비어 있어 뺀다."""
+    timing = runs / "pilot-grpo" / "timing.jsonl"
+    if not timing.is_file():
+        return 0.0
+    rows = read_rows(timing)
+    switches = [r.get("wake_seconds", 0) + r.get("sleep_seconds", 0) for r in rows[1:] or rows]
+    return float(median(switches)) if switches else 0.0
+
+
+def check_reason(runs: Path) -> str | None:
+    """GPU 점검에서 잰 올리기·내리기 시간(training/gpu_check.py)."""
+    results = _json(runs / "gpu-check" / "summary.json") or []
+    chosen = next((r for r in results if r.get("ok")), None)
+    if not chosen or not chosen.get("steps"):
+        return None
+    steps = chosen["steps"]
+    parts = [f"첫 올리기 {steps[0]['wake_seconds']}초"]
+    if len(steps) > 1:
+        parts[0] += f", 두 번째 {steps[1]['wake_seconds']}초"
+    if "sleep_seconds" in steps[0]:
+        parts.append(f"내리고 GPU 비우기 {steps[0]['sleep_seconds']}초")
+    if "model_load_seconds" in chosen:
+        parts.append(f"학습 모델 올리기 {chosen['model_load_seconds']}초")
+    return "GPU 점검의 vLLM " + ", ".join(parts) + "."
 
 
 def train_speed(runs: Path) -> float | None:
@@ -212,7 +243,18 @@ def decide(runs: Path, train: Sequence[Problem], eval_count: int) -> Plan:
         )
     evaluations = steps // EVAL_STEPS + 3
     seconds["eval"] = evaluations * eval_count * EVAL_ANSWERS * seconds_per_answer
-    seconds["grpo"] = steps * per_step
+    switch = switch_seconds(runs) if fast else 0.0
+    seconds["grpo"] = steps * (per_step - switch)
+    if switch:
+        seconds["switch"] = steps * switch
+        reasons.append(
+            f"모델 전환: GRPO 한 단계 약 {per_step:.0f}초 중 {switch:.0f}초는 vLLM을 올리고 "
+            "내리는 시간입니다(시험 GRPO 중앙값, 첫 단계 제외). 예상 시간에 따로 적었습니다."
+        )
+    if reason := check_reason(runs):
+        reasons.append(reason)
+    mode_file = runs / "gpu-check" / "mode"
+    mode = mode_file.read_text(encoding="utf-8").strip() if mode_file.is_file() else ""
     return Plan(
         length,
         generator,
@@ -225,6 +267,8 @@ def decide(runs: Path, train: Sequence[Problem], eval_count: int) -> Plan:
         {key: round(value / 3600, 1) for key, value in seconds.items()},
         warnings,
         reasons,
+        round(switch, 1),
+        mode,
     )
 
 
@@ -382,12 +426,20 @@ def refine(runs: Path, problems: Path = MAIN) -> Plan:
 
 
 def describe(plan: Plan) -> str:
-    names = {"sample": "풀이 예시 모으기", "sft": "SFT", "eval": "평가", "grpo": "GRPO"}
+    names = {
+        "sample": "풀이 예시 모으기",
+        "sft": "SFT",
+        "eval": "평가",
+        "grpo": "GRPO",
+        "switch": "모델 전환",
+    }
+    modes = {"sleep": "재우기", "process": "별도 프로세스"}
     lines = [
         "# 본 학습 설정",
         "",
         "- 생성: "
         + ("vLLM(4비트)과 학습을 번갈아" if plan.generator == "vllm" else "학습 모델로 직접"),
+        *([f"- vLLM 방식: {modes.get(plan.vllm_mode, plan.vllm_mode)}"] if plan.vllm_mode else []),
         f"- 답 길이 상한: {plan.max_completion_length:,}토큰",
         f"- 풀이 예시 학습: {'함' if plan.sft else '안 함'}"
         + (f" (문제 {plan.sample_problems}개를 더 풀어 예시를 모음)" if plan.sft else ""),
