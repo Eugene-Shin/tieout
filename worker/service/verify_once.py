@@ -12,14 +12,15 @@ from typing import Any
 from worker.harness.explain import Attempt, State
 from worker.harness.link import LinkState
 from worker.harness.model import ChatModel, Endpoint, load_endpoints
-from worker.harness.pipeline import ROOT, Verification, verify_filing
+from worker.harness.pipeline import ROOT, Gap, Verification, verify_filing
 from worker.harness.trace import Trace
 from worker.parsing.document import DocumentFormatError
 from worker.parsing.kisa import KisaFormatError, SecurityDisclosure, load_disclosures
 from worker.parsing.xbrl import XbrlFormatError
-from worker.service.classify import Upload, UploadRefused, classify
+from worker.service.classify import Upload, UploadRefused, classify, refuse_different
 from worker.service.filing import not_open, open_reports
 from worker.service.result import security_to_json, to_json
+from worker.verifier.applicability import report_kind
 from worker.verifier.certificate import verify_certificates
 from worker.verifier.finding import Finding
 from worker.verifier.ratio import verify_ratios
@@ -29,7 +30,7 @@ _MEMORY = 3 * 1024**3
 _CPU_SECONDS = 150
 
 # 파일에 적힌 보고서를 받으려면 켜야 하는 설정(filing.open_reports).
-_SETTINGS = {Report.HALF.value: {"HALF"}, Report.QUARTER.value: {"Q1", "Q3"}}
+_SETTINGS = {Report.HALF: {"HALF"}, Report.QUARTER: {"Q1", "Q3"}}
 
 
 def main() -> int:
@@ -77,18 +78,30 @@ def _verify(arguments: dict[str, Any]) -> dict[str, Any]:
 def _verify_upload(upload: Upload) -> dict[str, Any]:
     """아직 공시하지 않은 파일. 모델에 묻지 않고 기록도 남기지 않는다."""
     rules = load_rules(ROOT)
-    if upload.xbrl:
-        found = verify_filing(upload.xbrl, upload.body, Trace(private=True))
-        needed = _SETTINGS.get(found.normalized.report.metadata.report_type or "")
-        if needed and needed.isdisjoint(open_reports()):
+    gaps: tuple[Gap, ...] = ()
+    if upload.xbrl or upload.body:
+        found = verify_filing(upload.xbrl, upload.body, Trace(private=True), audits=upload.audits)
+        report, gaps = found.normalized.report, found.gaps
+        kind = report_kind(report)
+        if kind in _SETTINGS and _SETTINGS[kind].isdisjoint(open_reports()):
             raise UploadRefused(not_open())
+        if upload.cover:
+            companies = (report.entity, upload.cover.company)
+            refuse_different(companies, (report.metadata.period, upload.cover.period))
         result = to_json(found, rules)
     else:
         rows = load_disclosures(upload.security) if upload.security else ()
         security = [rule for rule in rules if Report.SECURITY in rule.applies_to.reports]
         findings = [finding for rule in security for finding in _verify_security(rows, rule)]
         result = security_to_json(findings, rules)
-    return {"result": result, "traceId": "", "trace": "", "modelSeconds": 0, "modelFailed": False}
+    return {
+        "result": result,
+        "traceId": "",
+        "trace": "",
+        "modelSeconds": 0,
+        "modelFailed": False,
+        "gaps": gaps,
+    }
 
 
 def _verify_security(rows: Sequence[SecurityDisclosure], rule: Rule) -> tuple[Finding, ...]:

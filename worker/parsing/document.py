@@ -4,12 +4,13 @@ import re
 import zipfile
 from collections.abc import Iterator
 from dataclasses import dataclass
+from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
 from lxml import etree
 
-from worker.parsing.model import Precision, Scope
+from worker.parsing.model import Period, Precision, Scope
 
 # 압축 폭탄 방지. 대형 지주회사 사업보고서의 본문이 약 10MB다.
 MAX_MEMBER_BYTES = 200 * 1024 * 1024
@@ -20,6 +21,14 @@ UNIT_EXPONENT = {"원": 0, "천원": 3, "백만원": 6}
 # 문서 종류 번호. 00760은 감사보고서(별도), 00761은 연결감사보고서다.
 _AUDIT_REPORT = re.compile(r"/?\d+_(00760|00761)\.xml")
 _AUDIT_SCOPES = {"00760": Scope.SEPARATE, "00761": Scope.CONSOLIDATED}
+
+# 정기보고서의 문서 종류 번호.
+REPORT_NAMES = {
+    "11011": "사업보고서",
+    "11012": "반기보고서",
+    "11013": "분기보고서",
+    "11014": "분기보고서",
+}
 
 # 재무제표 묶음. `{XBRL}BS_C`의 앞부분이 재무제표, C가 연결, S가 별도다. 뒤의 숫자는 표의 모양이다.
 _STATEMENT_GROUP = re.compile(
@@ -33,6 +42,9 @@ UNMARKED_SCOPE = "표에 연결·별도 표시가 없음"
 DRAFT_NAME = "contents.xml"
 _FILED_NAME = re.compile(r"/?\d+\.xml")
 _DOCUMENT_CODE = re.compile(r'<DOCUMENT-NAME\b[^>]*\bACODE="(\d+)"')
+_COMPANY_CODE = re.compile(r'<COMPANY-NAME\b[^>]*\bAREGCIK="(\d{8})"')
+_PERIOD_START = re.compile(r'\bAUNIT="PERIODFROM"[^>]*\bAUNITVALUE="(\d{4})(\d\d)(\d\d)"')
+_PERIOD_END = re.compile(r'\bAUNIT="PERIODTO"[^>]*\bAUNITVALUE="(\d{4})(\d\d)(\d\d)"')
 
 _ENCODING = re.compile(rb'<\?xml[^>]*encoding="([^"]+)"')
 _NUMBER = r"(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?"
@@ -65,6 +77,39 @@ class StatementGroup:
     lines_before: int
 
 
+@dataclass(frozen=True, slots=True)
+class Cover:
+    """문서가 첫머리에 스스로 적은 것. 적혀 있지 않으면 None이다."""
+
+    # 문서 종류 번호. 11011이 사업보고서다.
+    code: str | None
+    # DART 고유번호.
+    company: str | None
+    period: Period | None
+
+    @property
+    def audit_scope(self) -> Scope | None:
+        """감사보고서면 연결인지 별도인지. 다른 문서면 None."""
+        return _AUDIT_SCOPES.get(self.code or "")
+
+
+def read_cover(text: str) -> Cover:
+    code, company = _DOCUMENT_CODE.search(text), _COMPANY_CODE.search(text)
+    start, end = _date(_PERIOD_START.search(text)), _date(_PERIOD_END.search(text))
+    return Cover(
+        code[1] if code else None,
+        company[1] if company else None,
+        Period(end, start) if end else None,
+    )
+
+
+def _date(match: re.Match[str] | None) -> date | None:
+    try:
+        return date(int(match[1]), int(match[2]), int(match[3])) if match else None
+    except ValueError:
+        return None
+
+
 def is_document(name: str) -> bool:
     """압축 파일 안의 이름이 보고서 본문의 것인지."""
     return name == DRAFT_NAME or _FILED_NAME.fullmatch(name) is not None
@@ -81,8 +126,7 @@ def read_document(path: Path) -> tuple[str, str]:
         if archive.getinfo(names[0]).file_size > MAX_MEMBER_BYTES:
             raise DocumentFormatError(f"공시 본문 파일이 너무 크다: {names[0]}")
         text = _decode(archive.read(names[0]))
-    code = _DOCUMENT_CODE.search(text)
-    if code and code[1] in _AUDIT_SCOPES:
+    if read_cover(text).audit_scope:
         raise AuditReportOnlyError("보고서 본문이 아니라 감사보고서다")
     return names[0].removeprefix("/"), text
 
@@ -100,18 +144,27 @@ def statement_groups(text: str) -> Iterator[StatementGroup]:
         yield StatementGroup(match[1], scope, match[0], text.count("\n", 0, match.start()))
 
 
-def read_audit_reports(path: Path) -> dict[Scope, tuple[str, str]]:
-    """같은 압축 파일에 첨부된 감사보고서의 파일 이름과 글자. 첨부하지 않은 공시도 있다."""
+def read_audit_reports(*paths: Path) -> dict[Scope, tuple[str, str]]:
+    """압축 파일들에 든 감사보고서의 파일 이름과 글자. 첨부하지 않은 공시도 있다.
+
+    공시한 파일에는 본문과 함께 들어 있고, 공시 전 파일은 감사보고서마다 따로 있다.
+    """
     reports: dict[Scope, tuple[str, str]] = {}
-    with zipfile.ZipFile(path) as archive:
-        for name in archive.namelist():
-            if match := _AUDIT_REPORT.fullmatch(name):
+    for path in paths:
+        with zipfile.ZipFile(path) as archive:
+            for name in archive.namelist():
+                attached = _AUDIT_REPORT.fullmatch(name)
+                if not attached and not is_document(name):
+                    continue
                 if archive.getinfo(name).file_size > MAX_MEMBER_BYTES:
                     raise DocumentFormatError(f"감사보고서 파일이 너무 크다: {name}")
-                reports[_AUDIT_SCOPES[match[1]]] = (
-                    name.removeprefix("/"),
-                    _decode(archive.read(name)),
-                )
+                text, shown = _decode(archive.read(name)), name.removeprefix("/")
+                if attached:
+                    reports[_AUDIT_SCOPES[attached[1]]] = shown, text
+                elif scope := read_cover(text).audit_scope:
+                    # 공시 전 파일은 본문도 이름이 같다.
+                    kind = "감사보고서" if scope is Scope.SEPARATE else "연결감사보고서"
+                    reports[scope] = f"{kind} {shown}", text
     return reports
 
 

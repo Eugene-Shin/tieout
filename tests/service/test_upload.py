@@ -13,9 +13,17 @@ from typing import Any
 import pytest
 
 from tests import kisa_builder
-from tests.body_builder import balance_sheet, build_body, build_draft
+from tests.body_builder import (
+    balance_sheet,
+    build_body,
+    build_draft,
+    cover,
+    document,
+    table_group,
+)
 from tests.harness.test_pipeline import filing
-from tests.xbrl_builder import FactSpec, ReportSpec, build
+from tests.statements_builder import Tagged, audited, report, tagged
+from tests.xbrl_builder import FactSpec, ReportSpec, build, write_zip
 from worker.service import upload
 from worker.service.classify import classify
 
@@ -64,6 +72,9 @@ def test_a_report_not_yet_opened_is_refused(
     spec = ReportSpec([fact], [], document={"DocumentTitle": [("ko", "반기보고서")]})
     half = build(tmp_path / "반기.zip", spec).read_bytes()
     assert send(port, half)[1] == {"failure": "지금은 사업보고서만 검증할 수 있습니다."}
+    spec = ReportSpec([fact], [], document={"DocumentTitle": [("ko", "1분기보고서")]})
+    quarter = build(tmp_path / "분기.zip", spec).read_bytes()
+    assert "사업보고서만" in send(port, quarter)[1]["failure"]
     monkeypatch.setenv("TIEOUT_REPORTS", "ANNUAL,HALF")
     assert "result" in send(port, half)[1]
 
@@ -92,7 +103,7 @@ def test_certificates_on_one_line_are_told_apart(port: int, tmp_path: Path) -> N
 
 
 @pytest.mark.parametrize(
-    "sizes", ["", "0", "-1", "a", "1,1,1", str(upload.MAX_FILE_BYTES + 1), "²"]
+    "sizes", ["", "0", "-1", "a", "1,1,1,1,1", str(upload.MAX_FILE_BYTES + 1), "²"]
 )
 def test_a_wrong_size_is_not_read(port: int, sizes: str) -> None:
     assert send(port, sizes=sizes)[0] == 400
@@ -118,7 +129,7 @@ def test_files_that_cannot_be_verified_are_explained(port: int, tmp_path: Path) 
     for files, message in (
         ((b"text",), "만 검증할 수 있습니다"),
         ((empty.read_bytes(),), "들어 있지 않은"),
-        ((body,), "XBRL 파일과 함께"),
+        ((body, body), "두 개"),
         ((xbrl, xbrl), "두 개"),
         ((xbrl, security), "따로"),
     ):
@@ -160,9 +171,82 @@ def test_files_are_told_apart_by_what_they_hold(tmp_path: Path) -> None:
 def test_a_draft_is_read_as_the_body(port: int, tmp_path: Path) -> None:
     xbrl = filing(tmp_path).read_bytes()
     table = balance_sheet(("자산합계", "1,204,000,000", "1,101,000,000"))
-    draft = build_draft(tmp_path / "초안.dsd", table).read_bytes()
+    draft = build_draft(tmp_path / "초안.dsd", table_group(table)).read_bytes()
     filed = build_body(tmp_path / "본문.zip", table).read_bytes()
     counts = [send(port, *files)[1]["result"]["counts"] for files in ((draft, xbrl), (filed, xbrl))]
     assert counts[0] == counts[1] != send(port, xbrl)[1]["result"]["counts"]
     audit = build_draft(tmp_path / "감사.dsd", code="00760").read_bytes()
-    assert "사업보고서 파일을" in send(port, audit, xbrl)[1]["failure"]
+    assert "사업보고서 파일(.dsd)과" in send(port, audit, xbrl)[1]["failure"]
+
+
+def draft(path: Path, text: str) -> bytes:
+    return write_zip(path, {"contents.xml": text, "meta.xml": "<meta/>"}).read_bytes()
+
+
+def drafts(folder: Path, *, company: str = "00000001", year: str = "2025") -> list[bytes]:
+    """사업보고서 .dsd와 감사보고서 .dsd. 본문의 부채가 감사보고서와 다르다."""
+    names = {"자산총계": "ifrs-full_Assets", "부채총계": "ifrs-full_Liabilities"}
+    amounts = (("자산총계", "9,000,000", "8,000,000"), ("부채총계", "3,500,000", "2,000,000"))
+    table = tagged("BS_S", *(Tagged(name, names[name], both) for name, *both in amounts))
+    right = (("자산총계", "", *amounts[0][1:]), ("부채총계", "", "3,000,000", "2,000,000"))
+    audit = report(audited("재무상태표", *right), first=cover(company, year))
+    return [
+        draft(folder / "본문.dsd", document(cover(), table)),
+        draft(folder / "감사.dsd", audit),
+    ]
+
+
+def test_drafts_are_verified_without_xbrl(
+    port: int, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level("INFO")
+    body, audit = drafts(tmp_path)
+    result = send(port, body, audit)[1]["result"]
+    (issue,) = result["issues"]
+    assert (issue["rule"], issue["verdict"], issue["account"]) == (
+        "audited-statement-amount",
+        "오류",
+        "부채총계",
+    )
+    files = [line["file"] for line in issue["periods"][0]["lines"]]
+    assert files == ["contents.xml", "감사보고서 contents.xml"]
+    assert (result["report"], result["period"]) == ("사업보고서", "2025-01-01~2025-12-31")
+    reasons = {(item["rule"], item["reason"]) for item in result["unverifiable"]}
+    assert ("xbrl-calculation-linkbase", "XBRL 파일이 없어 비교하지 않음") in reasons
+    assert caplog.messages == ["본문에서 찾지 못함: 주석 표 없음"]
+
+
+def test_a_draft_alone_is_not_compared_with_the_audit(port: int, tmp_path: Path) -> None:
+    body, _ = drafts(tmp_path)
+    result = send(port, body)[1]["result"]
+    assert result["issues"] == []
+    reasons = {(item["rule"], item["reason"]) for item in result["unverifiable"]}
+    assert ("audited-statement-amount", "첨부된 감사보고서가 없음") in reasons
+
+
+def test_a_draft_without_marked_statements_is_not_judged(
+    port: int, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level("INFO")
+    _, audit = drafts(tmp_path)
+    result = send(port, draft(tmp_path / "빈.dsd", document(cover())), audit)[1]["result"]
+    assert result["counts"]["consistent"] == result["counts"]["issues"] == 0
+    assert caplog.messages == ["본문에서 찾지 못함: 재무제표 없음, 주석 표 없음"]
+
+
+def test_files_of_different_reports_are_not_compared(port: int, tmp_path: Path) -> None:
+    body, _ = drafts(tmp_path)
+    other = drafts(tmp_path, company="00000002")[1]
+    old = drafts(tmp_path, year="2024")[1]
+    assert "회사가 서로" in send(port, body, other)[1]["failure"]
+    assert "사업연도가 서로" in send(port, body, old)[1]["failure"]
+    # XBRL에 적힌 회사는 파일을 읽은 뒤에 안다.
+    body = draft(tmp_path / "남.dsd", document(cover("00000002")))
+    assert "회사가 서로" in send(port, body, filing(tmp_path).read_bytes())[1]["failure"]
+
+
+def test_other_documents_are_refused(port: int, tmp_path: Path) -> None:
+    half = draft(tmp_path / "반기.dsd", document(code="11012"))
+    assert send(port, half)[1] == {"failure": "지금은 사업보고서만 검증할 수 있습니다."}
+    other = draft(tmp_path / "증권.dsd", document(code="10001"))
+    assert "아닌 DART 문서" in send(port, other)[1]["failure"]

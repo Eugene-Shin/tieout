@@ -1,3 +1,4 @@
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -45,6 +46,17 @@ def test_rule_runs_only_on_its_reports(tmp_path: Path, title: str, kind: Report)
     assert finding is not None
     assert finding.verdict is Verdict.NOT_VERIFIABLE
     assert finding.reason == f"{kind}에는 적용하지 않는 규칙"
+
+
+def test_rules_that_need_xbrl_do_not_run_on_a_body_alone(tmp_path: Path) -> None:
+    report = replace(_report(tmp_path, "사업보고서"), instance_file="")
+    refused = {rule.id for rule in load_rules(ROOT) if not_applicable(report, rule)}
+    annual = {rule.id for rule in load_rules(ROOT) if Report.ANNUAL in rule.applies_to.reports}
+    body = {"audited-statement-amount", "statement-unit", "statement-scope"}
+    assert annual - refused == body | {"note-unit", "summary-unit"}
+    finding = not_applicable(report, _rule(Report.ANNUAL))
+    assert finding is not None
+    assert finding.reason == "XBRL 파일이 없어 비교하지 않음"
 
 
 @pytest.mark.parametrize(

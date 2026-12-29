@@ -63,6 +63,8 @@ class Outcome:
     model_seconds: float
     # 모델 서버가 답하지 않아 묻지 못한 것이 있는지.
     model_failed: bool
+    # 올린 파일에서 찾지 못한 것(pipeline.Gap). 파일의 내용은 없다.
+    gaps: tuple[str, ...] = ()
 
 
 def verify(job: Job) -> Outcome:
@@ -105,4 +107,5 @@ def verify(job: Job) -> Outcome:
         trace=output["trace"],
         model_seconds=output["modelSeconds"],
         model_failed=output["modelFailed"],
+        gaps=tuple(output.get("gaps", ())),
     )

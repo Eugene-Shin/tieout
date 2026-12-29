@@ -21,7 +21,8 @@ from worker.service.sandbox import Job, Reason, VerificationFailed
 logger = logging.getLogger("worker.service.upload")
 
 PORT = 8090
-MAX_FILES = 2
+# XBRL, 사업보고서, 감사보고서, 연결감사보고서.
+MAX_FILES = 4
 MAX_FILE_BYTES = 30 * 1024 * 1024
 # 한 건이 메모리를 3GB까지 쓸 수 있어 한꺼번에 하는 수를 묶는다.
 _AT_ONCE = 2
@@ -62,10 +63,14 @@ class Handler(BaseHTTPRequestHandler):
                 path.write_bytes(self.rfile.read(size))
                 paths.append(path)
             try:
-                return {"result": sandbox.verify(Job(uploaded=tuple(paths))).result}
+                done = sandbox.verify(Job(uploaded=tuple(paths)))
             except VerificationFailed as error:
                 logger.info("검증하지 못함: %s", error.reason)
                 return {"failure": _MESSAGES.get(error.reason, error.detail)}
+            if done.gaps:
+                # 어떤 파일에서 막히는지 알아야 고칠 수 있다. 정해 둔 이름만 적는다.
+                logger.info("본문에서 찾지 못함: %s", ", ".join(done.gaps))
+            return {"result": done.result}
 
     def _answer(self, status: int, body: dict[str, Any]) -> None:
         content = json.dumps(body, ensure_ascii=False).encode()

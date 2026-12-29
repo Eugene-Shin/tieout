@@ -261,7 +261,7 @@ def test_reads_a_member_name_that_starts_with_a_slash(tmp_path: Path) -> None:
 
 def test_a_draft_has_a_fixed_name_and_tells_its_kind_inside(tmp_path: Path) -> None:
     table = balance_sheet(("자본금", "1,700,000", "500"))
-    draft = load_body(build_draft(tmp_path / "a.dsd", table))
+    draft = load_body(build_draft(tmp_path / "a.dsd", table_group(table)))
     assert draft.file == "contents.xml"
     assert draft.tables == load_body(build_body(tmp_path / "b.zip", table)).tables
     for code in ("00760", "00761"):
