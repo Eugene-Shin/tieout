@@ -52,14 +52,19 @@ class Service:
         )
 
     def add(
-        self, *, with_model: bool = False, turn: int = 0, rcept_no: str | None = RCEPT_NO
+        self,
+        *,
+        with_model: bool = False,
+        turn: int = 0,
+        rcept_no: str | None = RCEPT_NO,
+        account: UUID | None = None,
     ) -> UUID:
         number = uuid4()
         self.admin.execute(
             "INSERT INTO request "
-            "(id, rcept_no, company, corp_code, year, report, with_model, turn) "
-            "VALUES (%s, %s, '예시전자', '00000001', 2025, 'ANNUAL', %s, %s)",
-            (number, rcept_no, with_model, turn),
+            "(id, rcept_no, company, corp_code, year, report, with_model, turn, account_id) "
+            "VALUES (%s, %s, '예시전자', '00000001', 2025, 'ANNUAL', %s, %s, %s)",
+            (number, rcept_no, with_model, turn, account),
         )
         return number
 
@@ -114,7 +119,7 @@ def test_the_code_result_is_shown_before_the_model_answers(service: Service) -> 
     service.worker.run_one("MODEL")
     row = service.row(number)
     assert (row["state"], row["model"], row["model_used"]) == ("DONE", "시험모델", True)
-    assert row["model_seconds"] == 12.5
+    assert service.admin.execute("SELECT seconds FROM model_usage").fetchall() == [(12.5,)]
     # 저장된 모델 결과를 다시 쓰면 모델을 부르지 않는다.
     again = service.add(with_model=True)
     service.worker.run_one("CODE")
@@ -179,6 +184,23 @@ def test_a_person_with_many_requests_does_not_block_others(service: Service) -> 
     service.worker.run_one("CODE")
     assert service.row(other)["state"] == "DONE"
     assert service.row(many)["state"] == "QUEUED"
+
+
+def test_one_account_uses_the_model_once_at_a_time(service: Service) -> None:
+    accounts = [uuid4(), uuid4()]
+    for account in accounts:
+        service.admin.execute("INSERT INTO account VALUES (%s, now(), 0, 0)", (account,))
+    mine = [service.add(with_model=True, account=accounts[0]) for _ in range(2)]
+    theirs = service.add(with_model=True, account=accounts[1])
+    service.admin.execute("UPDATE request SET stage = 'MODEL'")
+    claimed = [service.store.claim("MODEL") for _ in range(3)]
+    assert [request and request.id for request in claimed] == [mine[0], theirs, None]
+    first = claimed[0]
+    assert first is not None
+    service.store.finish_model(first, None, 1, None)
+    second = service.store.claim("MODEL")
+    assert second is not None
+    assert second.id == mine[1]
 
 
 def test_the_worker_fills_companies_and_rules(service: Service) -> None:

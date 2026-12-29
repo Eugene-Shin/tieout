@@ -1,0 +1,93 @@
+package tieout.usage;
+
+import java.time.Clock;
+import java.util.UUID;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Repository;
+import tieout.Limits;
+import tieout.Problem;
+
+/** 계정이 오늘 쓴 검증과 AI 분석. 요청 기록에서 센다. */
+@Repository
+public class AccountUsage {
+
+    private final JdbcClient jdbc;
+    private final Limits limits;
+
+    AccountUsage(JdbcClient jdbc, Limits limits) {
+        this.jdbc = jdbc;
+        this.limits = limits;
+    }
+
+    public record Used(int code, int model) {
+    }
+
+    public Usage code(UUID account) {
+        return Usage.of(limits.accountDaily(), used(account).code(), Day.today(Clock.systemUTC()).end());
+    }
+
+    public Usage model(UUID account) {
+        return Usage.of(limits.accountModelDaily(), used(account).model(), Day.today(Clock.systemUTC()).end());
+    }
+
+    /** 회사를 찾지 못해 워커까지 가지 않은 요청, 저장된 AI 분석을 다시 연 것, 우리 쪽 문제로 실패한 AI 분석은 세지 않는다. */
+    public Used used(UUID account) {
+        return jdbc.sql("""
+                SELECT count(r.id) FILTER (WHERE r.state <> 'FAILED' OR r.attempts > 0)
+                           + coalesce(max(a.carried), 0) AS code,
+                       count(r.id) FILTER (WHERE r.with_model AND r.state <> 'FAILED' AND r.model_failure IS NULL
+                           AND (r.state <> 'DONE' OR r.model_used)) + coalesce(max(a.carried_model), 0) AS model
+                FROM (SELECT id,
+                             CASE WHEN carried_on = (now() AT TIME ZONE 'Asia/Seoul')::date THEN carried END AS carried,
+                             CASE WHEN carried_on = (now() AT TIME ZONE 'Asia/Seoul')::date THEN carried_model END
+                                 AS carried_model
+                      FROM account WHERE id = :account) a
+                LEFT JOIN request r
+                    ON r.account_id = a.id AND r.created_at >= date_trunc('day', now(), 'Asia/Seoul')
+                """)
+                .param("account", account)
+                .query(Used.class)
+                .single();
+    }
+
+    /** 같은 계정의 요청이 동시에 와도 한도를 넘지 않게 줄을 세운다. 트랜잭션 안에서 부른다. */
+    public void lock(UUID account) {
+        jdbc.sql("SELECT id FROM account WHERE id = :account FOR UPDATE")
+                .param("account", account)
+                .query(UUID.class)
+                .optional()
+                // 다른 창에서 계정을 지웠다.
+                .orElseThrow(() -> new Problem(HttpStatus.UNAUTHORIZED, "로그인이 끝났습니다. 다시 로그인해 주세요."));
+    }
+
+    /** 계정을 만든다. 오늘 지운 계정에 연결됐던 로그인이면 그 계정이 쓴 만큼 이어서 센다. */
+    public void open(UUID account, byte[] login) {
+        jdbc.sql("""
+                INSERT INTO account (id, carried_on, carried, carried_model)
+                SELECT :account, d.today, coalesce(u.used, 0), coalesce(u.used_model, 0)
+                FROM (SELECT (now() AT TIME ZONE 'Asia/Seoul')::date AS today) d
+                LEFT JOIN deleted_usage u ON u.day = d.today AND u.login_hash = :login
+                """)
+                .param("account", account)
+                .param("login", login)
+                .update();
+    }
+
+    public void keep(byte[] login, Used used) {
+        jdbc.sql("""
+                INSERT INTO deleted_usage VALUES (:login, (now() AT TIME ZONE 'Asia/Seoul')::date, :code, :model)
+                ON CONFLICT (login_hash, day) DO UPDATE SET used = excluded.used, used_model = excluded.used_model
+                """)
+                .param("login", login)
+                .param("code", used.code())
+                .param("model", used.model())
+                .update();
+    }
+
+    @Scheduled(cron = "0 5 0 * * *", zone = "Asia/Seoul")
+    void forgetDeleted() {
+        jdbc.sql("DELETE FROM deleted_usage WHERE day < (now() AT TIME ZONE 'Asia/Seoul')::date").update();
+    }
+}
