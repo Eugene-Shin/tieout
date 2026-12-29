@@ -3,6 +3,7 @@ package tieout.connect;
 import java.io.IOException;
 import java.net.URI;
 import java.time.Duration;
+import java.util.Locale;
 import org.apache.hc.client5.http.DnsResolver;
 import org.apache.hc.client5.http.classic.methods.HttpGet;
 import org.apache.hc.client5.http.config.ConnectionConfig;
@@ -64,6 +65,10 @@ class AppDocuments {
                 if (response.getCode() != 200 || response.getEntity() == null) {
                     throw new IOException("설명 문서가 없음: " + response.getCode());
                 }
+                if (!isJson(response.getEntity().getContentType())) {
+                    // 남이 올린 글을 보여 주는 사이트의 파일이 그 사이트의 앱인 척하지 못하게 한다.
+                    throw new IOException("설명 문서가 JSON이 아님");
+                }
                 byte[] content = response.getEntity().getContent().readNBytes(MAX_BYTES + 1);
                 if (content.length > MAX_BYTES) {
                     get.abort();
@@ -74,5 +79,13 @@ class AppDocuments {
         } finally {
             watch.interrupt();
         }
+    }
+
+    private static boolean isJson(String type) {
+        if (type == null) {
+            return false;
+        }
+        String name = type.split(";", 2)[0].strip().toLowerCase(Locale.ROOT);
+        return "application/json".equals(name) || name.startsWith("application/") && name.endsWith("+json");
     }
 }

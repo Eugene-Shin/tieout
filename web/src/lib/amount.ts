@@ -30,10 +30,10 @@ export function formatAmount(value: string, unit: Unit = WON): string {
   return (negative ? "−" : "") + grouped + (rest && `.${rest}`);
 }
 
-/** 한눈에 보는 표에서만 쓴다. 백만원보다 작은 자리는 반올림하고, 주당 금액처럼 작은 것은 원으로 적는다. */
+/** 한눈에 보는 표에서만 쓴다. 백만원보다 작은 자리는 반올림하고, 백만원이 안 되는 금액은 원으로 적는다. */
 export function roundAmount(value: string): string {
   const [whole = "0"] = value.split(".");
-  if (whole !== "0" && withoutSign(whole).length < MILLION.zeros) return `${formatAmount(whole)}원`;
+  if (whole !== "0" && withoutSign(whole).length <= MILLION.zeros) return `${formatAmount(whole)}원`;
   const size = 10n ** BigInt(MILLION.zeros);
   const won = BigInt(whole);
   const rounded = (won < 0n ? won - size / 2n : won + size / 2n) / size;

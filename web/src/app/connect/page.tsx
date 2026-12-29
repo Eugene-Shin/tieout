@@ -1,9 +1,8 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
+import type { Scope } from "@/lib/api";
 import { useGet } from "@/lib/useGet";
-
-type Scope = "read" | "verify" | "draft";
 
 const SCOPE_NAMES: Record<Scope, { name: string; note: string }> = {
   read: { name: "결과 보기", note: "내 검증 목록과 검증 결과" },
@@ -52,7 +51,7 @@ export default function Page() {
     </>
   );
   const rows = [
-    ["앱 주소", data.appHost],
+    ["앱 주소", data.clientId],
     ["앱이 스스로 적은 이름", data.name],
     ["허용하면 돌아갈 곳", data.local ? `이 컴퓨터 (${data.redirectHost})` : data.redirectHost],
   ];
@@ -88,6 +87,11 @@ export default function Page() {
               ))}
             </fieldset>
             <p className="asking-note">계정 변경과 삭제는 앱에서 할 수 없습니다. 연결은 계정 화면에서 해제할 수 있습니다.</p>
+            {!data.local && data.redirectHost !== data.appHost && (
+              <p className="problem">
+                앱의 주소는 <b>{data.appHost}</b>인데 허용하면 다른 사이트인 <b>{data.redirectHost}</b>로 연결 권한이 넘어갑니다. 아는 사이트가 아니면 허용하지 마세요.
+              </p>
+            )}
             <p className="problem">
               {data.local
                 ? "방금 이 컴퓨터의 앱에서 직접 시작한 연결일 때만 허용하세요. 다른 프로그램이 이 앱인 척할 수 있습니다."

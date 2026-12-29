@@ -1,7 +1,7 @@
 """올린 파일이 무엇인지 안에 든 것으로 가린다. 올린 이름과 확장자는 믿지 않는다."""
 
 import zipfile
-from collections.abc import Hashable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -14,7 +14,7 @@ from worker.parsing.document import (
     read_cover,
     read_document,
 )
-from worker.parsing.model import Scope
+from worker.parsing.model import Period, Scope
 
 
 class UploadRefused(Exception):
@@ -49,16 +49,19 @@ def classify(paths: Sequence[Path]) -> Upload:
     audits = tuple(kinds[scope] for scope in Scope if scope in kinds and kinds[scope] != body)
     if audits and body is None:
         raise UploadRefused("감사보고서는 사업보고서 파일(.dsd)과 함께 올려 주세요.")
-    refuse_different([cover.company for cover in covers], [cover.period for cover in covers])
+    refuse_different([(cover.company, cover.period) for cover in covers])
     main = next((cover for cover in covers if not cover.audit_scope), None)
     return Upload(xbrl, body, audits, security, main)
 
 
-def refuse_different(companies: Sequence[str | None], periods: Sequence[Hashable | None]) -> None:
+def refuse_different(covers: Sequence[tuple[str | None, Period | None]]) -> None:
     """함께 올린 파일이 다른 보고서의 것이면 견주지 않는다. 적혀 있지 않은 것은 따지지 않는다."""
-    if len({company for company in companies if company}) > 1:
+    periods = [period for _, period in covers if period]
+    if len({company for company, _ in covers if company}) > 1:
         raise UploadRefused("함께 올린 파일에 적힌 회사가 서로 다릅니다.")
-    if len({period for period in periods if period}) > 1:
+    # 시작일은 적지 않은 문서가 있을 수 있어 따로 본다.
+    starts = {period.start for period in periods if period.start}
+    if len(starts) > 1 or len({period.end for period in periods}) > 1:
         raise UploadRefused("함께 올린 파일에 적힌 사업연도가 서로 다릅니다.")
 
 

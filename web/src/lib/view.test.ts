@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import sample from "@/lib/sample.json";
 import type { Comparison, Issue, Line, Result } from "./result";
-import { barTicks, causeOf, describeIssue, groupIssues, periodText, summary, unusedRules } from "./view";
+import { barTicks, causeOf, describeIssue, documentName, groupIssues, periodText, summary, unusedRules } from "./view";
 
 const result = sample as Result;
 const issue = (id: number): Issue => result.issues[id - 1]!;
@@ -80,6 +80,11 @@ describe("지적 하나", () => {
     expect(view.log).toContainEqual(["날짜 계산", shown.expression]);
     expect(describeIssue({ ...certificate, account: "" }).name).toBe("정보보호 인증 유효기간");
     expect(view.documents[0]!.rows).toEqual([{ label: "ISMS 2023.1.5 ~ 2026.1.14", values: [], marked: true }]);
+  });
+
+  it("공시 전 파일의 서류도 이름으로 구분한다", () => {
+    const files = ["contents.xml", "감사보고서 contents.xml", "연결감사보고서 contents.xml", "20260310000001_00761.xml"];
+    expect(files.map(documentName)).toEqual(["공시 본문", "감사보고서", "연결감사보고서", "연결감사보고서"]);
   });
 
   it("공시된 금액과 견준 금액을 같은 단위로 적는다", () => {

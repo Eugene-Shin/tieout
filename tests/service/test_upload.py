@@ -71,7 +71,10 @@ def test_a_report_not_yet_opened_is_refused(
     fact = FactSpec("ifrs-full_Assets", "1", period="2025-06-30")
     spec = ReportSpec([fact], [], document={"DocumentTitle": [("ko", "반기보고서")]})
     half = build(tmp_path / "반기.zip", spec).read_bytes()
-    assert send(port, half)[1] == {"failure": "지금은 사업보고서만 검증할 수 있습니다."}
+    assert send(port, half)[1] == {
+        "failure": "지금은 사업보고서만 검증할 수 있습니다.",
+        "refused": True,
+    }
     spec = ReportSpec([fact], [], document={"DocumentTitle": [("ko", "1분기보고서")]})
     quarter = build(tmp_path / "분기.zip", spec).read_bytes()
     assert "사업보고서만" in send(port, quarter)[1]["failure"]
@@ -240,6 +243,9 @@ def test_files_of_different_reports_are_not_compared(port: int, tmp_path: Path) 
     old = drafts(tmp_path, year="2024")[1]
     assert "회사가 서로" in send(port, body, other)[1]["failure"]
     assert "사업연도가 서로" in send(port, body, old)[1]["failure"]
+    undated = re.sub("<TU AUNIT=.PERIODFROM.*?</TU>", "", cover())
+    alone = draft(tmp_path / "시작일 없음.dsd", report(first=undated))
+    assert "result" in send(port, body, alone)[1]
     # XBRL에 적힌 회사는 파일을 읽은 뒤에 안다.
     body = draft(tmp_path / "남.dsd", document(cover("00000002")))
     assert "회사가 서로" in send(port, body, filing(tmp_path).read_bytes())[1]["failure"]
@@ -247,6 +253,9 @@ def test_files_of_different_reports_are_not_compared(port: int, tmp_path: Path) 
 
 def test_other_documents_are_refused(port: int, tmp_path: Path) -> None:
     half = draft(tmp_path / "반기.dsd", document(code="11012"))
-    assert send(port, half)[1] == {"failure": "지금은 사업보고서만 검증할 수 있습니다."}
+    assert send(port, half)[1] == {
+        "failure": "지금은 사업보고서만 검증할 수 있습니다.",
+        "refused": True,
+    }
     other = draft(tmp_path / "증권.dsd", document(code="10001"))
     assert "아닌 DART 문서" in send(port, other)[1]["failure"]

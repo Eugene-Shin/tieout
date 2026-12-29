@@ -21,6 +21,7 @@ describe("금액 표시", () => {
     expect(roundAmount("142152406912")).toBe("142,152");
     expect(roundAmount("1500000")).toBe("2");
     expect(roundAmount("-10257566258")).toBe("−10,258");
+    expect(roundAmount("300000")).toBe("300,000원");
     expect(roundAmount("-281")).toBe("−281원");
   });
 });

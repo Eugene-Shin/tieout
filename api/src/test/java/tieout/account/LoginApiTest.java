@@ -2,6 +2,7 @@ package tieout.account;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 
@@ -24,12 +25,14 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MockMvcTester.MockMvcRequestBuilder;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.util.UriComponentsBuilder;
 import tieout.ApiTest;
+import tieout.connect.Connections;
 
 /** 브라우저처럼 쿠키를 들고 로그인 서비스를 다녀온다. */
 @ApiTest
@@ -59,6 +62,9 @@ class LoginApiTest {
 
     @MockitoBean
     private Unlinker unlinker;
+
+    @MockitoSpyBean
+    private Connections connections;
 
     /** 지금 브라우저의 세션 쿠키. 이름과 속성은 진짜 서버에서만 설정대로 붙는다(ServerTest). */
     private Cookie session;
@@ -160,6 +166,22 @@ class LoginApiTest {
     }
 
     @Test
+    void disconnectingALoginSignsOutOtherBrowsers() throws Exception {
+        signUp("naver", user);
+        login("kakao", user, "?connect");
+        Cookie mine = session;
+        session = null;
+        login("naver", user, "");
+        Cookie other = session;
+        session = mine;
+        assertThat(send(mvc.delete().uri("/api/account/logins/NAVER").with(csrf())).getStatus()).isEqualTo(200);
+        assertThat(sessionBody()).contains("KAKAO");
+        verify(connections).removeAll(any());
+        session = other;
+        assertThat(sessionBody()).contains("\"logins\":null");
+    }
+
+    @Test
     void deletingAnAccountSignsOutEveryBrowser() throws Exception {
         signUp("naver", user);
         Cookie first = session;
@@ -215,7 +237,7 @@ class LoginApiTest {
         String code = UUID.randomUUID().toString();
         SERVER.willAnswer(code, issuer, audience, user, sameNonce ? start.getFirst("nonce") : "another");
         assertThat(send(mvc.get().uri("/login/oauth2/code/naver?code={code}&state={state}", code,
-                sameState ? state(start) : "another")).getHeader("Location")).isEqualTo("/login?error=failed");
+                sameState ? state(start) : "another")).getHeader("Location")).isEqualTo("/login?next=%2F&error=failed");
         assertThat(sessionBody()).contains("\"pending\":null");
     }
 
@@ -223,7 +245,18 @@ class LoginApiTest {
     void cancellingAtTheProviderReturnsToTheLoginScreen() throws Exception {
         MultiValueMap<String, String> start = start("kakao", "");
         assertThat(send(mvc.get().uri("/login/oauth2/code/kakao?error=access_denied&state={state}", state(start)))
-                .getHeader("Location")).isEqualTo("/login");
+                .getHeader("Location")).isEqualTo("/login?next=%2F");
+    }
+
+    @Test
+    void aFailedLoginKeepsWhereThePersonWasGoing() throws Exception {
+        start("naver", "?next=/results/1");
+        assertThat(send(mvc.get().uri("/login/oauth2/code/naver?code=a&state=another")).getHeader("Location"))
+                .isEqualTo("/login?next=%2Fresults%2F1&error=failed");
+        signUp("naver", user);
+        start("kakao", "?connect");
+        assertThat(send(mvc.get().uri("/login/oauth2/code/kakao?code=a&state=another")).getHeader("Location"))
+                .isEqualTo("/account?error=failed");
     }
 
     @Test

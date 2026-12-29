@@ -113,6 +113,24 @@ def test_the_same_filing_is_verified_once(service: Service) -> None:
     assert service.row(first)["verification_id"] == service.row(second)["verification_id"]
 
 
+def test_a_bad_example_does_not_stop_the_others(service: Service) -> None:
+    main.prepare_examples(service.worker, f"x,{RCEPT_NO}")
+    assert [job.xbrl is not None for job in service.verifier.jobs].count(True) >= 1
+    assert service.admin.execute("SELECT rcept_no FROM verification").fetchall() == [(RCEPT_NO,)]
+
+
+def test_a_model_request_without_a_model_is_told_so(service: Service, tmp_path: Path) -> None:
+    number = service.add(with_model=True)
+    worker = Worker(
+        service.store, service.dart, "엔진", None, verify=service.verifier, today=lambda: TODAY
+    )
+    worker.run_one("CODE")
+    worker.run_one("MODEL")
+    row = service.row(number)
+    assert (row["state"], row["model"]) == ("DONE", None)
+    assert "AI 분석을 끝내지 못했습니다" in row["model_failure"]
+
+
 def test_an_example_is_verified_without_a_request(service: Service) -> None:
     service.worker.prepare(RCEPT_NO)
     service.worker.prepare(RCEPT_NO)

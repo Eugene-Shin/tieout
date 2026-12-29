@@ -86,8 +86,8 @@ def _verify_upload(upload: Upload) -> dict[str, Any]:
         if kind in _SETTINGS and _SETTINGS[kind].isdisjoint(open_reports()):
             raise UploadRefused(not_open())
         if upload.cover:
-            companies = (report.entity, upload.cover.company)
-            refuse_different(companies, (report.metadata.period, upload.cover.period))
+            mine = (report.entity, report.metadata.period)
+            refuse_different([mine, (upload.cover.company, upload.cover.period)])
         result = to_json(found, rules)
     else:
         rows = load_disclosures(upload.security) if upload.security else ()

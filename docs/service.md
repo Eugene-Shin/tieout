@@ -36,5 +36,5 @@
 
 - 올리기: `git pull && docker compose up -d --build`. DB 구조는 `api`가 켜질 때 바꾼다. 처리하던 검증은 새 워커가 다시 잡는다.
 - 백업: `docker compose exec -T db pg_dump -U postgres -Fc tieout > tieout.dump`. 계정과 검증 결과가 들어 있으므로 서버 밖에 암호를 걸어 둔다. 받아 둔 공시(`filings`)는 다시 받을 수 있다.
-- 로그에는 공시 전 파일의 이름과 내용, 인증키를 남기지 않는다.
+- 로그에는 공시 전 파일의 이름과 내용, 인증키를 남기지 않는다. 본문에서 찾지 못한 것이 있으면 `reader`의 로그에 무엇을 못 찾았는지 종류만 남긴다("본문에서 찾지 못함").
 - `TIEOUT_TOKEN_KEY`를 바꾸면 저장된 네이버·카카오·Google 갱신 토큰을 읽지 못해, 탈퇴할 때 그쪽 연결을 끊지 못한다.

@@ -226,7 +226,19 @@ class ConnectTest {
         if (value != null) {
             request.queryParam(name, value);
         }
-        assertThat(location(ask(me, request))).startsWith(HOSTED).contains("error=" + error, "iss=http");
+        // 허락을 묻기 전에는 앱의 사이트로 보내지 않는다.
+        assertThat(location(ask(me, request))).isEqualTo("/connect?error=request");
+        request.replaceQueryParam("redirect_uri", LOCAL);
+        assertThat(location(ask(me, request))).startsWith(LOCAL).contains("error=" + error, "iss=http");
+    }
+
+    @Test
+    void aStoredHashIsNotAToken() throws Exception {
+        String token = tokens(code(allow(me, state(me, HOSTED)), HOSTED), HOSTED).path("access_token").asString();
+        assertThat(account(token)).contains(me);
+        String stored = jdbc.sql("SELECT access_token_value FROM oauth2_authorization").query(String.class).single();
+        assertThat(stored).startsWith("sha256:");
+        assertThat(account(stored)).isEmpty();
     }
 
     @Test

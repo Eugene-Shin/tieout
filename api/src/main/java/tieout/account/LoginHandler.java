@@ -79,16 +79,25 @@ public class LoginHandler implements AuthenticationSuccessHandler, Authenticatio
             return accounts.connect(attempt.account(), identity) ? attempt.next() : "/account?error=duplicate";
         }
         LoginAttempt.setPending(request, identity);
+        return loginPage(attempt);
+    }
+
+    private static String loginPage(LoginAttempt attempt) {
         return "/login?next=" + URLEncoder.encode(attempt.next(), StandardCharsets.UTF_8);
     }
 
     @Override
     public void onAuthenticationFailure(HttpServletRequest request, HttpServletResponse response,
             AuthenticationException exception) {
-        LoginAttempt.finish(request);
+        LoginAttempt attempt = LoginAttempt.finish(request);
         boolean cancelled = exception instanceof OAuth2AuthenticationException failure
                 && "access_denied".equals(failure.getError().getErrorCode());
-        redirect(response, cancelled ? "/login" : "/login?error=failed");
+        if (attempt.connect() && attempt.account() != null) {
+            redirect(response, cancelled ? "/account" : "/account?error=failed");
+            return;
+        }
+        // 가려던 곳을 잊지 않는다.
+        redirect(response, loginPage(attempt) + (cancelled ? "" : "&error=failed"));
     }
 
     void signIn(HttpServletRequest request, HttpServletResponse response, UUID account) {

@@ -17,8 +17,8 @@ test("처음 보는 로그인은 새 계정을 만들지 먼저 묻는다", asyn
   await expect(page).toHaveURL(/\/list/);
 });
 
-for (const next of ["https://example.com", "//example.com", "/\\example.com"]) {
-  test(`로그인한 뒤 다른 사이트로 보내지 않는다: ${next}`, async ({ page, api }) => {
+for (const next of ["https://example.com", "//example.com", "/\\example.com", "/\t/example.com", "/\n/example.com"]) {
+  test(`로그인한 뒤 다른 사이트로 보내지 않는다: ${JSON.stringify(next)}`, async ({ page, api }) => {
     api.session(MEMBER).on("GET /api/verifications", () => ({ items: [], total: 0, size: 20 }));
     await page.goto(`/login?next=${encodeURIComponent(next)}`);
     await expect(page).toHaveURL("http://localhost:3100/");
@@ -115,8 +115,9 @@ test("앱 연결을 취소하면 권한 없이 답한다", async ({ page, api })
     sent = route.request().postData() ?? "";
     return route.fulfill({ contentType: "text/html; charset=utf-8", body: "<p>취소됨" });
   });
-  api.session(MEMBER).on("GET /api/connect", () => ({ clientId: "https://a.example/x", name: "앱", appHost: "a.example", redirectHost: "a.example", local: false, scopes: ["read", "verify"] }));
+  api.session(MEMBER).on("GET /api/connect", () => ({ clientId: "https://a.example/x", name: "앱", appHost: "a.example", redirectHost: "b.example", local: false, scopes: ["read", "verify"] }));
   await page.goto("/connect?state=s");
+  await expect(page.getByText("다른 사이트인 b.example로 연결 권한이 넘어갑니다.")).toBeVisible();
   await page.getByRole("button", { name: "취소" }).click();
   await expect(page.getByText("취소됨")).toBeVisible();
   expect(new URLSearchParams(sent).has("scope")).toBe(false);
@@ -138,7 +139,7 @@ test("앱을 연결하러 와서 로그인하면 연결로 돌아간다", async 
 });
 
 test("계정에서 연결된 앱을 해제한다", async ({ page, api }) => {
-  const app = { id: "https://app.example.com/a.json", name: "예시 앱", host: "app.example.com", connectedAt: "2026-12-29T00:00:00Z" };
+  const app = { id: "https://app.example.com/a.json", name: "예시 앱", host: "app.example.com", connectedAt: "2026-12-29T00:00:00Z", scopes: ["read", "draft"] };
   api
     .session(MEMBER)
     .on("GET /api/account/apps", () => [app])
@@ -148,6 +149,7 @@ test("계정에서 연결된 앱을 해제한다", async ({ page, api }) => {
     });
   await page.goto("/account");
   await expect(page.getByText("http://localhost:3100/mcp")).toBeVisible();
+  await expect(page.getByText("허용한 일: 결과 보기, 공시 전 파일 검증")).toBeVisible();
   await page.getByRole("button", { name: "app.example.com 연결 해제" }).click();
   await expect(page.getByText("예시 앱")).toHaveCount(0);
 });
@@ -159,7 +161,7 @@ for (const detailed of [false, true]) {
     let asked = "";
     api
       .session(MEMBER)
-      .on(`GET /api/drafts/${DRAFT}`, () => ({ appHost: "ai.example.com", appName: "예시 AI" }))
+      .on(`GET /api/drafts/${DRAFT}`, () => ({ app: "https://ai.example.com/a.json", appHost: "ai.example.com", appName: "예시 AI" }))
       .on(`POST /api/drafts/${DRAFT}`, (request) => {
         asked = new URL(request.url()).search;
         return RESULT;
@@ -172,6 +174,11 @@ for (const detailed of [false, true]) {
     await expect(page.getByText("그 앱을 만든 회사로 넘어갑니다.")).toBeVisible();
     if (detailed) await box.check();
     await page.locator("input[type=file]").setInputFiles({ name: "xbrl.zip", mimeType: "application/zip", buffer: Buffer.from("PK") });
+    // 보내는 동안 바꾸면 앱이 받은 것과 화면의 설명이 달라진다.
+    await page.route(`**/api/drafts/${DRAFT}?**`, async (route) => {
+      await expect(box).toBeDisabled();
+      await route.fallback();
+    });
     await page.getByRole("button", { name: "검증하기" }).click();
     await expect(page.getByText(detailed ? /금액과 근거를 포함한 결과를 볼 수/ : /지적사항의 종류를 볼 수/)).toBeVisible();
     expect(asked).toBe(`?detailed=${detailed}`);

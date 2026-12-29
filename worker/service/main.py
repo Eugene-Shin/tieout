@@ -23,7 +23,7 @@ from worker.collectors.opendart import KST, DartError, OpenDartClient
 from worker.harness.pipeline import ROOT
 from worker.service import sandbox
 from worker.service.catalog import to_catalog
-from worker.service.filing import Dart, FetchFailed, fetch, find
+from worker.service.filing import Dart, FetchFailed, fetch, find, open_reports
 from worker.service.sandbox import Job, Outcome, Reason, VerificationFailed
 from worker.service.store import LEASE_SECONDS, MAX_ATTEMPTS, Request, Store
 from worker.verifier.rule import load_rules
@@ -128,7 +128,8 @@ class Worker:
             self._store.finish(request, rcept_no, done)
             return
         verification = self._verified(rcept_no, title, lambda: self._store.step(request, "VERIFY"))
-        if model:
+        if request.with_model:
+            # 모델이 없어도 넘긴다. 모델 단계가 AI 분석을 하지 못했다고 알리고 끝낸다.
             self._store.hand_over(request, rcept_no, verification)
         else:
             self._store.finish(request, rcept_no, verification)
@@ -152,8 +153,12 @@ class Worker:
         return self._save(rcept_no, None, outcome)
 
     def _ask_model(self, request: Request) -> None:
-        if request.rcept_no is None or self._model is None:
+        if request.rcept_no is None:
             raise ValueError("모델 단계를 할 수 없다")
+        if self._model is None:
+            # 추론 서버를 끄고 다시 띄우면 그 전에 받은 요청이 남아 있을 수 있다.
+            self._store.finish_model(request, None, 0, _MODEL_FAILED)
+            return
         if done := self._store.saved(request.rcept_no, self._engine, self._model):
             self._store.finish(request, request.rcept_no, done)
             return
@@ -202,6 +207,7 @@ def main() -> int:
     model = os.environ.get("TIEOUT_MODEL") or None
     dart = OpenDartClient(os.environ["OPENDART_API_KEY"], cache)
     engine = engine_digest()
+    open_reports()  # 설정이 틀렸으면 요청을 받기 전에 멈춘다.
     stop = threading.Event()
     for number in (signal.SIGTERM, signal.SIGINT):
         signal.signal(number, lambda *_: stop.set())
@@ -217,11 +223,7 @@ def main() -> int:
         with Store(dsn) as store:
             store.save_rules(to_catalog(load_rules(ROOT)))
             worker = Worker(store, dart, engine, model, traces=traces)
-            for rcept_no in os.environ.get("TIEOUT_EXAMPLES", "").split():
-                try:
-                    worker.prepare(rcept_no)
-                except (FetchFailed, VerificationFailed) as error:
-                    logger.warning("예시 %s를 검증하지 못함: %s", rcept_no, error)
+            prepare_examples(worker, os.environ.get("TIEOUT_EXAMPLES", ""))
             while not stop.is_set():
                 try:
                     store.replace_companies(dart.corp_codes())
@@ -233,7 +235,7 @@ def main() -> int:
                 stop.wait(wait)
 
     stages = ["CODE"] * int(os.environ.get("TIEOUT_CODE_WORKERS", "2"))
-    jobs = [partial(serve, stage) for stage in (*stages, *(["MODEL"] if model else []))]
+    jobs = [partial(serve, stage) for stage in (*stages, "MODEL")]
     threads = [threading.Thread(target=_keep_running, args=(job, stop)) for job in (*jobs, refresh)]
     for thread in threads:
         thread.start()
@@ -241,6 +243,19 @@ def main() -> int:
     for thread in threads:
         thread.join()
     return 0
+
+
+def prepare_examples(worker: Worker, listed: str) -> None:
+    """예시를 하나 준비하지 못해도 나머지와 회사 목록은 준비한다."""
+    for rcept_no in listed.replace(",", " ").split():
+        try:
+            worker.prepare(rcept_no)
+        except psycopg.OperationalError:
+            raise
+        except (FetchFailed, VerificationFailed) as error:
+            logger.warning("예시 %s를 검증하지 못함: %s", rcept_no, error)
+        except Exception as error:
+            logger.warning("예시 %s를 검증하지 못함: %s", rcept_no, type(error).__name__)
 
 
 def _keep_running(job: Callable[[], None], stop: threading.Event) -> None:

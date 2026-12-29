@@ -305,10 +305,11 @@ function ratioLabel(line: Line | undefined): string {
 
 // ── 공시 원문 ─────────────────────────────────────────────
 
-function documentName(file: string): string {
+export function documentName(file: string): string {
   if (file.endsWith(".xbrl")) return "XBRL";
-  if (file.endsWith("_00761.xml")) return "연결감사보고서";
-  if (file.endsWith("_00760.xml")) return "감사보고서";
+  // 공시 전 파일은 이름이 늘 같아 검증 코드가 앞에 종류를 붙인다.
+  if (file.endsWith("_00761.xml") || file.startsWith("연결감사보고서 ")) return "연결감사보고서";
+  if (file.endsWith("_00760.xml") || file.startsWith("감사보고서 ")) return "감사보고서";
   return file.endsWith(".xml") ? "공시 본문" : "공시 파일";
 }
 

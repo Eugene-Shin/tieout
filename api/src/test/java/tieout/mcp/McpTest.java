@@ -210,7 +210,7 @@ class McpTest {
             assertThat(mvc.get().uri("/api/drafts/" + id).with(authentication(new AccountAuthentication(me))))
                     .hasStatusOk().bodyText().contains("app.example.com");
 
-            doReturn(Files.readString(Path.of("../web/src/lib/sample.json"))).when(reader).verify(any());
+            doReturn(Files.readString(Path.of("../web/src/lib/sample.json"))).when(reader).verify(any(), any());
             assertThat(upload(id, me, detailed)).hasStatusOk().bodyText().contains("이익잉여금");
             assertThat(upload(id, me, detailed)).hasStatus(404);
 
@@ -237,11 +237,15 @@ class McpTest {
         String app = token(me, "draft");
         String id = answer(call(Spec.CURRENT, app, "verify_draft", "{}")).path("filing").asString();
         String filing = "{\"filing\": \"" + id + "\"}";
-        doThrow(new Problem(HttpStatus.SERVICE_UNAVAILABLE, "잠시 뒤")).when(reader).verify(any());
+        doThrow(new Problem(HttpStatus.SERVICE_UNAVAILABLE, "잠시 뒤")).when(reader).verify(any(), any());
         assertThat(upload(id, me, true)).hasStatus(503);
         assertThat(answer(call(Spec.CURRENT, app, "get_findings", filing)).path("status").asString())
                 .isEqualTo("WAITING");
-        doThrow(new Problem(HttpStatus.UNPROCESSABLE_CONTENT, "읽지 못함")).when(reader).verify(any());
+        doThrow(new Problem(HttpStatus.BAD_REQUEST, "다른 파일")).when(reader).verify(any(), any());
+        assertThat(upload(id, me, true)).hasStatus(400);
+        assertThat(answer(call(Spec.CURRENT, app, "get_findings", filing)).path("status").asString())
+                .isEqualTo("WAITING");
+        doThrow(new Problem(HttpStatus.UNPROCESSABLE_CONTENT, "읽지 못함")).when(reader).verify(any(), any());
         assertThat(upload(id, me, true)).hasStatus(422);
         assertThat(answer(call(Spec.CURRENT, app, "get_findings", filing)).path("failure").asString())
                 .isEqualTo("읽지 못함");

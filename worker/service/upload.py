@@ -66,7 +66,12 @@ class Handler(BaseHTTPRequestHandler):
                 done = sandbox.verify(Job(uploaded=tuple(paths)))
             except VerificationFailed as error:
                 logger.info("검증하지 못함: %s", error.reason)
-                return {"failure": _MESSAGES.get(error.reason, error.detail)}
+                refused = error.reason is Reason.REFUSED
+                return {
+                    "failure": _MESSAGES.get(error.reason, error.detail),
+                    # 파일을 잘못 고른 것이라 다른 파일로 다시 할 수 있다.
+                    "refused": refused,
+                }
             if done.gaps:
                 # 어떤 파일에서 막히는지 알아야 고칠 수 있다. 정해 둔 이름만 적는다.
                 logger.info("본문에서 찾지 못함: %s", ", ".join(done.gaps))

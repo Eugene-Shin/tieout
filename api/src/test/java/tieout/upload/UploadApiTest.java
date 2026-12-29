@@ -5,6 +5,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 
 import com.sun.net.httpserver.HttpServer;
+import jakarta.servlet.http.Cookie;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
@@ -75,6 +76,8 @@ class UploadApiTest {
     void aFailureIsExplained() {
         willAnswer(200, "{\"failure\":\"알고 있는 형식이 아닙니다.\"}");
         assertThat(upload("a")).hasStatus(422).bodyText().contains("알고 있는 형식이 아닙니다.");
+        willAnswer(200, "{\"failure\":\"두 개입니다.\",\"refused\":true}");
+        assertThat(upload("a")).hasStatus(400).bodyText().contains("두 개입니다.");
         willAnswer(503, "{}");
         assertThat(upload("a")).hasStatus(503).bodyText().contains("잠시 뒤");
     }
@@ -94,6 +97,19 @@ class UploadApiTest {
             assertThat(upload("a").with(authentication(new AccountAuthentication(account)))).hasStatusOk();
         }
         assertThat(upload("a").with(authentication(new AccountAuthentication(account)))).hasStatus(429);
+    }
+
+    @Test
+    void ourOwnFailuresAreNotCounted() {
+        willAnswer(503, "{}");
+        UUID account = UUID.randomUUID();
+        jdbc.sql("INSERT INTO account VALUES (:id, '2020-01-01', 0, 0)").param("id", account).update();
+        assertThat(upload("a").with(authentication(new AccountAuthentication(account)))).hasStatus(503);
+        assertThat(jdbc.sql("SELECT carried FROM account WHERE id = :id").param("id", account)
+                .query(Integer.class).single()).isZero();
+        for (int i = 0; i < 25; i++) {
+            assertThat(upload("a").cookie(new Cookie("tieout_visitor", "x"))).hasStatus(503);
+        }
     }
 
     private static void willAnswer(int newStatus, String newAnswer) {

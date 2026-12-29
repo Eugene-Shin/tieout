@@ -70,8 +70,8 @@ public class VisitorUsage {
                 : new Usage(browser.limit(), address.left(), today.end());
     }
 
-    /** 하나를 쓴다. 남은 것이 없으면 거절한다. */
-    public synchronized void take(HttpServletRequest request, HttpServletResponse response) {
+    /** 하나를 쓴다. 남은 것이 없으면 거절한다. 되돌리는 일을 돌려준다. */
+    public synchronized Runnable take(HttpServletRequest request, HttpServletResponse response) {
         if (of(request).left() == 0) {
             throw new Problem(HttpStatus.TOO_MANY_REQUESTS,
                     "로그인 없이 오늘 조회할 수 있는 수를 모두 썼습니다. 로그인하거나 내일 다시 이용해 주세요.");
@@ -83,8 +83,18 @@ public class VisitorUsage {
                     .path("/").maxAge(Duration.ofDays(1)).httpOnly(true).secure(secureCookie).sameSite("Lax")
                     .build().toString());
         }
-        counts.merge(browser(visitor), 1, Integer::sum);
-        counts.merge(address(request), 1, Integer::sum);
+        String browser = browser(visitor);
+        String address = address(request);
+        counts.merge(browser, 1, Integer::sum);
+        counts.merge(address, 1, Integer::sum);
+        return () -> giveBack(browser, address);
+    }
+
+    /** 날이 바뀌었으면 해시가 달라 아무것도 바뀌지 않는다. */
+    private synchronized void giveBack(String... counted) {
+        for (String hashed : counted) {
+            counts.computeIfPresent(hashed, (key, count) -> count - 1);
+        }
     }
 
     private int count(String hashed) {

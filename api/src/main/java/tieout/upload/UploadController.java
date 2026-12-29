@@ -39,13 +39,9 @@ class UploadController {
     String verify(@AuthenticationPrincipal UUID account, @RequestParam("file") List<MultipartFile> files,
             HttpServletRequest request, HttpServletResponse response) {
         check(files);
-        if (account == null) {
-            visitors.take(request, response);
-        } else {
-            accounts.take(account);
-        }
+        Runnable giveBack = account == null ? visitors.take(request, response) : accounts.take(account);
         // 미공개 정보라 브라우저와 중간 서버에도 남기지 않는다(Spring Security가 no-store를 붙인다).
-        return reader.verify(files);
+        return reader.verify(files, giveBack);
     }
 
     static void check(List<MultipartFile> files) {
