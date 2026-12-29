@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from tests.harness.test_explain import Script, reply
-from tests.harness.test_pipeline import External, Named, filing, steps
+from tests.harness.test_pipeline import External, Named, filing, recorded, steps
 from tests.statements_builder import Tagged, audited, build_filing, tagged
 from tests.xbrl_builder import ROOT
 from training.datasets.mapping import find_pairs
@@ -145,7 +145,7 @@ def test_a_private_filing_leaves_no_names_and_is_not_sent_out(tmp_path: Path) ->
     verify_filing(file, source, trace, Named(ModelError("x"), picks("C01")))
     assert steps(trace, "매핑")
     for secret in ("채권", "3000", "3,000", "2500"):
-        assert secret not in trace.dumps()
+        assert secret not in recorded(trace)
     outside = External()
     (found,) = verify_filing(file, source, Trace(private=True), outside).links
     assert found.state is LinkState.FAILED
