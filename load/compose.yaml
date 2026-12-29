@@ -1,0 +1,41 @@
+# 부하 시험용. ../compose.yaml 위에 덮어쓴다(run.py가 부른다).
+# 바깥으로 나가는 길을 모두 끊고, 이름이 같은 가짜 서버로 보낸다. 서비스 코드는 바꾸지 않는다.
+services:
+  proxy:
+    ports: !reset []
+    networks:
+      public: {aliases: [tieout.internal]}
+      front:
+
+  api:
+    environment:
+      JAVA_TOOL_OPTIONS: -Djavax.net.ssl.trustStore=/certs/trust.p12 -Djavax.net.ssl.trustStorePassword=changeit
+      # 모든 요청이 한 주소에서 오므로 로그인 전 한도와 전체 한도는 풀어 둔다. 계정 한도는 그대로다.
+      TIEOUT_ANONYMOUS_DAILY: "1000000"
+      TIEOUT_ADDRESS_DAILY: "1000000"
+      TIEOUT_TOTAL_DAILY: "1000000"
+    volumes: ["${LOAD_CERTS}:/certs:ro"]
+
+  worker:
+    environment:
+      SSL_CERT_FILE: /certs/ca.pem
+    volumes: ["${LOAD_CERTS}:/certs:ro"]
+
+  fake:
+    image: node:22-slim
+    command: [node, /fake.mjs]
+    volumes:
+      - ./load/fake.mjs:/fake.mjs:ro
+      - ${LOAD_CERTS}:/certs:ro
+      - ${LOAD_FILINGS}:/filings:ro
+    networks:
+      public: {aliases: [opendart.fss.or.kr, nid.naver.com, model.internal]}
+
+  k6:
+    image: grafana/k6:2.4.0
+    profiles: [k6]
+    volumes: ["./load/scenarios.js:/scenarios.js:ro"]
+    networks: [public]
+
+networks:
+  public: {internal: true}

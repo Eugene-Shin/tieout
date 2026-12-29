@@ -105,4 +105,5 @@ XBRL 금액이 공시 원본과 다른 공시는 두 단계로 찾는다. XBRL�
 | `worker/service/` | 대기열의 검증 요청을 처리하는 워커, 공시 전 파일 검증 | 동작 |
 | `api/` | Spring Boot 백엔드와 MCP 서버([설명](api/README.md)) | 동작 |
 | `compose.yaml`, `deploy/` | 서버 한 대에 모두 띄우는 설정([설명](docs/service.md)) | 동작 |
+| `load/` | 부하 시험([결과](docs/load-test.md)) | 여섯 시나리오와 오래 지속 확인 |
 | `eval/` | 평가 | 준비됨 |
