@@ -4,15 +4,15 @@ import hashlib
 import time
 import zipfile
 from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field
 from enum import StrEnum
 from pathlib import Path
 from typing import Any, Protocol
 
 from worker.harness.coverage import CoverageExplainer
-from worker.harness.explain import Attempt, Explanation, Model, explain
-from worker.harness.link import Link, link_rows
+from worker.harness.explain import Attempt, Explanation, Model, State, explain
+from worker.harness.link import Link, LinkState, link_rows
 from worker.harness.model import Endpoint, ModelError, Reply
 from worker.harness.note_link import link_notes
 from worker.harness.trace import Trace
@@ -95,8 +95,12 @@ def verify_filing(
     trace: Trace,
     model: NamedModel | None = None,
     audits: Sequence[Path] = (),
+    expect: Callable[[int], None] | None = None,
 ) -> Verification:
-    """file은 XBRL이고 없으면 본문만으로 검증한다. audits는 본문과 따로 받은 감사보고서다."""
+    """file은 XBRL이고 없으면 본문만으로 검증한다. audits는 본문과 따로 받은 감사보고서다.
+
+    expect에는 묻기 전에 모델에 물을 질문의 수를 알린다.
+    """
     started = time.monotonic()
     if file is not None:
         normalized = normalize(load_report(file), load_taxonomies(ROOT))
@@ -116,35 +120,66 @@ def verify_filing(
         findings += found
 
     explanations: dict[Finding, Explanation] = {}
-    links: list[Link] = []
+    links: list[tuple[Rule, Link]] = []
     if model is not None:
-        tables = SumTables(normalized.report)
         # 제출 전 파일은 회사 밖으로 보내지 않는다.
-        asked: Model = _Blocked() if trace.private and model.endpoint.external else model
-        (audited,) = (rule for rule in rules if rule.check is Check.AUDITED_AMOUNT)
-        cover = CoverageExplainer(CoverageTables(audited, source.statements, source.audited), asked)
-        for finding in findings:
-            explanation = explain(finding, tables, asked) or cover(finding)
-            if explanation is not None:
-                # 같은 줄의 당기와 전기는 한 번 물은 답을 함께 쓴다. 비용을 두 번 세지 않는다.
-                if not any(explanation is known for known in explanations.values()):
-                    _record_explanation(trace, model.endpoint, finding, explanation)
-                explanations[finding] = explanation
-        for link in link_rows(audited, source.statements, source.audited, asked):
-            links.append(link)
-            _record_link(trace, model.endpoint, audited, link)
-        (noted,) = (rule for rule in rules if rule.check is Check.NOTE_AMOUNT)
-        for link in link_notes(noted, normalized.report, source.statements, source.notes, asked):
-            links.append(link)
-            _record_link(trace, model.endpoint, noted, link)
+        used: Model = _Blocked() if trace.private and model.endpoint.external else model
+        if expect is not None:
+            # 답하지 않는 모델에 물으면 물을 것이 모두 답을 받지 못한 채 남는다.
+            silent, unlinked = _ask(normalized.report, source, rules, findings, _Blocked())
+            expect(len(unanswered(silent, [link for _, link in unlinked])))
+        explanations, links = _ask(normalized.report, source, rules, findings, used)
+        for finding, explanation in _once(explanations).items():
+            _record_explanation(trace, model.endpoint, finding, explanation)
+        for rule, link in links:
+            _record_link(trace, model.endpoint, rule, link)
     return Verification(
         normalized,
         source.problem,
         tuple(findings),
         explanations,
-        tuple(links),
+        tuple(link for _, link in links),
         _gaps(source) if body else (),
     )
+
+
+type _Asked = tuple[dict[Finding, Explanation], list[tuple[Rule, Link]]]
+
+
+def _ask(
+    report: XbrlReport,
+    source: _Source,
+    rules: Sequence[Rule],
+    findings: Sequence[Finding],
+    model: Model,
+) -> _Asked:
+    """결과를 많이 바꾸는 것부터 묻는다. 질문의 상한에 걸리면 뒤의 것이 남는다."""
+    (audited,) = (rule for rule in rules if rule.check is Check.AUDITED_AMOUNT)
+    (noted,) = (rule for rule in rules if rule.check is Check.NOTE_AMOUNT)
+    tables = SumTables(report)
+    cover = CoverageExplainer(CoverageTables(audited, source.statements, source.audited), model)
+    explanations = {}
+    for finding in findings:
+        explanation = explain(finding, tables, model) or cover(finding)
+        if explanation is not None:
+            explanations[finding] = explanation
+    rows = link_rows(audited, source.statements, source.audited, model)
+    notes = link_notes(noted, report, source.statements, source.notes, model)
+    return explanations, [*((audited, link) for link in rows), *((noted, link) for link in notes)]
+
+
+def _once(explanations: Mapping[Finding, Explanation]) -> dict[Finding, Explanation]:
+    """같은 줄의 당기와 전기는 한 번 물은 답을 함께 쓴다. 비용과 질문을 두 번 세지 않는다."""
+    first: dict[int, Finding] = {}
+    for finding, explanation in explanations.items():
+        first.setdefault(id(explanation), finding)
+    return {finding: explanations[finding] for finding in first.values()}
+
+
+def unanswered(explanations: Mapping[Finding, Explanation], links: Iterable[Link]) -> list[str]:
+    """답을 받지 못한 질문마다 그 까닭."""
+    reasons = [e.reason for e in _once(explanations).values() if e.state is State.FAILED]
+    return reasons + [link.reason for link in links if link.state is LinkState.FAILED]
 
 
 class _Blocked:

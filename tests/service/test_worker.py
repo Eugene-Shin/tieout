@@ -13,7 +13,7 @@ from tests.service.test_filing import RCEPT_NO, TODAY, FakeDart, listed
 from worker.collectors.opendart import Corp, DartError
 from worker.service import main
 from worker.service.main import Worker, check_notice, engine_digest
-from worker.service.sandbox import Job, Outcome, Reason, VerificationFailed
+from worker.service.sandbox import Job, Listener, Outcome, Reason, VerificationFailed
 from worker.service.store import MAX_ATTEMPTS, Store
 
 RESULT = {
@@ -28,9 +28,12 @@ class Verifier:
         self.error: Exception | None = None
         self.model_failed = False
         self.model_limited = False
+        self.news: list[dict[str, Any]] = []
 
-    def __call__(self, job: Job) -> Outcome:
+    def __call__(self, job: Job, listen: Listener) -> Outcome:
         self.jobs.append(job)
+        for news in self.news if job.model else ():
+            listen(news)
         if self.error:
             raise self.error
         result = RESULT | {"model": job.model}
@@ -168,7 +171,8 @@ def test_a_failed_model_keeps_the_code_result(service: Service) -> None:
     number = service.add(with_model=True)
     service.worker.run_one("CODE")
     service.verifier.model_failed = True
-    service.worker.run_one("MODEL")
+    for _ in range(MAX_ATTEMPTS):
+        service.worker.run_one("MODEL")
     row = service.row(number)
     assert (row["state"], row["model"]) == ("DONE", None)
     assert "코드로 검증한 결과" in row["model_failure"]
@@ -181,7 +185,67 @@ def test_a_daily_limit_of_the_model_server_is_explained(service: Service) -> Non
     service.worker.run_one("MODEL")
     row = service.row(number)
     assert (row["state"], row["model"]) == ("DONE", None)
+    # 코드로 검증한 결과는 그대로 보인다.
+    assert row["verification_id"] is not None
     assert "하루 사용량" in row["model_failure"]
+
+
+def test_a_stopped_analysis_goes_on_from_the_kept_answers(service: Service) -> None:
+    number = service.add(with_model=True)
+    service.worker.run_one("CODE")
+    reply = {"content": "답", "finished": True, "model": "m", "usage": {}, "seconds": 1.0}
+    service.verifier.news = [
+        {"questions": 4},
+        {"asked": 1, "key": "가", "reply": reply},
+        {"asked": 2, "key": "나", "reply": reply},
+    ]
+    service.verifier.model_failed = True
+    service.worker.run_one("MODEL")
+    row = service.row(number)
+    assert (row["state"], row["model_questions"], row["model_asked"]) == ("QUEUED", 4, 2)
+    assert row["model_seconds_left"] is not None
+    service.verifier.model_failed = False
+    service.worker.run_one("MODEL")
+    assert service.verifier.jobs[-1].answers == {"가": reply, "나": reply}
+    row = service.row(number)
+    assert (row["state"], row["model"], row["model_failure"]) == ("DONE", "시험모델", None)
+    spent = service.admin.execute("SELECT seconds FROM model_usage").fetchone()
+    assert spent == (25.0,)
+
+
+def test_a_long_analysis_lets_the_others_go_first(service: Service) -> None:
+    long, short = (
+        service.add(with_model=True),
+        service.add(with_model=True, rcept_no="20260320000002"),
+    )
+    service.worker.run_one("CODE")
+    service.worker.run_one("CODE")
+    service.verifier.model_failed = True
+    service.worker.run_one("MODEL")
+    service.verifier.model_failed = False
+    service.worker.run_one("MODEL")
+    assert (service.row(long)["state"], service.row(short)["state"]) == ("QUEUED", "DONE")
+
+
+def test_an_analysis_that_never_ends_is_given_up(service: Service) -> None:
+    number = service.add(with_model=True)
+    service.worker.run_one("CODE")
+    service.verifier.model_failed = True
+    for _ in range(MAX_ATTEMPTS):
+        service.worker.run_one("MODEL")
+    row = service.row(number)
+    assert (row["state"], row["model"]) == ("DONE", None)
+    assert "멈춘 곳부터" in row["model_failure"]
+
+
+def test_old_answers_are_deleted(service: Service) -> None:
+    service.store.keep_answer(RCEPT_NO, "가", {})
+    service.store.keep_answer(RCEPT_NO, "나", {})
+    service.admin.execute(
+        "UPDATE model_answer SET created_at = now() - interval '31 days' WHERE key = '가'"
+    )
+    service.store.delete_answers(30)
+    assert service.store.answers(RCEPT_NO) == {"나": {}}
 
 
 def test_an_external_model_needs_the_name_shown_to_users(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -15,6 +15,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import tieout.ApiTest;
+import tieout.Limits;
 import tieout.account.AccountAuthentication;
 
 /** 로그인한 사람의 요청, 목록, 한도. */
@@ -31,6 +32,9 @@ class AccountVerificationTest {
 
     @Autowired
     private Requests requests;
+
+    @Autowired
+    private Limits limits;
 
     private UUID me;
 
@@ -91,6 +95,28 @@ class AccountVerificationTest {
         assertThat(post(account(), WITH_MODEL)).hasStatus(202);
         assertThat(jdbc.sql("SELECT count(*) FROM request WHERE account_id IS NOT NULL AND with_model")
                 .query(Integer.class).single()).isEqualTo(1);
+    }
+
+    @Test
+    void aWaitingAnalysisTellsHowManyAreAhead() {
+        UUID first = UUID.randomUUID();
+        UUID second = UUID.randomUUID();
+        // 앞의 것은 90초 남았고, 그다음 것은 아직 몰라 설정한 어림을 쓴다.
+        jdbc.sql("""
+                INSERT INTO request (id, rcept_no, with_model, stage, state, created_at, model_questions,
+                                     model_asked, model_seconds_left)
+                VALUES (:running, '20260310000001', true, 'MODEL', 'RUNNING', now() - interval '3 minutes', 40, 10, 90),
+                       (gen_random_uuid(), '20260310000002', true, 'MODEL', 'QUEUED', now() - interval '2 minutes',
+                        NULL, NULL, NULL),
+                       (:waiting, '20260310000003', true, 'MODEL', 'QUEUED', now(), NULL, NULL, NULL)
+                """).param("running", first).param("waiting", second).update();
+        int expected = limits.model().expectedSeconds();
+        assertThat(mvc.get().uri("/api/verifications/" + second)).bodyJson().isLenientlyEqualTo("""
+                {"ahead": 2, "secondsLeft": %d}
+                """.formatted(90 + expected));
+        assertThat(mvc.get().uri("/api/verifications/" + first)).bodyJson().isLenientlyEqualTo("""
+                {"modelQuestions": 40, "modelAsked": 10, "ahead": null, "secondsLeft": 90}
+                """);
     }
 
     @Test

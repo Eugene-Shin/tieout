@@ -10,11 +10,12 @@ import signal
 import sys
 import threading
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager, suppress
 from datetime import UTC, date, datetime
 from functools import partial
 from pathlib import Path
+from typing import Any
 from uuid import UUID
 
 import psycopg
@@ -25,7 +26,7 @@ from worker.harness.pipeline import ROOT
 from worker.service import sandbox
 from worker.service.catalog import to_catalog
 from worker.service.filing import Dart, FetchFailed, fetch, find, open_reports
-from worker.service.sandbox import Job, Outcome, Reason, VerificationFailed
+from worker.service.sandbox import Job, Listener, Outcome, Reason, VerificationFailed
 from worker.service.store import LEASE_SECONDS, MAX_ATTEMPTS, Request, Store
 from worker.verifier.rule import load_rules
 
@@ -38,10 +39,16 @@ _KEPT_DAYS = 7
 _CRASHED = "검증을 끝내지 못했습니다. 잠시 뒤 다시 시도해 주세요."
 _UNREADABLE = "원본 파일의 재무제표를 읽지 못했습니다."
 _MODEL_FAILED = "AI 분석을 끝내지 못했습니다. 코드로 검증한 결과만 보여 드립니다."
-_MODEL_LIMITED = (
-    "AI 분석의 하루 사용량이 모두 차서 끝내지 못했습니다. 내일 다시 분석해 주세요. "
-    "코드로 검증한 결과만 보여 드립니다."
+_MODEL_STOPPED = (
+    "AI 분석을 끝내지 못했습니다. 다시 분석하면 멈춘 곳부터 이어서 합니다. "
+    "지금은 코드로 검증한 결과만 보여 드립니다."
 )
+_MODEL_LIMITED = (
+    "AI 분석의 하루 사용량이 모두 차서 끝내지 못했습니다. 내일 다시 분석하면 멈춘 곳부터 이어서 "
+    "합니다. 지금은 코드로 검증한 결과만 보여 드립니다."
+)
+# 받은 답을 두는 기간.
+_ANSWER_DAYS = 30
 
 
 class Worker:
@@ -54,7 +61,7 @@ class Worker:
         engine: str,
         model: str | None,
         *,
-        verify: Callable[[Job], Outcome] = sandbox.verify,
+        verify: Callable[[Job, Listener], Outcome] = sandbox.verify,
         traces: Path | None = None,
         today: Callable[[], date] = lambda: datetime.now(UTC).astimezone(KST).date(),
     ) -> None:
@@ -117,7 +124,7 @@ class Worker:
         if stage == "CODE":
             self._store.fail(request, message)
         else:
-            self._store.finish_model(request, None, model_seconds, _MODEL_FAILED)
+            self._store.finish_model(request, None, model_seconds, _MODEL_STOPPED)
 
     def _code(self, request: Request) -> None:
         rcept_no, title = request.rcept_no, None
@@ -149,7 +156,7 @@ class Worker:
             return saved
         fetched = fetch(self._dart, rcept_no, title)
         fetched_all()
-        outcome = self._verify(Job(fetched.xbrl, fetched.body))
+        outcome = self._verify(Job(fetched.xbrl, fetched.body), lambda _: None)
         title = fetched.title
         if "(" not in title and (period := outcome.result["period"]):
             ended = date.fromisoformat(period.rpartition("~")[2])
@@ -169,14 +176,42 @@ class Worker:
             return
         # 코드 검증에서 받아 둔 파일을 다시 쓴다.
         fetched = fetch(self._dart, request.rcept_no)
-        outcome = self._verify(Job(fetched.xbrl, fetched.body, self._model))
+        answers = self._store.answers(request.rcept_no)
+        job = Job(fetched.xbrl, fetched.body, self._model, answers)
+        outcome = self._verify(job, self._listener(request, request.rcept_no))
+        has_moved = len(self._store.answers(request.rcept_no)) > len(answers)
+        is_waiting = outcome.model_failed and not outcome.model_limited
+        if is_waiting and (has_moved or request.attempts < MAX_ATTEMPTS):
+            # 시간이 되었거나 서버가 붐빈다. 다음 차례에 받아 둔 답 다음부터 이어서 묻는다.
+            self._store.spend(outcome.model_seconds)
+            self._store.wait_again(request, has_moved=has_moved)
+            return
         if outcome.model_failed:
             # 일부만 물은 결과를 저장하면 다음 사람도 그 결과를 보게 된다.
-            message = _MODEL_LIMITED if outcome.model_limited else _MODEL_FAILED
+            message = _MODEL_LIMITED if outcome.model_limited else _MODEL_STOPPED
             self._store.finish_model(request, None, outcome.model_seconds, message)
             return
         saved = self._save(request.rcept_no, self._model, outcome)
         self._store.finish_model(request, saved, outcome.model_seconds, None)
+
+    def _listener(self, request: Request, rcept_no: str) -> Listener:
+        """받은 답을 바로 저장하고, 남은 질문과 시간을 화면에 알린다."""
+        questions = received = 0
+        started = time.monotonic()
+
+        def listen(news: Mapping[str, Any]) -> None:
+            nonlocal questions, received
+            if "questions" in news:
+                questions = news["questions"]
+                self._store.progress(request, questions, 0, None)
+                return
+            received += 1
+            self._store.keep_answer(rcept_no, news["key"], news["reply"])
+            asked = min(news["asked"], questions)
+            left = (time.monotonic() - started) / received * (questions - asked)
+            self._store.progress(request, questions, asked, left)
+
+        return listen
 
     def _save(self, rcept_no: str, model: str | None, outcome: Outcome) -> UUID:
         # 결과의 id가 곧 기록 파일의 이름이다.
@@ -190,9 +225,9 @@ class Worker:
         )
 
 
-def engine_digest(root: Path = ROOT) -> str:
+def engine_digest(root: Path = ROOT, most_questions: str = "") -> str:
     """규칙, 택사노미, 검증 코드가 하나라도 바뀌면 달라지는 값. 바뀌면 저장된 결과를 쓰지 않는다."""
-    digest = hashlib.sha256()
+    digest = hashlib.sha256(most_questions.encode())
     worker = root / "worker"
     paths = [worker / "summary.py", worker / "service" / "result.py"]
     folders = [worker / name for name in ("parsing", "normalize", "verifier", "harness")]
@@ -218,7 +253,8 @@ def main() -> int:
     traces = Path(folder) if (folder := os.environ.get("TIEOUT_TRACE_DIR")) else None
     model = os.environ.get("TIEOUT_MODEL") or None
     dart = OpenDartClient(os.environ["OPENDART_API_KEY"], cache)
-    engine = engine_digest()
+    # 묻는 질문의 수가 달라지면 결과도 달라진다.
+    engine = engine_digest(most_questions=os.environ.get("TIEOUT_MODEL_QUESTIONS", ""))
     check_notice(model)
     open_reports()  # 설정이 틀렸으면 요청을 받기 전에 멈춘다.
     stop = threading.Event()
@@ -244,6 +280,7 @@ def main() -> int:
                 except DartError as error:
                     logger.warning("회사 목록을 받지 못함: %s", error)
                     wait = _DAY / 24
+                store.delete_answers(_ANSWER_DAYS)
                 delete_old(cache, time.time() - _KEPT_DAYS * _DAY)
                 stop.wait(wait)
 

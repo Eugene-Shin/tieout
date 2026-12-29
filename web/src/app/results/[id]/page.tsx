@@ -7,7 +7,7 @@ import { ResultView } from "@/components/ResultView";
 import { type Verification } from "@/lib/api";
 import type { Result } from "@/lib/result";
 import { useGet } from "@/lib/useGet";
-import { CODE_ONLY, dateText, stepOf, VERIFY_STEPS } from "@/lib/view";
+import { CODE_ONLY, dateText, modelProgress, stepOf, VERIFY_STEPS } from "@/lib/view";
 
 const finished = (item: Verification) => item.state === "DONE" || item.state === "FAILED";
 const again = (item: Verification) => (finished(item) ? 0 : item.stage === "MODEL" ? 3000 : 1000);
@@ -26,7 +26,7 @@ export default function Page() {
 
   const running = !finished(item);
   const note = running
-    ? "AI 분석 중. 계정 매칭이 끝나면 결과에 추가됩니다."
+    ? modelProgress(item)
     : (item.modelFailure ?? (shown.model ? null : CODE_ONLY));
   const info = {
     company: item.company ?? "",
@@ -34,6 +34,7 @@ export default function Page() {
     tag: `${dateText(item.createdAt)} 검증`,
     note,
     canAnalyze: !running && !shown.model,
+    analysisFailed: Boolean(item.modelFailure),
     showAd: true,
   };
   return <ResultView result={shown} info={info} />;

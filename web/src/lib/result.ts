@@ -88,6 +88,8 @@ export interface Result {
   newYear: number | null;
   /** AI 분석에 쓴 모델. 하지 않았으면 null. */
   model: string | null;
+  /** 질문의 상한을 넘어 AI에 묻지 않은 항목의 수. 전에 저장한 결과에는 없다. */
+  modelUnasked?: number;
   rules: { id: string; version: number }[];
   counts: { consistent: number; issues: number; errors: number; unverifiable: number };
   issues: Issue[];

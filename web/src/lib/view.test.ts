@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import sample from "@/lib/sample.json";
 import type { Comparison, Issue, Line, Result } from "./result";
-import { barTicks, causeOf, describeIssue, documentName, groupIssues, periodText, summary, unusedRules } from "./view";
+import { barTicks, causeOf, describeIssue, documentName, groupIssues, modelProgress, periodText, summary, unusedRules } from "./view";
 
 const result = sample as Result;
 const issue = (id: number): Issue => result.issues[id - 1]!;
@@ -221,5 +221,18 @@ describe("원인", () => {
 
   it("합계의 원인을 묻지 않았으면 미확인으로 둔다", () => {
     expect(causeOf({ ...issue(2), explanation: null }).name).toBeNull();
+  });
+});
+
+describe("modelProgress", () => {
+  const item = { stage: "MODEL", state: "RUNNING", modelQuestions: null, modelAsked: null, ahead: null, secondsLeft: null } as const;
+  it("물을 수를 알기 전에는 분석 중이라고만 한다", () => {
+    expect(modelProgress(item)).toBe("AI 분석 중. AI 서버가 붐비면 더 걸릴 수 있으며, 화면을 닫아도 계속됩니다.");
+  });
+  it("남은 질문과 시간을 보인다", () => {
+    expect(modelProgress({ ...item, modelQuestions: 40, modelAsked: 10, secondsLeft: 181 })).toContain("질문 40개 중 10개 완료, 약 4분 남음.");
+  });
+  it("기다릴 때는 앞에 있는 수와 시작까지 남은 시간을 보인다", () => {
+    expect(modelProgress({ ...item, state: "QUEUED", ahead: 2, secondsLeft: 210 })).toContain("앞에 2건이 있으며 약 4분 뒤에 시작");
   });
 });

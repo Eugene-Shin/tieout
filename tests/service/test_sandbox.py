@@ -1,7 +1,13 @@
+import json
+import threading
+from collections.abc import Iterator, Mapping
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from typing import Any
 
 import pytest
 
+from tests.harness.test_explain import text
 from tests.harness.test_pipeline import filing
 from worker.service import sandbox, verify_once
 from worker.service.sandbox import Job, Reason, VerificationFailed, verify
@@ -39,3 +45,50 @@ def test_secrets_are_not_passed_to_the_process(monkeypatch: pytest.MonkeyPatch) 
         "http://gpu.test/v1/chat/completions",
         "TIEOUT_MODEL_KEY",
     )
+
+
+@pytest.fixture
+def model_server(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[bytes]]:
+    """받은 질문을 모아 두고 늘 같은 답을 하는 모델 서버."""
+    asked: list[bytes] = []
+    choice = {"message": {"content": text()}, "finish_reason": "stop"}
+    answer = json.dumps({"choices": [choice], "model": "m", "usage": {"prompt_tokens": 9}}).encode()
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self) -> None:
+            asked.append(self.rfile.read(int(self.headers["Content-Length"])))
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(answer)))
+            self.end_headers()
+            self.wfile.write(answer)
+
+        def log_message(self, *_: object) -> None:
+            pass
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        monkeypatch.setenv("TIEOUT_MODEL_URL", f"http://127.0.0.1:{server.server_port}/")
+        monkeypatch.delenv("HTTPS_PROXY", raising=False)
+        yield asked
+        server.shutdown()
+
+
+def test_answers_are_handed_over_as_they_come(tmp_path: Path, model_server: list[bytes]) -> None:
+    file, news = filing(tmp_path), list[Mapping[str, Any]]()
+    outcome = verify(Job(file, model="local"), news.append)
+    assert not outcome.model_failed
+    expected, received = news
+    assert (expected, received["asked"], len(model_server)) == ({"questions": 1}, 1, 1)
+    # 받아 둔 답이 있으면 묻지 않고, 쓴 시간도 다시 세지 않는다.
+    answers = {received["key"]: received["reply"]}
+    again = verify(Job(file, model="local", answers=answers))
+    assert (len(model_server), again.model_seconds) == (1, 0)
+    assert again.result == outcome.result
+
+
+def test_it_comes_back_when_the_time_is_up(
+    tmp_path: Path, model_server: list[bytes], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(sandbox, "MODEL_SECONDS", 0)
+    outcome = verify(Job(filing(tmp_path), model="local"))
+    assert (outcome.model_failed, model_server) == (True, [])

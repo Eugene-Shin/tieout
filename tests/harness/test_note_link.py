@@ -109,6 +109,14 @@ def test_both_periods_come_before_one(tmp_path: Path) -> None:
     assert [f.verdict for f in found.findings] == [Verdict.CONSISTENT] * 2
 
 
+def test_a_place_that_may_reveal_a_difference_is_asked_first(tmp_path: Path) -> None:
+    rows = (("돈", "5,000,001", "4,000,002"), ("팔 물건", "3,000,003", "2,500,004"))
+    model = Script(ModelError("HTTP 500"))
+    found = link(tmp_path, [CASH, STOCK], table(HEADER, *rows), model)
+    assert "- 이름: 팔 물건" in model.asked[0][1]["content"]
+    assert len(found) == 2
+
+
 def test_a_silent_server_is_asked_once(tmp_path: Path) -> None:
     rows = (("팔 물건", "3,000,003", "2,500,004"), ("돈", "5,000,001", "4,100,002"))
     model = Script(ModelError("HTTP 500"))

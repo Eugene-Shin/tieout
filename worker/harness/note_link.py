@@ -12,11 +12,12 @@ from worker.harness.explain import Model
 from worker.harness.link import Link, LinkState, ask_link
 from worker.harness.mapping import note_question
 from worker.parsing.body import Statement
-from worker.parsing.model import XbrlReport
+from worker.parsing.model import Scope, XbrlReport
 from worker.parsing.notes import FilingNotes
 from worker.parsing.statements import FilingStatements, PrintedRow
 from worker.verifier.note_amount import StatementItem, verify_linked
 from worker.verifier.note_link import (
+    YEARS,
     NoteSpot,
     NoteTables,
     amounts_of,
@@ -39,27 +40,35 @@ def link_notes(
 ) -> Iterator[Link]:
     if statements is None:
         return
-    failure = ""
+    places = []
     for tables in compared_notes(report, rule, notes):
         spots = note_spots(tables.amounts)
         for statement in STATEMENTS:
             rows = statements.rows.get((statement, tables.scope), ())
             wanted = _rows_of(tables.unlinked, rows)
-            linked: set[str] = set()
-            asked: set[tuple[int, int]] = set()
             for item in {item.concept: item for item in wanted.values()}.values():
-                for spot in spots_to_ask(amounts_of(item), spots):
-                    # 금액이 같은 항목이 둘이면 같은 자리를 두 번 만난다.
-                    if item.concept in linked or spot.key in asked:
-                        continue
-                    asked.add(spot.key)
-                    link = _ask(tables, statement, rows, wanted, spot, model, failure)
-                    if link.state is LinkState.FAILED:
-                        # 답하지 않는 서버에 남은 자리를 되풀이해 묻지 않는다.
-                        failure = link.reason
-                    if link.state is LinkState.LINKED and link.target_index is not None:
-                        linked.add(wanted[link.target_index].concept)
-                    yield link
+                amounts = amounts_of(item)
+                for spot in spots_to_ask(amounts, spots):
+                    is_whole = len(spot.matching_years(amounts)) == YEARS
+                    places.append((is_whole, tables, statement, rows, wanted, item, spot))
+    # 한 기간만 맞는 자리는 이으면 불일치가 드러난다. 질문의 상한에 걸리기 전에 먼저 묻는다.
+    places.sort(key=lambda place: place[0])
+    failure = ""
+    linked: set[tuple[Scope, Statement, str]] = set()
+    asked: set[tuple[Scope, Statement, tuple[int, int]]] = set()
+    for _, tables, statement, rows, wanted, item, spot in places:
+        where = (tables.scope, statement)
+        # 금액이 같은 항목이 둘이면 같은 자리를 두 번 만난다.
+        if (*where, item.concept) in linked or (*where, spot.key) in asked:
+            continue
+        asked.add((*where, spot.key))
+        link = _ask(tables, statement, rows, wanted, spot, model, failure)
+        if link.state is LinkState.FAILED:
+            # 답하지 않는 서버에 남은 자리를 되풀이해 묻지 않는다.
+            failure = link.reason
+        if link.state is LinkState.LINKED and link.target_index is not None:
+            linked.add((*where, wanted[link.target_index].concept))
+        yield link
 
 
 def _rows_of(

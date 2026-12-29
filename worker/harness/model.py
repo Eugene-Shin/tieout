@@ -14,8 +14,10 @@ from pydantic import BaseModel, ConfigDict
 
 DAILY_LIMIT = "모델 서버의 하루 한도를 모두 씀"
 MODELS_FILE = Path(__file__).with_name("models.yaml")
-# 다시 묻기 전에 기다리는 가장 긴 시간. 분당 한도는 1분이면 풀린다.
-_LONGEST_WAIT = 65.0
+# 다시 묻기 전에 기다리는 시간은 두 배씩 늘려 여기까지. 붐비는 서버는 곧바로 거절한다.
+_LONGEST_WAIT = 20.0
+# 서버가 기다리라고 한 시간은 여기까지 따른다. 분당 한도는 1분이면 풀린다.
+_LONGEST_TOLD = 65.0
 _RETRY_AFTER = re.compile(r'(?:retry in |"retryDelay":\s*")([\d.]+)s')
 # Gemini의 OpenAI 호환 주소는 생각한 글을 답 앞에 붙여 보내기도 한다. 답이 아니라 떼어 낸다.
 _THOUGHT = re.compile(r"\A\s*<thought>.*?(?:</thought>|\Z)", re.DOTALL)
@@ -95,7 +97,7 @@ class ChatModel:
         wait = 0.0
         for attempt in range(self.endpoint.max_attempts):
             if attempt:
-                self._sleep(min(max(5.0 * 2**attempt, wait), _LONGEST_WAIT))
+                self._sleep(max(min(5.0 * 2**attempt, _LONGEST_WAIT), min(wait, _LONGEST_TOLD)))
                 wait = 0.0
             started = time.monotonic()
             try:
