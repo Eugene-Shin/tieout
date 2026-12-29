@@ -61,10 +61,11 @@ def table_group(spec: TableSpec) -> str:
     )
 
 
-def document(*groups: str) -> str:
+def document(*groups: str, code: str = "11011") -> str:
     # 재무제표 밖에는 형식이 깨진 태그가 있을 수 있다.
     return (
-        '<?xml version="1.0" encoding="utf-8"?>\n<DOCUMENT>\n<P>A & B <주1></P>\n'
+        '<?xml version="1.0" encoding="utf-8"?>\n<DOCUMENT>'
+        f'<DOCUMENT-NAME ACODE="{code}">보고서</DOCUMENT-NAME>\n<P>A & B <주1></P>\n'
         + "\n".join(groups)
         + "\n</DOCUMENT>"
     )
@@ -78,3 +79,9 @@ def build_body(path: Path, *tables: TableSpec) -> Path:
             f"{RCEPT_NO}.xml": document(*(table_group(table) for table in tables)),
         },
     )
+
+
+def build_draft(path: Path, *tables: TableSpec, code: str = "11011") -> Path:
+    """공시 전 파일(.dsd). 공개된 구조 설명을 따랐고 실제 편집기 파일로는 확인하지 못했다."""
+    content = document(*(table_group(table) for table in tables), code=code)
+    return write_zip(path, {"contents.xml": content, "meta.xml": "<meta/>"})

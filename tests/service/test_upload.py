@@ -13,7 +13,7 @@ from typing import Any
 import pytest
 
 from tests import kisa_builder
-from tests.body_builder import build_body
+from tests.body_builder import balance_sheet, build_body, build_draft
 from tests.harness.test_pipeline import filing
 from tests.xbrl_builder import FactSpec, ReportSpec, build
 from worker.service import upload
@@ -154,3 +154,14 @@ def test_files_are_told_apart_by_what_they_hold(tmp_path: Path) -> None:
     with zipfile.ZipFile(path, "w") as archive:
         archive.writestr("../../etc/a.xbrl", "0")
     assert classify([path]).xbrl == path
+
+
+def test_a_draft_is_read_as_the_body(port: int, tmp_path: Path) -> None:
+    xbrl = filing(tmp_path).read_bytes()
+    table = balance_sheet(("자산합계", "1,204,000,000", "1,101,000,000"))
+    draft = build_draft(tmp_path / "초안.dsd", table).read_bytes()
+    filed = build_body(tmp_path / "본문.zip", table).read_bytes()
+    counts = [send(port, *files)[1]["result"]["counts"] for files in ((draft, xbrl), (filed, xbrl))]
+    assert counts[0] == counts[1] != send(port, xbrl)[1]["result"]["counts"]
+    audit = build_draft(tmp_path / "감사.dsd", code="00760").read_bytes()
+    assert "사업보고서 파일을" in send(port, audit, xbrl)[1]["failure"]

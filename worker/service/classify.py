@@ -1,12 +1,11 @@
-"""올린 파일이 무엇인지 안에 든 파일의 이름으로 가린다. 올린 이름과 확장자는 믿지 않는다."""
+"""올린 파일이 무엇인지 안에 든 것으로 가린다. 올린 이름과 확장자는 믿지 않는다."""
 
-import re
 import zipfile
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-_BODY = re.compile(r"/?\d+\.xml")
+from worker.parsing.document import AuditReportOnlyError, is_document, read_document
 
 
 class UploadRefused(Exception):
@@ -46,6 +45,12 @@ def _kind(path: Path) -> str:
         return "security"
     if any(name.endswith(".xbrl") for name in names):
         return "xbrl"
-    if any(_BODY.fullmatch(name) for name in names):
+    if any(is_document(name) for name in names):
+        try:
+            read_document(path)
+        except AuditReportOnlyError:
+            raise UploadRefused(
+                "감사보고서만 들어 있는 파일입니다. 사업보고서 파일을 올려 주세요."
+            ) from None
         return "body"
     raise UploadRefused("XBRL이나 DART 원본 XML이 들어 있지 않은 압축 파일입니다.")

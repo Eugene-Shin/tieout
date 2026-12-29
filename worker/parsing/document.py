@@ -28,6 +28,12 @@ _STATEMENT_GROUP = re.compile(
 _STATEMENT_SCOPES = {"C": Scope.CONSOLIDATED, "S": Scope.SEPARATE}
 UNMARKED_SCOPE = "표에 연결·별도 표시가 없음"
 
+# 공시 전 파일(.dsd)에는 접수번호가 없어 본문 이름이 늘 같고, 감사보고서도 같은 이름을 쓴다.
+# 실제 편집기가 저장한 파일로는 아직 확인하지 못했다.
+DRAFT_NAME = "contents.xml"
+_FILED_NAME = re.compile(r"/?\d+\.xml")
+_DOCUMENT_CODE = re.compile(r'<DOCUMENT-NAME\b[^>]*\bACODE="(\d+)"')
+
 _ENCODING = re.compile(rb'<\?xml[^>]*encoding="([^"]+)"')
 _NUMBER = r"(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?"
 _AMOUNT = re.compile(rf"(?P<sign>[-△]?)(?P<plain>{_NUMBER})|\((?P<negative>{_NUMBER})\)")
@@ -35,6 +41,10 @@ _AMOUNT = re.compile(rf"(?P<sign>[-△]?)(?P<plain>{_NUMBER})|\((?P<negative>{_N
 
 class DocumentFormatError(ValueError):
     """공시 원본의 구조가 예상과 다르다."""
+
+
+class AuditReportOnlyError(DocumentFormatError):
+    """보고서 본문 없이 감사보고서만 들어 있다."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -55,17 +65,26 @@ class StatementGroup:
     lines_before: int
 
 
+def is_document(name: str) -> bool:
+    """압축 파일 안의 이름이 보고서 본문의 것인지."""
+    return name == DRAFT_NAME or _FILED_NAME.fullmatch(name) is not None
+
+
 def read_document(path: Path) -> tuple[str, str]:
-    """OpenDART `document`로 받은 압축 파일에서 보고서 본문의 파일 이름과 글자를 돌려준다."""
+    """OpenDART `document` 압축 파일이나 공시 전 파일에서 본문의 파일 이름과 글자를 돌려준다."""
     with zipfile.ZipFile(path) as archive:
         # 옛 공시에는 이름이 `/`로 시작하는 파일이 있다.
         # `접수번호_00760.xml`처럼 밑줄이 붙은 파일은 첨부된 감사보고서다.
-        names = [n for n in archive.namelist() if re.fullmatch(r"/?\d+\.xml", n)]
+        names = [n for n in archive.namelist() if is_document(n)]
         if len(names) != 1:
             raise DocumentFormatError(f"공시 본문 파일이 하나가 아니다: {len(names)}개")
         if archive.getinfo(names[0]).file_size > MAX_MEMBER_BYTES:
             raise DocumentFormatError(f"공시 본문 파일이 너무 크다: {names[0]}")
-        return names[0].removeprefix("/"), _decode(archive.read(names[0]))
+        text = _decode(archive.read(names[0]))
+    code = _DOCUMENT_CODE.search(text)
+    if code and code[1] in _AUDIT_SCOPES:
+        raise AuditReportOnlyError("보고서 본문이 아니라 감사보고서다")
+    return names[0].removeprefix("/"), text
 
 
 def statement_groups(text: str) -> Iterator[StatementGroup]:
