@@ -1,5 +1,5 @@
 id: xbrl-calculation-linkbase
-version: 2
+version: 3
 description: 보고서가 계산 링크베이스에 선언한 합계는 세부 항목의 가중합과 같아야 한다.
 tier: A
 check: calculation_linkbase

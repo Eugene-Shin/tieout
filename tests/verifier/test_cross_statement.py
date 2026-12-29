@@ -348,3 +348,35 @@ def test_skips_scopes_the_rule_does_not_cover(tmp_path: Path) -> None:
         update={"applies_to": CLOSING.applies_to.model_copy(update={"scopes": (Scope.SEPARATE,)})}
     )
     assert _verify(tmp_path, separate_only, FactSpec(CLOSING_CASH, "1"), FactSpec(CASH, "2")) == ()
+
+
+def test_date_absent_from_the_balance_sheet_is_not_compared(tmp_path: Path) -> None:
+    # 전기 말 현금에 작년 같은 분기 말 날짜를 붙인 주석이 있다. 재무상태표의 금액이 아니다.
+    now, before = "2025-09-30", "2024-09-30"
+    findings = _verify(
+        tmp_path,
+        CLOSING,
+        FactSpec("ifrs-full_Assets", "9000000", period=now),
+        FactSpec(CLOSING_CASH, "3000000", period=now),
+        FactSpec(CASH, "3000000", period=now),
+        FactSpec(CLOSING_CASH, "1000000", period=before),
+        FactSpec(CASH, "8000000", period=before),
+    )
+    by_period = {str(f.period): f for f in findings}
+    assert by_period[now].verdict is Verdict.CONSISTENT
+    assert by_period[before].verdict is Verdict.NOT_VERIFIABLE
+    assert by_period[before].reason == "재무상태표에 실리지 않은 시점"
+
+
+def test_prior_closing_absent_from_the_balance_sheet_is_not_compared(tmp_path: Path) -> None:
+    # 분기·반기의 재무상태표에는 전전기 말이 없고, 주석에만 백만원 단위로 반올림한 자본총계가 있다.
+    findings = _verify(
+        tmp_path,
+        OPENING_EQUITY_RULE,
+        FactSpec("ifrs-full_Assets", "9000000", period="2025-09-30"),
+        FactSpec("ifrs-full_Assets", "8000000", period="2024-12-31"),
+        FactSpec("dart_EquityAtBeginningOfPeriod", "1779602185", period="2024-01-01~2024-09-30"),
+        FactSpec("ifrs-full_Equity", "1779602000", period="2023-12-31"),
+    )
+    assert [f.verdict for f in findings] == [Verdict.NOT_VERIFIABLE]
+    assert findings[0].reason == "재무상태표에 실리지 않은 시점"
