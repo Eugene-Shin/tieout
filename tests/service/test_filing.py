@@ -1,3 +1,4 @@
+import threading
 from collections.abc import Iterable
 from datetime import date
 from pathlib import Path
@@ -103,6 +104,22 @@ def test_the_document_tells_the_company_and_the_kind_of_report(
     assert (fetched.company, fetched.title) == ("예시전자", "사업보고서")
     dart.code, dart.name = "11013", "분기보고서"
     assert fetch(dart, RCEPT_NO).xbrl.name == "Q3.zip"
+
+
+def test_an_annual_report_and_its_xbrl_are_fetched_together(tmp_path: Path) -> None:
+    class Together(FakeDart):
+        both = threading.Barrier(2, timeout=5)
+
+        def document(self, rcept_no: str) -> Path:
+            self.both.wait()
+            return super().document(rcept_no)
+
+        def xbrl(self, rcept_no: str, report_code: ReportCode) -> Path:
+            self.both.wait()
+            return super().xbrl(rcept_no, report_code)
+
+    title = "[기재정정]사업보고서 (2025.12)"
+    assert fetch(Together(tmp_path), RCEPT_NO, title).xbrl.name == "ANNUAL.zip"
 
 
 @pytest.mark.parametrize(

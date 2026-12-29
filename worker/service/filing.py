@@ -3,6 +3,7 @@
 import os
 import re
 from collections.abc import Iterable
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -112,6 +113,14 @@ def find(dart: Dart, corp_code: str, year: int, report: str, today: date) -> Fil
 
 
 def fetch(dart: Dart, rcept_no: str, title: str | None = None) -> Fetched:
+    """OpenDART가 연결마다 느리게 보내, 이름으로 사업보고서인 줄 알면 본문과 XBRL을 함께 받는다."""
+    with ThreadPoolExecutor(1) as pool:
+        is_annual = title is not None and "사업보고서" in title
+        early = pool.submit(dart.xbrl, rcept_no, ReportCode.ANNUAL) if is_annual else None
+        return _fetch(dart, rcept_no, title, early)
+
+
+def _fetch(dart: Dart, rcept_no: str, title: str | None, early: Future[Path] | None) -> Fetched:
     try:
         body = dart.document(rcept_no)
     except DartError as error:
@@ -127,7 +136,10 @@ def fetch(dart: Dart, rcept_no: str, title: str | None = None) -> Fetched:
     missing = "재무제표 원본(XBRL)이 없는 공시입니다."
     for code in codes:
         try:
-            xbrl = dart.xbrl(rcept_no, code)
+            if early and code is ReportCode.ANNUAL:
+                xbrl = early.result()
+            else:
+                xbrl = dart.xbrl(rcept_no, code)
         except DartNotFoundError:
             continue
         except DartError as error:
