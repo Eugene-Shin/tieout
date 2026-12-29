@@ -10,3 +10,6 @@ grpo:
   save_steps: 1
   eval_strategy: 'no'
   eval_on_start: false
+# 짧은 답으로 돌지만 vLLM은 본 학습의 가장 긴 길이(긴 답 다시 풀기 32,768 + 프롬프트 4,096)로
+# 띄워 KV 캐시가 그 길이를 받을 수 있는지 본다.
+vllm_max_model_len: 36864
