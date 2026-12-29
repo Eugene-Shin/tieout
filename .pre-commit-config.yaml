@@ -6,6 +6,8 @@ repos:
         args: [--maxkb=500]
       - id: check-merge-conflict
       - id: check-yaml
+        # compose의 !reset 같은 태그가 있어 문법만 본다.
+        args: [--unsafe]
       - id: detect-private-key
       - id: end-of-file-fixer
       - id: trailing-whitespace

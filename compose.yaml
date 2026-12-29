@@ -28,6 +28,7 @@ services:
   web:
     <<: *hardened
     build: web
+    image: tieout-web
     tmpfs: [/app/.next/cache]
     networks: [front]
     mem_limit: 512m
@@ -35,6 +36,7 @@ services:
   api:
     <<: *hardened
     build: api
+    image: tieout-api
     environment:
       TIEOUT_DB_URL: jdbc:postgresql://db:5432/tieout
       TIEOUT_DB_USER: tieout

@@ -21,3 +21,4 @@ build/
 next-env.d.ts
 test-results/
 web/AGENTS.md
+load/.run/
