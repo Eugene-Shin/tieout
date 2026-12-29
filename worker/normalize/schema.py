@@ -9,7 +9,7 @@ from dataclasses import dataclass, replace
 from enum import StrEnum
 
 from worker.normalize.taxonomy import Taxonomy
-from worker.parsing.model import CalculationRelation, Context, Fact, XbrlReport
+from worker.parsing.model import CalculationRelation, Context, Fact, TaggedTable, XbrlReport
 
 _COMPANY_NAMESPACE = re.compile(r"http://dart\.fss\.or\.kr/taxonomy/\d{4}-\d{2}-\d{2}/(entity\d+)")
 
@@ -52,6 +52,7 @@ def normalize(report: XbrlReport, taxonomies: Iterable[Taxonomy]) -> Normalized:
             facts=tuple(_fact(fact, contexts, names) for fact in report.facts),
             relations=tuple(_relation(relation, names) for relation in report.relations),
             labels={names.of(concept): text for concept, text in report.labels.items()},
+            note_tables=tuple(_table(table, names) for table in report.note_tables),
         ),
         version=taxonomy.version if taxonomy else None,
         unmapped=tuple(
@@ -181,4 +182,13 @@ def _relation(relation: CalculationRelation, names: _Names) -> CalculationRelati
         relation,
         total=names.of(relation.total),
         items=tuple(replace(item, concept=names.of(item.concept)) for item in relation.items),
+    )
+
+
+def _table(table: TaggedTable, names: _Names) -> TaggedTable:
+    return replace(
+        table,
+        items=frozenset(map(names.of, table.items)),
+        children={names.of(c): tuple(map(names.of, below)) for c, below in table.children.items()},
+        defaults={names.of(axis): names.of(member) for axis, member in table.defaults.items()},
     )

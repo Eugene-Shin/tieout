@@ -52,6 +52,18 @@ class RelationSpec:
     order: str = ""
 
 
+@dataclass(frozen=True)
+class NoteTableSpec:
+    """상세 태깅된 주석 표 하나. 정의 링크베이스에 줄 항목과 축의 계층으로 실린다."""
+
+    # 줄 항목과 그 아래 항목. 아래 항목이 없으면 비워 둔다.
+    items: Mapping[str, Sequence[str]]
+    # 축 → 구성요소와 그 아래 구성요소. 첫 구성요소가 축의 기본값(합계)이다.
+    axes: Mapping[str, Mapping[str, Sequence[str]]] = field(default_factory=dict)
+    role: str = "http://dart.fss.or.kr/role/ifrs/ias_16_role-D822105a"
+    name: str = "[D822105a] 유형자산의 공시 | Disclosure"
+
+
 @dataclass
 class ReportSpec:
     facts: Sequence[FactSpec]
@@ -66,6 +78,7 @@ class ReportSpec:
         default_factory=lambda: {"DocumentTitle": [("ko", "사업보고서")]}
     )
     document_period: str = "2025-01-01~2025-12-31"
+    note_tables: Sequence[NoteTableSpec] = ()
 
 
 def _loc(concept: str) -> str:
@@ -126,6 +139,34 @@ def _document(spec: ReportSpec) -> str:
     )
 
 
+_DIMENSIONS = "http://xbrl.org/int/dim/arcrole"
+
+
+def _definition_link(table: NoteTableSpec) -> str:
+    arcs = [("all", "Items", "Table")]
+    for axis, tree in table.axes.items():
+        default = next(iter(tree))
+        arcs += [
+            ("hypercube-dimension", "Table", axis),
+            ("dimension-default", axis, default),
+            ("dimension-domain", axis, default),
+        ]
+        arcs += [("domain-member", a, b) for a, children in tree.items() for b in children]
+    for item, children in table.items.items():
+        arcs += [("domain-member", "Items", item)]
+        arcs += [("domain-member", item, child) for child in children]
+    return (
+        f'<link:definitionLink xlink:type="extended" xlink:role="{table.role}">'
+        + "".join(_loc(name) for name in dict.fromkeys(n for _, a, b in arcs for n in (a, b)))
+        + "".join(
+            f'<link:definitionArc xlink:type="arc" xlink:arcrole="{_DIMENSIONS}/{kind}" '
+            f'xlink:from="{a}" xlink:to="{b}" order="{order}"/>'
+            for order, (kind, a, b) in enumerate(arcs, 1)
+        )
+        + "</link:definitionLink>"
+    )
+
+
 def members(spec: ReportSpec) -> dict[str, str]:
     """압축 파일에 들어갈 파일 이름과 내용."""
     body = "\n".join(
@@ -137,7 +178,9 @@ def members(spec: ReportSpec) -> dict[str, str]:
     roles = "".join(
         f'<link:roleType id="r{i}" roleURI="{uri}"><link:definition>{name}</link:definition>'
         "</link:roleType>"
-        for i, (uri, name) in enumerate(spec.roles.items())
+        for i, (uri, name) in enumerate(
+            {**spec.roles, **{table.role: table.name for table in spec.note_tables}}.items()
+        )
     )
     links = "".join(
         f'<link:calculationLink xlink:type="extended" xlink:role="{relation.role}">'
@@ -159,7 +202,7 @@ def members(spec: ReportSpec) -> dict[str, str]:
         for concept, text in spec.labels.items()
     )
     stem = "entity00000001_2025-12-31"
-    return {
+    files = {
         f"{stem}.xbrl": f"<xbrli:xbrl {ns}>\n{body}\n</xbrli:xbrl>",
         f"{stem}.xsd": f"<schema {ns}>{roles}</schema>",
         f"{stem}_cal.xml": f"<link:linkbase {ns}>{links}</link:linkbase>",
@@ -167,6 +210,10 @@ def members(spec: ReportSpec) -> dict[str, str]:
             f"<link:linkbase {ns}><link:labelLink>{labels}</link:labelLink></link:linkbase>"
         ),
     }
+    if spec.note_tables:
+        links = "".join(map(_definition_link, spec.note_tables))
+        files[f"{stem}_def.xml"] = f"<link:linkbase {ns}>{links}</link:linkbase>"
+    return files
 
 
 def legacy_members(spec: ReportSpec, presented: Sequence[str] = ()) -> dict[str, str]:
