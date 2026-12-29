@@ -6,5 +6,5 @@ export const TERMS_VERSION = "2026-12-29";
 export const FILE_ANALYSIS_VERSION = "2026-12-29";
 /** 문의 전화번호. null이면 화면에 보이지 않는다. */
 export const PHONE: string | null = null;
-/** 두 글의 시행일. 정해지면 "2027년 1월 1일"처럼 날짜로 바꾼다. */
-export const EFFECTIVE = "테스트 배포가 끝나는 날";
+/** 이용약관과 개인정보 처리방침의 시행일. */
+export const EFFECTIVE = "2026년 12월 29일";
