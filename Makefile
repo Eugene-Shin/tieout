@@ -1,4 +1,4 @@
-.PHONY: setup check lint type test coverage-verifier format
+.PHONY: setup check lint type test coverage-verifier format check-api
 
 setup:
 	uv sync
@@ -19,6 +19,10 @@ test:
 # 규칙 엔진은 커버리지 100%를 지킨다.
 coverage-verifier:
 	uv run pytest -q tests/verifier --cov=worker/verifier --cov-fail-under=100 --cov-report=term-missing
+
+# PostgreSQL이 필요하다(api/README.md).
+check-api:
+	cd api && ./gradlew check
 
 format:
 	uv run ruff check --fix .
