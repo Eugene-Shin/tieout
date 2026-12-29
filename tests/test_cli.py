@@ -187,10 +187,12 @@ def test_verify_runs_rules_only_on_their_reports(
 ) -> None:
     spec = load_case(f"{CASES}/violation.json")[0]
     half = replace(spec, document={"DocumentTitle": [("ko", "반기보고서")]})
-    assert main(["verify", str(build(tmp_path / "h.zip", half))]) == 1
+    assert main(["verify", str(build(tmp_path / "h.zip", half))]) == 0
     out = capsys.readouterr().out
-    # 합계 규칙은 반기보고서에도 쓰고, 나머지 일곱은 사업보고서에만 쓴다.
-    assert "[오류]" in out
+    # 합계 규칙은 반기보고서에도 쓰지만 오탐 검사 전이라 "오류"로 확정하지 않는다.
+    # 나머지 일곱은 사업보고서에만 쓴다.
+    assert "[불일치 가능성]" in out
+    assert "오탐 검사를 아직 하지 않은 보고서 종류" in out
     assert out.count("반기보고서에는 적용하지 않는 규칙 1건") == 7
     unknown = replace(spec, document={})
     assert main(["verify", str(build(tmp_path / "u.zip", unknown))]) == 0

@@ -26,6 +26,7 @@ from worker.parsing.xbrl import load_report
 from worker.verifier.applicability import not_applicable
 from worker.verifier.audited_amount import verify_audited_amounts
 from worker.verifier.calculation import verify_calculations
+from worker.verifier.confirmed_year import hold_errors
 from worker.verifier.coverage import CoverageTables
 from worker.verifier.cross_statement import verify_links
 from worker.verifier.finding import Finding
@@ -80,7 +81,7 @@ def verify_filing(
     rules = load_rules(ROOT)
     for rule in rules:
         started = time.monotonic()
-        found = _check(normalized.report, source, rule)
+        found = hold_errors(normalized.report, rule, _check(normalized.report, source, rule))
         _record_rule(trace, rule, found, time.monotonic() - started)
         findings += found
 

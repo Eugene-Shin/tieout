@@ -28,6 +28,15 @@ class Cause(StrEnum):
     COVERAGE = "범위·표시 차이"
 
 
+class Hold(StrEnum):
+    """ "오류"를 "불일치 가능성"으로 낮춘 까닭이 공시의 사업연도나 보고서 종류일 때."""
+
+    NEW_YEAR = "확인 전인 사업연도"
+    FAILED_YEAR = "오탐 검사를 통과하지 못한 사업연도"
+    UNKNOWN_YEAR = "사업연도를 알 수 없음"
+    UNCHECKED_REPORT = "오탐 검사를 하지 않은 보고서 종류"
+
+
 class Group(StrEnum):
     """화면에서 나눠 보여 주는 묶음."""
 
@@ -83,6 +92,7 @@ class Finding:
     # 일치와 검증 불가에는 없다.
     cause: Cause | None = None
     coverage: Coverage | None = None
+    hold: Hold | None = None
 
     def __post_init__(self) -> None:
         mismatch = self.verdict not in (Verdict.CONSISTENT, Verdict.NOT_VERIFIABLE)

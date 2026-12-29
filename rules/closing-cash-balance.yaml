@@ -9,6 +9,8 @@ source:
   url: https://www.kasb.or.kr/front/board/ingAccountingList.do
 valid_from: 2011-01-01
 valid_to: null
+confirmed_through: 2025
+confirmed_reports: [사업보고서]
 tolerance:
   method: xbrl_calculation_1_1_round_to_nearest
   source:

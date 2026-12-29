@@ -57,6 +57,23 @@ def test_rejects_duplicate_ids(tmp_path: Path, document: dict[str, Any]) -> None
         load_rules(_write(tmp_path, document, "b.yaml"))
 
 
+@pytest.mark.parametrize("tier", ["A", "B"])
+@pytest.mark.parametrize("field", ["confirmed_through", "confirmed_reports"])
+def test_confirming_tiers_say_where_they_were_checked(
+    tmp_path: Path, document: dict[str, Any], tier: str, field: str
+) -> None:
+    document["tier"] = tier
+    del document[field]
+    with pytest.raises(RuleError, match=field):
+        load_rules(_write(tmp_path, document))
+
+
+def test_unconfirmed_years_are_ordered(tmp_path: Path, document: dict[str, Any]) -> None:
+    document["unconfirmed_years"] = [{"first": 2024, "last": 2023}]
+    with pytest.raises(RuleError, match="last"):
+        load_rules(_write(tmp_path, document))
+
+
 def test_validity_period(tmp_path: Path, document: dict[str, Any]) -> None:
     document.update(valid_from=date(2025, 1, 1), valid_to=date(2025, 12, 31))
     (rule,) = load_rules(_write(tmp_path, document))
