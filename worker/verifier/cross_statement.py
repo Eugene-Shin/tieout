@@ -9,10 +9,12 @@ from worker.parsing.model import Fact, Period, Scope, XbrlReport
 from worker.verifier.body import confirm_with_body
 from worker.verifier.calculation import (
     MISMATCH_VERDICT,
+    OFF_BALANCE_SHEET,
     Amount,
     FactKey,
     Unusable,
     amount_of,
+    balance_sheet_periods,
     statement_facts,
 )
 from worker.verifier.finding import Cause, Evidence, Finding, Recalculation, Verdict
@@ -78,6 +80,9 @@ def _verify_binding(
         return _not_verifiable(rule, link, scope, period, "규칙의 유효기간 밖")
     try:
         right_period = _right_period(link, period, body)
+        shown = balance_sheet_periods(body)
+        if link.right.statement == "재무상태표" and shown and right_period not in shown:
+            raise Unusable(OFF_BALANCE_SHEET)
         left = amount_of(left_facts.get((link.left.concept, period, unit), ()))
         right = amount_of(right_facts.get((link.right.concept, right_period, unit), ()))
     except Unusable as problem:

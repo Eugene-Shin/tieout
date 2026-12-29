@@ -1,5 +1,5 @@
 id: closing-cash-balance
-version: 1
+version: 2
 description: 현금흐름표의 기말 현금및현금성자산은 재무상태표의 현금및현금성자산과 같거나, 차이가 조정내용으로 공시되어야 한다.
 tier: B
 check: cross_statement

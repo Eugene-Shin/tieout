@@ -282,3 +282,77 @@ def test_expression_shows_weights_and_signs(tmp_path: Path, rule: Rule) -> None:
     assert finding.recalculation is not None
     assert finding.recalculation.expression == "- 3,000,000 + 0.5×(-2,000,000) = -4,000,000.0"
     assert finding.recalculation.computed == Decimal(-4_000_000)
+
+
+EQUITY = "ifrs-full_Equity"
+CAPITAL, RETAINED = "ifrs-full_IssuedCapital", "ifrs-full_RetainedEarnings"
+TOTAL_INCOME, PROFIT, TRANSLATION = (
+    "ifrs-full_ComprehensiveIncome",
+    "ifrs-full_ProfitLoss",
+    "ifrs-full_OtherComprehensiveIncomeNetOfTaxExchangeDifferencesOnTranslation",
+)
+CHANGES_ROLE = "http://dart.fss.or.kr/role/ifrs/dart_2024-06-30_role-D610000"
+CHANGES = "[D610000] 자본변동표 - 연결 | Statement - Consolidated"
+
+
+def test_date_absent_from_the_balance_sheet_is_not_verified(tmp_path: Path, rule: Rule) -> None:
+    # 분기보고서의 재무상태표에는 작년 같은 분기 말이 없다.
+    # 그날의 자본은 자본변동표, 자본금은 주석의 값이다.
+    now, before = "2025-09-30", "2024-09-30"
+    spec = ReportSpec(
+        [
+            FactSpec(ASSETS, "9000000", period=now),
+            FactSpec(EQUITY, "5000000", period=now),
+            FactSpec(CAPITAL, "2000000", period=now),
+            FactSpec(RETAINED, "3000000", period=now),
+            FactSpec(EQUITY, "4000000", period=before),
+            FactSpec(CAPITAL, "2000000", period=before),
+        ],
+        [RelationSpec(EQUITY, {CAPITAL: "1", RETAINED: "1"})],
+    )
+    findings = {str(f.period): f for f in _verify(tmp_path, rule, spec)}
+    assert findings[now].verdict is Verdict.CONSISTENT
+    assert findings[before].verdict is Verdict.NOT_VERIFIABLE
+    assert findings[before].reason == "재무상태표에 실리지 않은 시점"
+
+
+def test_total_assets_in_a_note_do_not_show_the_date(tmp_path: Path, rule: Rule) -> None:
+    # 부문 주석에 작년 같은 분기 말의 자산총계와 비유동자산이 있는 분기보고서가 있다.
+    now, before = "2025-03-31", "2024-03-31"
+    spec = ReportSpec(
+        [
+            FactSpec("ifrs-full_EquityAndLiabilities", "9000000", period=now),
+            FactSpec(ASSETS, "9000000", period=now),
+            FactSpec(CURRENT, "4000000", period=now),
+            FactSpec(NONCURRENT, "5000000", period=now),
+            FactSpec(ASSETS, "8000000", period=before),
+            FactSpec(NONCURRENT, "5000000", period=before),
+        ],
+        [RELATION],
+    )
+    findings = {str(f.period): f.verdict for f in _verify(tmp_path, rule, spec)}
+    assert findings == {now: Verdict.CONSISTENT, before: Verdict.NOT_VERIFIABLE}
+
+
+def test_quarter_absent_from_the_changes_in_equity_is_not_verified(
+    tmp_path: Path, rule: Rule
+) -> None:
+    # 자본변동표는 누적 기간만 싣는다. 같은 이름의 3개월 금액은 손익계산서의 값이다.
+    year, quarter = "2025-01-01~2025-09-30", "2025-07-01~2025-09-30"
+    column = "ifrs-full_RetainedEarningsMember"
+    spec = ReportSpec(
+        [
+            FactSpec(PROFIT, "5000000", period=year, component=column),
+            FactSpec(TOTAL_INCOME, "6000000", period=year),
+            FactSpec(PROFIT, "5000000", period=year),
+            FactSpec(TRANSLATION, "1000000", period=year),
+            FactSpec(TOTAL_INCOME, "9000000", period=quarter),
+            FactSpec(PROFIT, "2000000", period=quarter),
+        ],
+        [RelationSpec(TOTAL_INCOME, {PROFIT: "1", TRANSLATION: "1"}, role=CHANGES_ROLE)],
+        roles={CHANGES_ROLE: CHANGES},
+    )
+    findings = {str(f.period): f for f in _verify(tmp_path, rule, spec)}
+    assert findings[year].verdict is Verdict.CONSISTENT
+    assert findings[quarter].verdict is Verdict.NOT_VERIFIABLE
+    assert findings[quarter].reason == "자본변동표에 실리지 않은 기간"

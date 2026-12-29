@@ -77,7 +77,7 @@ def test_the_trace_records_every_step(tmp_path: Path) -> None:
 
     rules = steps(trace, "검증")
     (calculation,) = [s for s in rules if s["facts"]["rule"] == "xbrl-calculation-linkbase"]
-    assert calculation["facts"]["version"] == 2
+    assert calculation["facts"]["version"] == 3
     assert calculation["facts"]["verdicts"] == {"일치": 1, "오류": 1}
     assert calculation["content"]["findings"][1]["recalculation"]["difference"] == "38000000"
     recorded = sum(len(step["content"]["findings"]) for step in rules)

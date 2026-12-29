@@ -1,7 +1,8 @@
 """계산 링크베이스 검증: 보고서가 스스로 선언한 합계가 맞는지 다시 더한다."""
 
+import re
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from decimal import Decimal
 from itertools import chain, combinations
@@ -35,6 +36,11 @@ MISMATCH_VERDICT = {
 # 많이 바꿀수록 금액 오류를 우연히 부호 문제로 볼 위험이 커진다. 실제 공시의 합계
 # 15,417개에 자리 바꿈 오류를 넣었을 때 3개까지는 그런 경우가 2건이었다.
 _MAX_FLIPPED_SIGNS = 3
+
+OFF_BALANCE_SHEET = "재무상태표에 실리지 않은 시점"
+
+# 역할 번호의 앞자리: D210000·DS220000은 재무상태표, D610000은 자본변동표.
+_ROLE = re.compile(r"role-D[A-Z]?([26])")
 
 type FactKey = tuple[str, Period, str]
 
@@ -84,6 +90,38 @@ def statement_facts(
     return facts
 
 
+def balance_sheet_periods(facts: Mapping[FactKey, Sequence[Fact]]) -> frozenset[Period]:
+    """재무상태표에 실린 시점. 자본과 부채의 총계로 정하고, 없으면 자산총계로 정한다.
+
+    분기·반기의 재무상태표에는 작년 같은 분기 말이 없는데, 그날의 주석 값이 XBRL에 있다.
+    자산총계는 부문이나 관계기업 주석에도 나와서 자본과 부채의 총계를 먼저 본다.
+    """
+    for total_concept in ("ifrs-full_EquityAndLiabilities", "ifrs-full_Assets"):
+        if periods := frozenset(period for concept, period, _ in facts if concept == total_concept):
+            return periods
+    return frozenset()
+
+
+def _shown_periods(
+    report: XbrlReport, relation: CalculationRelation, facts: dict[FactKey, list[Fact]]
+) -> tuple[frozenset[Period], str]:
+    """관계가 속한 재무제표에 실린 기간과, 실리지 않은 기간에 적을 이유. 모르면 비어 있다."""
+    role = _ROLE.search(relation.role_uri)
+    if role is None or relation.scope is None:
+        return frozenset(), ""
+    if role[1] == "2":
+        return balance_sheet_periods(facts), OFF_BALANCE_SHEET
+    # 자본변동표는 누적 기간만 싣는데, 손익계산서의 3개월 금액이 같은 이름으로 XBRL에 있다.
+    scope = (SCOPE_AXIS, SCOPE_MEMBERS[relation.scope])
+    columns = (
+        fact.context
+        for fact in report.facts
+        if len(fact.context.dimensions) == 2 and scope in fact.context.dimensions
+    )
+    periods = frozenset(c.period for c in columns if EQUITY_AXIS in dict(c.dimensions))
+    return periods, "자본변동표에 실리지 않은 기간"
+
+
 def _verify_relation(
     report: XbrlReport,
     rule: Rule,
@@ -97,8 +135,14 @@ def _verify_relation(
     )
     if not bindings:
         return [_not_verifiable(report, rule, relation, None, "합계와 세부 항목이 모두 없음")]
+    shown, absent = _shown_periods(report, relation, facts)
     return _doubt_relation(
-        [_verify_binding(report, rule, relation, facts, period, unit) for period, unit in bindings]
+        [
+            _not_verifiable(report, rule, relation, period, absent)
+            if shown and period not in shown
+            else _verify_binding(report, rule, relation, facts, period, unit)
+            for period, unit in bindings
+        ]
     )
 
 
