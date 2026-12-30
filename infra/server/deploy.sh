@@ -15,13 +15,9 @@ done |
   jq -r '.Parameters[] | (.Name | split("/") | last) as $n
     | if (.Value | test("[\u0027\n]")) then error("\($n): 따옴표나 줄바꿈은 쓸 수 없다")
       else "\($n)=\u0027\(.Value)\u0027" end' > "$HOME_DIR/secret.env"
-password=$(sed -n "s/^TIEOUT_SITE_PASSWORD='\(.*\)'$/\1/p" "$HOME_DIR/secret.env")
-[ -n "$password" ] || { echo "TIEOUT_SITE_PASSWORD가 없다. infra/aws/secrets.sh를 먼저 돌린다." >&2; exit 1; }
-hash=$(printf '%s\n' "$password" | docker run --rm -i --network none caddy:2-alpine caddy hash-password --bcrypt-cost 10)
 {
   grep -v '^#' infra/server/service.env
   grep -v '^TIEOUT_SITE_PASSWORD=' "$HOME_DIR/secret.env"
-  echo "TIEOUT_SITE_HASH='$hash'"
   echo "TIEOUT_REGISTRY=$TIEOUT_REGISTRY"
   echo "TIEOUT_BUCKET=$TIEOUT_BUCKET"
   echo "TIEOUT_VERSION=$version"
@@ -50,11 +46,11 @@ healthy() {
     sleep 5
     ok=yes
     for path in / /api/rules; do
-      # 비밀번호가 프로세스 목록에 보이지 않게 표준 입력으로 준다.
+      # 사이트 비밀번호를 쓰던 앞 버전으로 되돌리면 401로 답한다.
       # shellcheck disable=SC2086
-      printf 'user = "tieout:%s"\n' "$password" |
-        curl -fsS -o /dev/null -m 10 -K - ${TIEOUT_CURL_OPTIONS:-} \
-          --resolve "$domain:443:127.0.0.1" "https://$domain$path" 2> /dev/null || ok=
+      code=$(curl -sS -o /dev/null -m 10 -w '%{http_code}' ${TIEOUT_CURL_OPTIONS:-} \
+        --resolve "$domain:443:127.0.0.1" "https://$domain$path" 2> /dev/null) || ok=
+      case $code in 200 | 401) ;; *) ok= ;; esac
     done
     [ -n "$ok" ] || continue
     before=$(workers)

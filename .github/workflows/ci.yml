@@ -114,12 +114,12 @@ jobs:
           cd "$RUNNER_TEMP/release"
           { grep -v '^#' infra/server/service.env
             for name in POSTGRES_PASSWORD TIEOUT_DB_PASSWORD TIEOUT_WORKER_DB_PASSWORD TIEOUT_TOKEN_KEY \
-              TIEOUT_DOMAIN TIEOUT_SITE_HASH TIEOUT_REGISTRY TIEOUT_VERSION OPENDART_API_KEY; do echo "$name=ci"; done
+              TIEOUT_DOMAIN TIEOUT_REGISTRY TIEOUT_VERSION OPENDART_API_KEY; do echo "$name=ci"; done
             echo TIEOUT_HOME=/opt/tieout
           } > ci.env
           docker compose --env-file ci.env -f compose.yaml -f infra/server/compose.yaml config -q
           mkdir blocked
           printf '@blocked {\n\tremote_ip 2.0.0.0/24\n}\n' > blocked/ranges.caddy
-          docker run --rm -e TIEOUT_DOMAIN=localhost -e TIEOUT_SITE_HASH=ci -v ./infra/server/Caddyfile:/f:ro \
+          docker run --rm -e TIEOUT_DOMAIN=localhost -v ./infra/server/Caddyfile:/f:ro \
             -v ./blocked:/etc/caddy/blocked:ro \
             caddy:2-alpine caddy adapt --config /f --adapter caddyfile > /dev/null

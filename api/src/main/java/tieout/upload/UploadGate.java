@@ -6,7 +6,9 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
 import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.Semaphore;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
@@ -14,6 +16,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
+import tieout.usage.VisitorUsage;
 
 /**
  * 파일을 한꺼번에 받는 수를 묶는다. 파일은 디스크에 쓰지 않고 메모리에 두므로 많이 받으면 서버가 멈춘다.
@@ -26,8 +29,11 @@ class UploadGate extends OncePerRequestFilter {
 
     /** 한 건이 메모리를 120MB까지 쓴다(compose.yaml의 api 메모리). */
     private static final int AT_ONCE = 4;
+    /** 본문을 천천히 보내는 한 사람이 자리를 모두 차지하지 못하게 한다. */
+    private static final int AT_ONCE_FROM_ONE = 2;
 
     private final Semaphore places = new Semaphore(AT_ONCE);
+    private final Map<String, Integer> addresses = new HashMap<>();
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
@@ -38,7 +44,8 @@ class UploadGate extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
-        if (!places.tryAcquire()) {
+        String address = VisitorUsage.network(request.getRemoteAddr());
+        if (!enter(address)) {
             response.setStatus(HttpStatus.SERVICE_UNAVAILABLE.value());
             response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
             response.setCharacterEncoding(StandardCharsets.UTF_8);
@@ -49,7 +56,20 @@ class UploadGate extends OncePerRequestFilter {
         try {
             chain.doFilter(request, response);
         } finally {
-            places.release();
+            leave(address);
         }
+    }
+
+    private synchronized boolean enter(String address) {
+        if (addresses.getOrDefault(address, 0) >= AT_ONCE_FROM_ONE || !places.tryAcquire()) {
+            return false;
+        }
+        addresses.merge(address, 1, Integer::sum);
+        return true;
+    }
+
+    private synchronized void leave(String address) {
+        places.release();
+        addresses.computeIfPresent(address, (key, count) -> count > 1 ? count - 1 : null);
     }
 }

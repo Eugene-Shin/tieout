@@ -2,7 +2,7 @@
 
 서비스를 AWS 서버 한 대에 띄운다. 자원은 테라폼(`infra/aws`)이, 서비스는 `infra/server`의 스크립트가 맡고, 모두 GitHub Actions의 `deploy` 워크플로에서 손으로 돌린다. 컨테이너 구성은 [서비스 띄우기](service.md)에 있다.
 
-사이트 비밀번호를 아는 사람만 들어오고, MCP와 앱 연결 주소는 닫혀 있다.
+사이트는 누구나 연다. MCP와 앱 연결 주소는 닫혀 있다.
 
 | 무엇 | 어디 |
 |---|---|
@@ -21,7 +21,6 @@
 3. 저장소 비밀 값(Settings → Secrets and variables → Actions → Secrets) `AWS_ROLE_ARN`에 스택 출력의 `DeployRoleArn`을 넣는다. 변수(Variables)에 넣어도 돌지만, 계정 번호가 실행 기록에 남는다.
 4. `deploy` 워크플로를 `plan`으로 돌려 만들 것을 확인하고, `apply`로 만든다. 끝에 주소가 나온다.
 5. `release`로 서비스를 띄운다. 새 서버는 설치가 끝날 때까지 몇 분 걸린다.
-6. 사이트 아이디는 `tieout`, 비밀번호는 Parameter Store의 `/tieout/secret/TIEOUT_SITE_PASSWORD`에 있다.
 
 ## 평소
 
@@ -30,6 +29,7 @@
 | 새 버전 올리기 | main에 병합한 뒤 `release`. 백업하고, 새 버전이 뜨지 않으면 앞 버전으로 스스로 돌아간다 |
 | 앞 버전으로 되돌리기 | `release`에 `version`으로 앞 커밋 해시 |
 | 켜고 끄기 | `stop`, `start`. 평소에는 계속 켜 둔다 |
+| 다시 잠그기 | 급하면 `stop`. 비밀번호를 아는 사람만 들어오게 하려면 `infra/server`에서 사이트 비밀번호를 뺀 커밋을 되돌려(`git revert`) 병합하고 `release`. 비밀번호는 Parameter Store의 `TIEOUT_SITE_PASSWORD`를 다시 쓴다 |
 | 설정 바꾸기 | `infra/server/service.env`를 고쳐 올린다 |
 | 비밀 값 바꾸기 | `secrets.sh`를 다시 돌리고 `release`. DB 비밀번호 세 개와 `TIEOUT_TOKEN_KEY`는 바꾸지 않는다 |
 | 도메인 붙이기 | 저장소 변수 `TIEOUT_DOMAIN`을 넣고 `apply`. 나온 IP로 도메인과 `www`의 A 레코드를 만든 뒤 `release`. `www`는 도메인으로 넘긴다 |
@@ -137,8 +137,8 @@ AWS에 묶인 것은 `infra/aws`와, 스크립트에서 `aws`를 부르는 세 �
 4. S3에서 `tieout-state-계정번호`를 비우고 지운다. 실수로 지우지 않게 스택이 남겨 둔다.
 5. 저장소 비밀 값 `AWS_ROLE_ARN`과 Gemini, 로그인 앱의 키를 지운다.
 
-## 공개하기 전에
+## 공개한 뒤에
 
-- 검색에 나오게 하려면 `infra/server/Caddyfile`에서 `X-Robots-Tag`와 `basic_auth`를 빼고, Google Search Console과 네이버 서치어드바이저에 `/sitemap.xml`을 알린다.
+- 검색에 빨리 나오게 하려면 Google Search Console과 네이버 서치어드바이저에 `/sitemap.xml`을 알린다. 결과, 목록, 계정, 운영 화면은 화면마다 noindex로 빠진다.
 - MCP는 보안 점검 결과를 보고 연다. `TIEOUT_APPS=true`로 두고 `@closed`에서 주소를 뺀다.
 - 배포한 서버에서 [부하 시험](load-test.md)의 `usual`, `rush`를 돌려 크기를 다시 정한다.
