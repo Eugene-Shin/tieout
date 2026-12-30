@@ -9,8 +9,6 @@ import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.session.FindByIndexNameSessionRepository;
-import org.springframework.session.Session;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -23,9 +21,7 @@ import tieout.Problem;
 import tieout.ReportType;
 import tieout.account.Accounts.Login;
 import tieout.admin.Operators;
-import tieout.connect.Connections;
 import tieout.upload.Asker;
-import tieout.upload.Drafts;
 import tieout.usage.AccountUsage;
 import tieout.usage.ModelBudget;
 import tieout.usage.Usage;
@@ -47,22 +43,18 @@ class AccountController {
     private final boolean draftAnalysis;
     private final boolean appsOpen;
     private final String location;
-    private final Connections connections;
-    private final Drafts drafts;
+    private final Exits exits;
     private final Asker asker;
     private final Consents consents;
     private final Notices notices;
     private final Operators operators;
     private final Uses uses;
-    private final FindByIndexNameSessionRepository<? extends Session> sessions;
 
     AccountController(Accounts accounts, LoginSettings settings, LoginHandler handler, Unlinker unlinker,
             VisitorUsage visitors, AccountUsage usage, ModelBudget budget, Limits limits,
             @Value("${tieout.draft-analysis}") boolean draftAnalysis,
             @Value("${tieout.apps}") boolean appsOpen, @Value("${tieout.server-location}") String location,
-            Connections connections, Drafts drafts, Asker asker, Consents consents,
-            Notices notices, Operators operators, Uses uses,
-            FindByIndexNameSessionRepository<? extends Session> sessions) {
+            Exits exits, Asker asker, Consents consents, Notices notices, Operators operators, Uses uses) {
         this.accounts = accounts;
         this.settings = settings;
         this.handler = handler;
@@ -74,14 +66,12 @@ class AccountController {
         this.draftAnalysis = draftAnalysis;
         this.appsOpen = appsOpen;
         this.location = location.isBlank() ? null : location;
-        this.connections = connections;
-        this.drafts = drafts;
+        this.exits = exits;
         this.asker = asker;
         this.consents = consents;
         this.notices = notices;
         this.operators = operators;
         this.uses = uses;
-        this.sessions = sessions;
     }
 
     /**
@@ -144,26 +134,17 @@ class AccountController {
 
     @DeleteMapping("/api/account")
     Unlinked delete(@AuthenticationPrincipal UUID account) {
-        List<Accounts.Removed> removed = accounts.delete(account);
-        drafts.removeAll(account);
+        List<Accounts.Removed> removed = exits.delete(account);
         asker.forgetAll(account);
-        sessions.findByPrincipalName(account.toString()).keySet().forEach(sessions::deleteById);
         return new Unlinked(unlinker.unlink(removed));
     }
 
     @DeleteMapping("/api/account/logins/{provider}")
     Unlinked disconnect(@AuthenticationPrincipal UUID account, @PathVariable Provider provider,
             HttpServletRequest request) {
-        Accounts.Removed removed = accounts.disconnect(account, provider)
+        Accounts.Removed removed = exits.disconnect(account, provider, request.getSession().getId())
                 .orElseThrow(() -> new Problem(HttpStatus.CONFLICT,
                         "하나 남은 로그인은 해제할 수 없습니다. 다른 로그인을 먼저 연결해 주세요."));
-        // 빼앗긴 로그인을 해제하는 것일 수 있으니 그 로그인으로 들어온 다른 브라우저와 연결한 앱도 끊는다.
-        // 브라우저가 남아 있으면 앱을 다시 연결할 수 있어 먼저 내보낸다.
-        String mine = request.getSession().getId();
-        sessions.findByPrincipalName(account.toString()).keySet().stream()
-                .filter(id -> !id.equals(mine)).forEach(sessions::deleteById);
-        connections.removeAll(account);
-        drafts.removeAll(account);
         return new Unlinked(unlinker.unlink(List.of(removed)));
     }
 }

@@ -23,7 +23,7 @@
     <Class name="tieout.connect.HashedAuthorizations"/>
     <Bug pattern="UNSAFE_HASH_EQUALS"/>
   </Match>
-  <!-- /mcp만 끈다. 쿠키를 보지 않아 다른 사이트가 이용자 대신 요청할 수 없다. -->
+  <!-- /mcp와 /api/webhooks만 끈다. 쿠키를 보지 않아 다른 사이트가 이용자 대신 요청할 수 없다. -->
   <Match>
     <Class name="tieout.security.SecurityConfig"/>
     <Bug pattern="SPRING_CSRF_PROTECTION_DISABLED"/>
@@ -40,5 +40,10 @@
       <Class name="tieout.admin.AdminController"/>
     </Or>
     <Bug pattern="RV_RETURN_VALUE_IGNORED_NO_SIDE_EFFECT"/>
+  </Match>
+  <!-- 네이버가 정한 방식이라 바꿀 수 없다. 서명을 먼저 확인해 암호문을 바꿔 보낼 수 없다. -->
+  <Match>
+    <Class name="tieout.account.NaverEvents"/>
+    <Bug pattern="WEAK_MESSAGE_DIGEST_MD5,CIPHER_INTEGRITY,PADDING_ORACLE,STATIC_IV"/>
   </Match>
 </FindBugsFilter>

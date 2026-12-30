@@ -86,6 +86,26 @@ class SecurityConfig {
                 .build();
     }
 
+    /** 로그인 서비스가 보내는 알림. 쿠키를 보지 않고 알림의 서명만 본다(WebhookController). 그래서 세션도 CSRF 확인도 없다. */
+    @Bean
+    @Order(4)
+    SecurityFilterChain webhooks(HttpSecurity http) throws Exception {
+        return http
+                .securityMatcher("/api/webhooks/**")
+                .authorizeHttpRequests(requests -> requests
+                        .requestMatchers(HttpMethod.POST, "/api/webhooks/kakao", "/api/webhooks/naver")
+                        .permitAll()
+                        .anyRequest()
+                        .denyAll())
+                .exceptionHandling(errors -> errors
+                        .authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.NOT_FOUND)))
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .requestCache(cache -> cache.disable())
+                .csrf(csrf -> csrf.disable())
+                .logout(logout -> logout.disable())
+                .build();
+    }
+
     private static AuthorizationManager<RequestAuthorizationContext> operator(Operators operators,
             BiPredicate<HttpServletRequest, UUID> also) {
         return (user, context) -> new AuthorizationDecision(account(user.get())

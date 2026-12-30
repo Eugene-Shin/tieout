@@ -57,7 +57,7 @@ public class LoginHandler implements AuthenticationSuccessHandler, Authenticatio
     /** 계정이 있는 로그인. */
     private String enter(HttpServletRequest request, HttpServletResponse response, LoginAttempt attempt,
             Identity identity, UUID account) {
-        accounts.refresh(identity);
+        accounts.refresh(account, identity);
         if (attempt.connect() && attempt.account() != null && !attempt.account().equals(account)) {
             signIn(request, response, attempt.account());
             return "/account?error=taken";

@@ -22,7 +22,8 @@ www.{$TIEOUT_DOMAIN} {
 	import /etc/caddy/blocked/ranges.caddy
 	respond @blocked "This service is not available in the EEA, Switzerland or the UK." 451
 	# 밖에서 서비스가 도는지 보는 주소(infra/watch.sh). robots.txt는 web이, 상태는 api가 답한다.
-	@locked not path /api/status /robots.txt
+	# 카카오와 네이버의 연결 해제 알림은 api가 서명으로 확인한다.
+	@locked not path /api/status /robots.txt /api/webhooks/kakao /api/webhooks/naver
 	basic_auth @locked {
 		tieout {$TIEOUT_SITE_HASH}
 	}
