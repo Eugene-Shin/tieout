@@ -35,7 +35,8 @@ class NoticeAdminController {
     /** number는 한 계정에만 보일 때의 계정 번호, link는 자세한 내용이 있는 우리 화면. 없으면 null이다. */
     record Post(@NotNull AdminNotices.Kind kind, @Pattern(regexp = "[0-9a-f]{8}") String number,
             @NotBlank @Size(max = 100) String title, @NotBlank @Size(max = 1000) String body,
-            @Pattern(regexp = "/[a-z]+(/[a-z0-9-]+)*") String link, @NotNull LocalDate from, @NotNull LocalDate until) {
+            @Pattern(regexp = "/[a-z]+(/[a-z0-9-]+)*") String link, @NotNull LocalDate from, @NotNull LocalDate until,
+            @NotNull Boolean banner) {
 
         @AssertTrue
         boolean isRestrictionForOneAccount() {
@@ -44,6 +45,9 @@ class NoticeAdminController {
     }
 
     record Withdrawn(@NotNull Boolean withdrawn) {
+    }
+
+    record Banner(@NotNull Boolean banner) {
     }
 
     record Suspension(@Min(1) @Max(365) int days, @NotBlank @Size(max = 500) String reason) {
@@ -58,7 +62,7 @@ class NoticeAdminController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void post(@AuthenticationPrincipal UUID operator, @Valid @RequestBody Post post) {
         notices.post(operator, post.number(), post.kind(), post.title(), post.body(), post.link(), post.from(),
-                post.until());
+                post.until(), post.banner());
     }
 
     /** 내린 공지를 다시 올릴 수도 있다. */
@@ -67,6 +71,13 @@ class NoticeAdminController {
     void withdraw(@AuthenticationPrincipal UUID operator, @PathVariable long id,
             @Valid @RequestBody Withdrawn given) {
         notices.setWithdrawn(operator, id, given.withdrawn());
+    }
+
+    /** 이미 올린 공지를 배너로 띄우거나, 공지사항 화면에만 둔다. */
+    @PostMapping("/notices/{id}/banner")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void banner(@AuthenticationPrincipal UUID operator, @PathVariable long id, @Valid @RequestBody Banner given) {
+        notices.setBanner(operator, id, given.banner());
     }
 
     @PostMapping("/accounts/{id}/suspend")

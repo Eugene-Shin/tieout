@@ -59,6 +59,28 @@ class AdminNoticesTest {
     }
 
     @Test
+    void aNoticeWithoutABannerIsOnlyOnTheList() {
+        assertThat(post("GENERAL", null, null, TODAY, TODAY)).hasStatus(204);
+        long id = jdbc.sql("SELECT id FROM notice").query(Long.class).single();
+        assertThat(operator.post("/notices/" + id + "/banner", "{\"banner\": false}")).hasStatus(204);
+        assertThat(titles(null)).isEmpty();
+        assertThat(mvc.get().uri("/api/notices")).bodyJson().extractingPath("$.length()").isEqualTo(1);
+        assertThat(operator.get("/notices")).bodyJson().extractingPath("$.items[0].banner").isEqualTo(false);
+        assertThat(operator.post("/notices/" + id + "/banner", "{\"banner\": true}")).hasStatus(204);
+        assertThat(titles(null)).containsExactly("점검 안내");
+        assertThat(operator.post("/notices/999999/banner", "{\"banner\": true}")).hasStatus(404);
+        assertThat(operator.post("/notices/" + id + "/banner", "{}")).hasStatus(400);
+        assertThat(member.post("/notices/" + id + "/banner", "{\"banner\": false}")).hasStatus(404);
+        assertThat(operator.post("/notices", """
+                {"kind": "GENERAL", "title": "조용히", "body": "내용", "from": "%s", "until": "%s", "banner": false}
+                """.formatted(TODAY, TODAY))).hasStatus(204);
+        assertThat(titles(null)).containsExactly("점검 안내");
+        assertThat(actions()).containsExactly("NOTICE_POSTED", "BANNER_OFF", "BANNER_ON", "NOTICE_POSTED");
+        jdbc.sql("UPDATE notice SET shown_until = now() - interval '1 minute'").update();
+        assertThat(operator.post("/notices/" + id + "/banner", "{\"banner\": false}")).hasStatus(404);
+    }
+
+    @Test
     void aNoticeWaitsForItsDayAndStaysOnTheListAfterwards() {
         assertThat(post("TERMS", null, "/terms", TODAY.plusDays(3), TODAY.plusDays(40))).hasStatus(204);
         assertThat(titles(null)).isEmpty();
@@ -169,7 +191,7 @@ class AdminNoticesTest {
     private MvcTestResult post(String kind, String number, String link, LocalDate from, LocalDate until) {
         return operator.post("/notices", """
                 {"kind": "%s", "number": %s, "title": "점검 안내", "body": "첫 줄\\n둘째 줄", "link": %s,
-                 "from": "%s", "until": "%s"}
+                 "from": "%s", "until": "%s", "banner": true}
                 """.formatted(kind, quoted(number), quoted(link), from, until));
     }
 

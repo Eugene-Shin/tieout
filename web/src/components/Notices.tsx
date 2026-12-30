@@ -7,39 +7,33 @@ import { closedNotices, closeNotice } from "@/lib/closedNotices";
 import { Close, Megaphone } from "./icons";
 import { useSession } from "./SessionProvider";
 
-/** 이보다 많으면 공지사항 화면으로 보낸다. */
-const MOST = 2;
-
-/** 운영자가 알리는 것. 약관 변경과 이용 제한은 닫을 수 없다. */
+/** 운영자가 알리는 것마다 배너 하나. 약관 변경과 이용 제한은 닫을 수 없다. */
 export function Notices() {
   const { session } = useSession();
-  return session?.notices.length ? <Band notices={session.notices} /> : null;
+  return session?.notices.length ? <Banners notices={session.notices} /> : null;
 }
 
-function Band({ notices }: { notices: Session["notices"] }) {
+function Banners({ notices }: { notices: Session["notices"] }) {
   const [closed, setClosed] = useState(closedNotices);
   const open = notices.filter(({ id, closable }) => !closable || !closed.includes(id));
   if (open.length === 0) return null;
   return (
-    <section className="notices" aria-label="알림">
-      <div className="wrap">
-        {open.slice(0, MOST).map((notice) => (
-          <NoticeLine key={notice.id} title={notice.title} onClose={notice.closable ? () => setClosed(closeNotice(notice.id)) : undefined} />
-        ))}
-        {open.length > MOST && (
-          <Link href="/notices" className="notices-more">
-            공지 {open.length - MOST}개 더 보기
-          </Link>
-        )}
-      </div>
+    <section aria-label="알림">
+      {open.map((notice) => (
+        <div key={notice.id} className="banner">
+          <div className="wrap">
+            <NoticeLine title={notice.title} onClose={notice.closable ? () => setClosed(closeNotice(notice.id)) : undefined} />
+          </div>
+        </div>
+      ))}
     </section>
   );
 }
 
-/** 띠의 한 줄. 내용은 공지사항 화면에서 본다. 운영 화면의 미리 보기도 이것을 쓴다. */
+/** 배너의 한 줄. 내용은 공지사항 화면에서 본다. 운영 화면의 미리 보기도 이것을 쓴다. */
 export function NoticeLine({ title, onClose }: { title: string; onClose?: () => void }) {
   return (
-    <div className="notices-line">
+    <div className="banner-line">
       <Megaphone />
       <p>
         <b>{title}</b> <Link href="/notices">자세히 보기</Link>

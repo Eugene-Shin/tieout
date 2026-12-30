@@ -27,7 +27,7 @@ for (const next of ["https://example.com", "//example.com", "/\\example.com", "/
   });
 }
 
-test("운영자의 알림을 모든 화면 위에 제목만 보이고, 일반 공지만 닫을 수 있다", async ({ page, api }) => {
+test("공지마다 배너를 띄우고, 일반 공지만 따로 닫을 수 있다", async ({ page, api }) => {
   const notices = [
     { id: 1, title: "<b>이용약관</b>이 바뀝니다.", body: "바뀌는 내용: 제11조", link: "/terms", closable: false },
     { id: 2, title: "새 기능", body: "일치한 비교도 볼 수 있습니다.", link: null, closable: true },
@@ -38,11 +38,10 @@ test("운영자의 알림을 모든 화면 위에 제목만 보이고, 일반 �
   ]);
   await page.goto("/rules");
   const shown = page.getByRole("region", { name: "알림" });
-  await expect(shown.getByRole("paragraph")).toHaveCount(2);
+  await expect(shown.getByRole("paragraph")).toHaveCount(3);
   await expect(shown).toContainText("<b>이용약관</b>이 바뀝니다.");
   await expect(shown).not.toContainText("제11조");
-  await expect(shown.getByRole("button")).toHaveCount(1);
-  await expect(shown.getByRole("link", { name: "공지 1개 더 보기" })).toBeVisible();
+  await expect(shown.getByRole("button")).toHaveCount(2);
   await shown.getByRole("button", { name: "새 기능 닫기" }).click();
   await expect(shown).toContainText("점검 안내");
   await expect(shown).not.toContainText("새 기능");
