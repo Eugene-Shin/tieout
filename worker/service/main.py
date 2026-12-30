@@ -41,6 +41,12 @@ _RECONNECT_SECONDS = 5.0
 _REPORT_SECONDS = 60.0
 _DAY = 24 * 3600.0
 _KEPT_DAYS = 7
+# 배포하면 API의 마이그레이션보다 먼저 떠서 새 열이나 표가 아직 없을 수 있다. 잠시 뒤 다시 한다.
+_DB_NOT_READY = (
+    psycopg.OperationalError,
+    psycopg.errors.UndefinedColumn,
+    psycopg.errors.UndefinedTable,
+)
 _CRASHED = "검증을 끝내지 못했습니다. 잠시 뒤 다시 시도해 주세요."
 _UNREADABLE = "원본 파일의 재무제표를 읽지 못했습니다."
 _MODEL_FAILED = "AI 분석이 완료되지 않았습니다. 현재는 규칙과 계산으로 검증한 결과만 표시됩니다."
@@ -89,7 +95,7 @@ class Worker:
                 raise VerificationFailed(Reason.CRASHED, "여러 번 멈춤")
             with self._extending(request):
                 handle(request)
-        except psycopg.OperationalError:
+        except _DB_NOT_READY:
             raise
         except FetchFailed as error:
             if error.again and request.attempts < MAX_ATTEMPTS:
@@ -305,11 +311,11 @@ def main() -> int:
         with Store(dsn) as store:
             store.save_rules(to_catalog(load_rules(ROOT)))
             worker = Worker(store, dart, engine, model, traces=traces)
-            prepare_examples(worker, os.environ.get("TIEOUT_EXAMPLES", ""))
             while not stop.is_set():
+                is_ready = prepare_examples(worker, os.environ.get("TIEOUT_EXAMPLES", ""))
                 try:
                     store.replace_companies(dart.corp_codes())
-                    wait = _DAY
+                    wait = _DAY if is_ready else _DAY / 24
                 except DartError as error:
                     logger.warning("회사 목록을 받지 못함: %s", error)
                     wait = _DAY / 24
@@ -338,17 +344,21 @@ def main() -> int:
     return 0
 
 
-def prepare_examples(worker: Worker, listed: str) -> None:
-    """예시를 하나 준비하지 못해도 나머지와 회사 목록은 준비한다."""
+def prepare_examples(worker: Worker, listed: str) -> bool:
+    """예시를 하나 준비하지 못해도 나머지는 준비한다. 모두 준비했으면 True."""
+    is_ready = True
     for rcept_no in listed.replace(",", " ").split():
         try:
             worker.prepare(rcept_no)
-        except psycopg.OperationalError:
+        except _DB_NOT_READY:
             raise
         except (FetchFailed, VerificationFailed) as error:
             logger.warning("예시 %s를 검증하지 못함: %s", rcept_no, error)
+            is_ready = False
         except Exception as error:
             logger.warning("예시 %s를 검증하지 못함: %s", rcept_no, type(error).__name__)
+            is_ready = False
+    return is_ready
 
 
 def _keep_running(job: Callable[[], None], stop: threading.Event) -> None:

@@ -140,6 +140,30 @@ def test_a_bad_example_does_not_stop_the_others(service: Service) -> None:
     assert service.admin.execute("SELECT rcept_no FROM verification").fetchall() == [(RCEPT_NO,)]
 
 
+def test_examples_are_tried_again_after_a_failure(service: Service) -> None:
+    service.verifier.error = VerificationFailed(Reason.CRASHED, "멈춤")
+    assert not main.prepare_examples(service.worker, RCEPT_NO)
+    service.verifier.error = None
+    assert main.prepare_examples(service.worker, RCEPT_NO)
+    assert service.admin.execute("SELECT rcept_no FROM verification").fetchall() == [(RCEPT_NO,)]
+
+
+def test_a_new_worker_waits_for_the_new_columns(service: Service) -> None:
+    # 배포하면 워커가 API의 마이그레이션보다 먼저 뜰 수 있다.
+    number = service.add()
+    service.admin.execute("ALTER TABLE verification RENAME COLUMN details TO details_later")
+    with pytest.raises(psycopg.errors.UndefinedColumn):
+        main.prepare_examples(service.worker, RCEPT_NO)
+    with pytest.raises(psycopg.errors.UndefinedColumn):
+        service.worker.run_one("CODE")
+    assert service.admin.execute("SELECT state FROM request").fetchall() == [("RUNNING",)]
+    service.admin.execute("ALTER TABLE verification RENAME COLUMN details_later TO details")
+    service.admin.execute("UPDATE request SET lease_until = now() - interval '1 second'")
+    assert main.prepare_examples(service.worker, RCEPT_NO)
+    assert service.worker.run_one("CODE")
+    assert service.row(number)["state"] == "DONE"
+
+
 def test_a_model_request_without_a_model_is_told_so(service: Service, tmp_path: Path) -> None:
     number = service.add(with_model=True)
     worker = Worker(
