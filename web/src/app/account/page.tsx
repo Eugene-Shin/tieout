@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
+import { Chevron } from "@/components/icons";
 import { useSession } from "@/components/SessionProvider";
 import { loginHref, PROVIDER_NAMES } from "@/components/SocialButton";
 import { type App, call, messageOf, type Provider, type Scope } from "@/lib/api";
@@ -22,6 +23,7 @@ export default function Page() {
   const [message, setMessage] = useState(LOGIN_ERRORS[query.get("error") ?? ""] ?? "");
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [copied, setCopied] = useState<boolean | null>(null);
   const logins = session?.logins;
   const apps = useGet<App[]>(logins ? "/api/account/apps" : null);
   useEffect(() => {
@@ -53,6 +55,12 @@ export default function Page() {
       await call<void>(`/api/account/apps?id=${encodeURIComponent(id)}`, { method: "DELETE" });
       apps.reload();
     });
+  const address = `${location.origin}/mcp`;
+  const copy = () =>
+    navigator.clipboard.writeText(address).then(
+      () => setCopied(true),
+      () => setCopied(false),
+    );
   // 남은 화면에 앞사람의 내용이 없게 새로 연다.
   // eslint-disable-next-line @next/next/no-location-assign-relative-destination
   const leave = () => location.assign("/");
@@ -117,6 +125,29 @@ export default function Page() {
               ),
           )}
           {(session.appsOpen || Boolean(apps.data?.length)) && <h2 className="setting-title">외부 AI 연결</h2>}
+          {session.appsOpen && (
+            <>
+              <p className="connect-about">Claude, ChatGPT 등에 Tieout을 연결하면 채팅으로 공시 검증을 요청할 수 있습니다.</p>
+              <div className="connect-box">
+                <div>
+                  <span>
+                    <small>서버 주소</small>
+                    <code>{address}</code>
+                    {copied === false && <small role="alert">복사하지 못했습니다. 주소를 직접 선택해 복사해 주세요.</small>}
+                  </span>
+                  <button type="button" className="button" onClick={copy}>
+                    {copied ? "복사됨" : "복사"}
+                  </button>
+                </div>
+                <Link href="/external-ai">
+                  연결 방법 보기
+                  <Chevron />
+                </Link>
+              </div>
+              <h3 className="connect-list">연결된 서비스</h3>
+              {apps.data?.length === 0 && <p className="connect-none">아직 없습니다.</p>}
+            </>
+          )}
           {apps.error && <p className="problem">{apps.error.message}</p>}
           {apps.data?.map((app) => (
             <div key={app.id} className="setting">
@@ -131,13 +162,6 @@ export default function Page() {
               </button>
             </div>
           ))}
-          {session.appsOpen && (
-            <p className="app-address">
-              MCP를 지원하는 외부 AI 서비스(Claude, ChatGPT 등)에 아래 주소를 추가하면 대화에서 공시를 검증할 수 있습니다.
-              <code>{location.origin}/mcp</code>
-              <Link href="/external-ai">연결 방법 보기</Link>
-            </p>
-          )}
           <h2 className="setting-title">계정 번호</h2>
           <div className="setting">
             <span className="num">{session.account}</span>

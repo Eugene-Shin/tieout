@@ -185,6 +185,26 @@ test("계정에서 연결된 앱을 해제한다", async ({ page, api }) => {
   await expect(page.getByText("허용한 일: 결과 보기, 공시 전 파일 검증")).toBeVisible();
   await page.getByRole("button", { name: "app.example.com 연결 해제" }).click();
   await expect(page.getByText("예시 앱")).toHaveCount(0);
+  await expect(page.getByText("아직 없습니다.")).toBeVisible();
+});
+
+test("외부 AI에 넣을 서버 주소를 복사하고, 막히면 알린다", async ({ page, api }) => {
+  api.session(MEMBER);
+  await page.addInitScript(() => {
+    const written: string[] = [];
+    Object.assign(window, { written, blocked: false });
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: async (text: string) => ((window as unknown as { blocked: boolean }).blocked ? Promise.reject(new Error()) : void written.push(text)) },
+    });
+  });
+  await page.goto("/account");
+  await page.getByRole("button", { name: "복사", exact: true }).click();
+  await expect(page.getByRole("button", { name: "복사됨" })).toBeVisible();
+  expect(await page.evaluate(() => (window as unknown as { written: string[] }).written)).toEqual(["http://localhost:3100/mcp"]);
+  await page.evaluate(() => Object.assign(window, { blocked: true }));
+  await page.getByRole("button", { name: "복사됨" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "복사하지 못했습니다." })).toBeVisible();
+  await expect(page.getByRole("link", { name: "연결 방법 보기" })).toHaveAttribute("href", "/external-ai");
 });
 
 const DRAFT = "22222222-2222-4222-8222-222222222222";
