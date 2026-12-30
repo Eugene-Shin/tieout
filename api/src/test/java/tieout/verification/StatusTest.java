@@ -27,6 +27,10 @@ class StatusTest {
     void aQueueNobodyTakesFromIsATrouble() {
         add(3, "QUEUED", "CODE", null, 0, "11 minutes", null);
         expect(503);
+        // API가 바로 거절한 줄과 AI 분석이 끝난 것은 검증이 도는 증거가 아니다.
+        add(1, "FAILED", "CODE", null, 0, "1 minute", "1 minute");
+        add(1, "DONE", "MODEL", "MODEL", 1, "20 minutes", "1 minute");
+        expect(503);
         // 워커가 다른 것을 끝내고 있으면 밀린 것일 뿐이다.
         add(1, "DONE", "CODE", "VERIFY", 1, "20 minutes", "1 minute");
         expect(200);

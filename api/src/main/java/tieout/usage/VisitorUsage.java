@@ -120,7 +120,7 @@ public class VisitorUsage {
     }
 
     /** IPv6는 한 사람이 /64 전체를 쓰므로 앞 64비트로 센다. */
-    private static String network(String address) {
+    static String network(String address) {
         try {
             // 서버가 알려 준 주소는 늘 숫자라 DNS를 묻지 않는다.
             InetAddress parsed = InetAddress.getByName(address);

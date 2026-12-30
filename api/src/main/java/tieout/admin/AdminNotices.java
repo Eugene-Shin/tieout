@@ -99,42 +99,50 @@ class AdminNotices {
                 .query(Integer.class).optional().isPresent()) {
             throw new Problem(HttpStatus.CONFLICT, "운영자 계정은 정지할 수 없습니다.");
         }
-        clear(account);
-        jdbc.sql("UPDATE account SET suspended_until = now() + make_interval(days => :days) WHERE id = :id")
-                .param("days", days).param("id", account).update();
+        withdraw(account);
+        // 정지를 이어받은 다른 계정과 로그인도 새 기간으로 옮긴다. 풀었다 다시 걸면 그 로그인으로 빠져나간다.
+        jdbc.sql("""
+                WITH before AS (SELECT suspended_until AS until FROM account
+                                WHERE id = :id AND suspended_until > now()),
+                     kept AS (UPDATE deleted_usage SET suspended_until = now() + make_interval(days => :days)
+                              FROM before WHERE suspended_until = until)
+                UPDATE account SET suspended_until = now() + make_interval(days => :days)
+                WHERE id = :id OR suspended_until = (SELECT until FROM before)
+                """).param("days", days).param("id", account).update();
         jdbc.sql("""
                 INSERT INTO notice (account_id, kind, title, body, shown_until)
                 SELECT id, 'RESTRICTION', '이용이 정지되었습니다.',
-                       '사유: ' || :reason || E'\\n기간: '
+                       '사유: ' || :reason || E'\n기간: '
                        || to_char(suspended_until AT TIME ZONE 'Asia/Seoul', 'YYYY"년" FMMM"월" FMDD"일" HH24:MI')
-                       || E'까지\\n이의가 있으면 화면 아래의 문의 이메일로 계정 번호와 함께 알려 주세요.',
+                       || E'까지\n이의가 있으면 화면 아래의 문의 이메일로 계정 번호와 함께 알려 주세요.',
                        suspended_until
-                FROM account WHERE id = :id
+                FROM account WHERE suspended_until = (SELECT suspended_until FROM account WHERE id = :id)
                 """).param("reason", reason).param("id", account).update();
         log.add(operator, Action.SUSPENDED, account.toString(), days + "일, " + reason);
     }
 
     @Transactional
     void unsuspend(UUID operator, UUID account) {
-        if (!clear(account)) {
+        withdraw(account);
+        // 지웠거나 해제한 로그인에 남긴 정지까지 함께 푼다.
+        int lifted = jdbc.sql("""
+                WITH lifted AS (SELECT suspended_until AS until FROM account
+                                WHERE id = :id AND suspended_until > now()),
+                     kept AS (UPDATE deleted_usage SET suspended_until = NULL FROM lifted WHERE suspended_until = until)
+                UPDATE account SET suspended_until = NULL FROM lifted WHERE suspended_until = until
+                """).param("id", account).update();
+        if (lifted == 0) {
             throw new Problem(HttpStatus.CONFLICT, "정지된 계정이 아닙니다.");
         }
         log.add(operator, Action.UNSUSPENDED, account.toString(), null);
     }
 
-    /** 끝나는 시각이 같은 것이 한 정지다. 지웠거나 해제한 로그인에 남긴 것까지 함께 풀고, 알린 공지를 내린다. */
-    private boolean clear(UUID account) {
+    /** 끝나는 시각이 같은 것이 한 정지다. 정지를 알린 공지를 내린다. */
+    private void withdraw(UUID account) {
         jdbc.sql("""
                 UPDATE notice SET withdrawn_at = now()
-                FROM account a
-                WHERE a.id = :id AND notice.account_id = a.id AND kind = 'RESTRICTION' AND withdrawn_at IS NULL
-                    AND shown_until = a.suspended_until
+                WHERE kind = 'RESTRICTION' AND withdrawn_at IS NULL AND account_id IS NOT NULL
+                    AND shown_until = (SELECT suspended_until FROM account WHERE id = :id AND suspended_until > now())
                 """).param("id", account).update();
-        return jdbc.sql("""
-                WITH lifted AS (SELECT suspended_until AS until FROM account
-                                WHERE id = :id AND suspended_until > now()),
-                     kept AS (UPDATE deleted_usage SET suspended_until = NULL FROM lifted WHERE suspended_until = until)
-                UPDATE account SET suspended_until = NULL FROM lifted WHERE suspended_until = until
-                """).param("id", account).update() > 0;
     }
 }

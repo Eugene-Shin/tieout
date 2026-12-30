@@ -11,6 +11,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.session.FindByIndexNameSessionRepository;
+import org.springframework.session.Session;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import tieout.ApiTest;
 
@@ -22,6 +24,9 @@ class AdminAccessTest {
 
     @Autowired
     private JdbcClient jdbc;
+
+    @Autowired
+    private FindByIndexNameSessionRepository<? extends Session> sessions;
 
     private AdminBrowser operator;
 
@@ -90,10 +95,26 @@ class AdminAccessTest {
 
     @Test
     void anIdleScreenAsksAgain() {
-        assertThat(new Operators.Entered(operator.account(), Instant.now().minus(Operators.IDLE))
+        assertThat(new Operators.Entered(operator.account(), Instant.now(), Instant.now().minus(Operators.IDLE))
                 .isFor(operator.account())).isFalse();
-        assertThat(new Operators.Entered(operator.account(), Instant.now()).isFor(operator.account())).isTrue();
-        assertThat(new Operators.Entered(operator.account(), Instant.now()).isFor(UUID.randomUUID())).isFalse();
+        assertThat(new Operators.Entered(operator.account(), Instant.now(), Instant.now())
+                .isFor(operator.account())).isTrue();
+        assertThat(new Operators.Entered(operator.account(), Instant.now(), Instant.now()).isFor(UUID.randomUUID()))
+                .isFalse();
+        // 쉬지 않고 써도 언젠가는 다시 묻는다.
+        assertThat(new Operators.Entered(operator.account(), Instant.now().minus(Operators.LONGEST), Instant.now())
+                .isFor(operator.account())).isFalse();
+    }
+
+    @Test
+    void aCookieTakenBeforeTheCodeNeverOpensTheScreen() {
+        AdminBrowser thief = AdminBrowser.of(mvc, operator.account());
+        String before = started(sessions);
+        operator.use(before);
+        thief.use(before);
+        assertThat(operator.enter(AdminBrowser.CODE.at(Instant.now()))).hasStatus(204);
+        assertThat(operator.get("/log")).hasStatus(200);
+        assertThat(thief.get("/log")).hasStatus(403);
     }
 
     @Test
@@ -132,5 +153,11 @@ class AdminAccessTest {
 
     private List<String> actions() {
         return jdbc.sql("SELECT action FROM operator_log ORDER BY id").query(String.class).list();
+    }
+
+    private static <S extends Session> String started(FindByIndexNameSessionRepository<S> sessions) {
+        S session = sessions.createSession();
+        sessions.save(session);
+        return session.getId();
     }
 }

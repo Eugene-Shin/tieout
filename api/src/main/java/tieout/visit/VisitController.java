@@ -4,6 +4,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import java.time.Duration;
 import java.util.UUID;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -14,7 +15,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import tieout.Problem;
 import tieout.admin.Operators;
-import tieout.usage.MinuteLimit;
+import tieout.usage.AddressLimit;
 
 /** 화면이 바뀔 때마다 브라우저가 알린다. */
 @RestController
@@ -23,7 +24,7 @@ class VisitController {
     private final Visits visits;
     private final Operators operators;
     private final Uses uses;
-    private final MinuteLimit limit = new MinuteLimit(Visits.A_MINUTE);
+    private final AddressLimit limit = new AddressLimit(Visits.A_MINUTE, Duration.ofMinutes(1));
 
     VisitController(Visits visits, Operators operators, Uses uses) {
         this.visits = visits;

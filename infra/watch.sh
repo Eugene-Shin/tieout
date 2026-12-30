@@ -12,17 +12,17 @@ code_of() {
   curl --silent --output /dev/null --max-time 20 --write-out '%{http_code}' "$1" || true
 }
 
-# 401은 사이트 비밀번호, 451은 접속을 막는 지역에서 본 것이다. 둘 다 앞의 서버는 살아 있다.
+# robots.txt와 상태는 사이트 비밀번호 없이 열린다(infra/server/Caddyfile). 451은 접속을 막는 지역에서 본 것이다.
 problem_of() {
-  local home status
-  home=$(code_of "$SITE/")
-  case $home in
-    200 | 401 | 451) ;;
-    *) echo "첫 화면이 열리지 않습니다($home)." && return ;;
+  local web status
+  web=$(code_of "$SITE/robots.txt")
+  case $web in
+    200 | 451) ;;
+    *) echo "화면이 열리지 않습니다($web)." && return ;;
   esac
   status=$(code_of "$SITE/api/status")
   case $status in
-    200 | 401 | 451) ;;
+    200 | 451) ;;
     503) echo "검증이 멈췄거나 많이 실패하고 있습니다. 운영 화면의 실패를 확인해 주세요." ;;
     *) echo "API 서버가 답하지 않습니다($status)." ;;
   esac

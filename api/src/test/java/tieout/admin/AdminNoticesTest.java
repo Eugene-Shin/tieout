@@ -135,6 +135,22 @@ class AdminNoticesTest {
     }
 
     @Test
+    void changingTheLengthAlsoMovesTheLoginsThatLeft() {
+        suspend(member.account(), 7, "이유");
+        jdbc.sql("DELETE FROM deleted_usage").update();
+        jdbc.sql("INSERT INTO deleted_usage SELECT 'mine'::bytea, date '2026-01-01', 0, 0, suspended_until"
+                + " FROM account WHERE id = :id").param("id", member.account()).update();
+        assertThat(suspend(member.account(), 30, "반복")).hasStatus(204);
+        assertThat(jdbc.sql("SELECT u.suspended_until = a.suspended_until FROM deleted_usage u, account a"
+                + " WHERE a.id = :id").param("id", member.account()).query(Boolean.class).single()).isTrue();
+    }
+
+    @Test
+    void aRestrictionIsNeverPostedToEveryone() {
+        assertThat(post("RESTRICTION", null, null, TODAY, TODAY)).hasStatus(400);
+    }
+
+    @Test
     void anOperatorCannotBeSuspended() {
         assertThat(suspend(operator.account(), 7, "실수")).hasStatus(409);
         assertThat(suspend(UUID.randomUUID(), 7, "없음")).hasStatus(404);

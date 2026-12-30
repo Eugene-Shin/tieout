@@ -68,7 +68,7 @@ class FailuresTest {
         assertThat(jdbc.sql("""
                 SELECT state || stage || attempts || (model_failure IS NULL) || model_used || (rcept_no IS NOT NULL)
                 FROM request
-                """).query(String.class).single()).isEqualTo("QUEUEDMODEL0truefalsetrue");
+                """).query(String.class).single()).isEqualTo("QUEUEDMODEL0truetruetrue");
     }
 
     @Test
@@ -77,6 +77,26 @@ class FailuresTest {
         jdbc.sql("INSERT INTO model_usage VALUES ((now() AT TIME ZONE 'Asia/Seoul')::date, 1e9)").update();
         assertThat(operator.post("/failures/" + id + "/retry", "{}")).hasStatus(409);
         assertThat(jdbc.sql("SELECT state FROM request").query(String.class).single()).isEqualTo("DONE");
+    }
+
+    @Test
+    void aVerificationRunAgainDoesNotSneakPastTheLimit() {
+        UUID id = add(null, "FAILED", "CODE", "VERIFY", "읽지 못했습니다.", null);
+        jdbc.sql("UPDATE request SET with_model = true").update();
+        jdbc.sql("INSERT INTO model_usage VALUES ((now() AT TIME ZONE 'Asia/Seoul')::date, 1e9)").update();
+        assertThat(operator.post("/failures/" + id + "/retry", "{}")).hasStatus(204);
+        assertThat(jdbc.sql("SELECT state || with_model || (model_failure IS NOT NULL) FROM request")
+                .query(String.class).single()).isEqualTo("QUEUEDfalsetrue");
+    }
+
+    @Test
+    void anAnalysisRunAgainCountsForToday() {
+        UUID id = add(null, "DONE", "MODEL", "MODEL", null, "AI 분석을 끝내지 못했습니다.");
+        jdbc.sql("UPDATE request SET created_at = now() - interval '3 days', finished_at = now() - interval '2 days'")
+                .update();
+        assertThat(operator.get("/settings")).bodyJson().extractingPath("$.usedToday").isEqualTo(0);
+        assertThat(operator.post("/failures/" + id + "/retry", "{}")).hasStatus(204);
+        assertThat(operator.get("/settings")).bodyJson().extractingPath("$.usedToday").isEqualTo(1);
     }
 
     private UUID add(UUID account, String state, String stage, String step, String failure, String modelFailure) {

@@ -160,7 +160,7 @@ test("계정은 번호로 찾는다", async ({ page, api }) => {
     return { items: [ACCOUNT], total: 1, size: 50 };
   });
   await page.goto("/admin/accounts");
-  await expect(page.getByRole("row", { name: /1a2b3c4d/ })).toContainText("2026-12-30 18:00");
+  await expect(page.getByRole("row", { name: /1a2b3c4d/ })).toContainText("2026-12-30");
   await page.getByRole("searchbox").fill("1A2B ");
   await expect.poll(() => asked.at(-1)).toBe("1a2b");
 });

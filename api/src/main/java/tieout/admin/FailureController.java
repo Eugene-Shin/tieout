@@ -85,16 +85,20 @@ class FailureController {
     void retry(@AuthenticationPrincipal UUID operator, @PathVariable UUID id) {
         boolean ai = jdbc.sql("SELECT ai " + FAILED + "WHERE id = :id").param("id", id).query(Boolean.class)
                 .optional().orElseThrow(() -> new Problem(HttpStatus.CONFLICT, "이미 다시 돌렸거나 없는 작업입니다."));
-        if (ai && !budget.isOpenForNext()) {
+        boolean open = budget.isOpenForNext();
+        if (ai && !open) {
             throw new Problem(HttpStatus.CONFLICT, "AI 분석이 꺼져 있거나 한도에 닿아 다시 돌릴 수 없습니다.");
         }
         // 그사이 다른 창에서 다시 돌렸으면 바뀌는 줄이 없다.
         int queued = jdbc.sql("""
-                UPDATE request SET state = 'QUEUED', step = NULL, failure = NULL, model_failure = NULL,
-                    model_used = false, model_questions = NULL, model_asked = NULL, model_seconds_left = NULL,
+                UPDATE request SET state = 'QUEUED', step = NULL, failure = NULL,
+                    with_model = with_model AND :open,
+                    model_failure = CASE WHEN with_model AND NOT :open THEN :closed END,
+                    model_questions = NULL, model_asked = NULL, model_seconds_left = NULL,
                     attempts = 0, lease_until = NULL, finished_at = NULL
                 WHERE id = :id AND state IN ('DONE', 'FAILED')
-                """).param("id", id).update();
+                """).param("id", id).param("open", open)
+                .param("closed", "지금은 AI 분석을 이용할 수 없습니다. 현재는 규칙과 계산으로 검증한 결과만 표시됩니다.").update();
         if (queued > 0) {
             log.add(operator, Action.RETRIED, id.toString(), ai ? "AI 분석" : "검증");
         }

@@ -21,8 +21,8 @@ www.{$TIEOUT_DOMAIN} {
 	header X-Robots-Tag "noindex"
 	import /etc/caddy/blocked/ranges.caddy
 	respond @blocked "This service is not available in the EEA, Switzerland or the UK." 451
-	# 밖에서 서비스가 도는지 보는 주소(infra/watch.sh). 정상인지 아닌지만 답한다.
-	@locked not path /api/status
+	# 밖에서 서비스가 도는지 보는 주소(infra/watch.sh). robots.txt는 web이, 상태는 api가 답한다.
+	@locked not path /api/status /robots.txt
 	basic_auth @locked {
 		tieout {$TIEOUT_SITE_HASH}
 	}

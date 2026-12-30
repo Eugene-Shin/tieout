@@ -50,6 +50,8 @@ class AdminController {
             throw new Problem(HttpStatus.BAD_REQUEST, "인증번호가 맞지 않습니다. 새 번호가 나오면 다시 입력해 주세요.");
         }
         operators.remember(request, operator);
+        // 전에 새어 나간 세션 쿠키로는 운영 화면이 열리지 않게 한다.
+        request.changeSessionId();
     }
 
     @GetMapping("/log")

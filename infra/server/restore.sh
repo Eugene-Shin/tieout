@@ -19,9 +19,10 @@ sql() {
 
 file=$(mktemp)
 logins=$(mktemp)
+log=$(mktemp)
 # 어디서 멈추든 서비스를 다시 켜고, 풀어 둔 백업을 남기지 않는다. 지금 DB가 없으면 그것이 유일하므로 둔다.
 finish() {
-  rm -f "$file" "$logins"
+  rm -f "$file" "$logins" "$log"
   compose up -d
   if sql -d tieout -c 'SELECT 1' < /dev/null > /dev/null; then
     sql -c 'DROP DATABASE IF EXISTS tieout_restore' < /dev/null
@@ -54,6 +55,25 @@ if [ "${2:-}" != all ]; then
     echo 'WITH gone AS (DELETE FROM account WHERE id NOT IN (SELECT account_id FROM kept) RETURNING 1)'
     echo "SELECT '지금 DB에 없어 지운 계정: ' || count(*) FROM gone;"
   } | sql -At -d tieout_restore
+fi
+# 백업한 뒤에 해제한 운영자가 되살아나지 않게 지정을 모두 지운다. operator.sh로 다시 지정한다.
+has_operators() {
+  [ "$(sql -At -d "$1" -c "SELECT to_regclass('operator_log') IS NOT NULL" < /dev/null)" = t ]
+}
+if has_operators tieout_restore; then
+  sql -d tieout_restore -c 'DELETE FROM operator' < /dev/null
+  echo "운영자 지정을 지웠다. operator.sh로 다시 지정한다."
+  if [ "${2:-}" != all ] && has_operators tieout; then
+    # 운영 기록은 지금 것이 백업보다 길다.
+    sql -d tieout -c 'COPY operator_log TO STDOUT' < /dev/null > "$log"
+    {
+      echo 'BEGIN; DELETE FROM operator_log;'
+      echo 'COPY operator_log FROM STDIN;'
+      cat "$log"
+      echo '\.'
+      echo "SELECT setval(pg_get_serial_sequence('operator_log', 'id'), coalesce(max(id), 1)) FROM operator_log; COMMIT;"
+    } | sql -At -d tieout_restore > /dev/null
+  fi
 fi
 # 로그아웃한 세션과 끊은 앱 연결도 되살리지 않는다. 이용자는 다시 로그인한다.
 sql -d tieout_restore -c 'DELETE FROM spring_session' -c 'DELETE FROM oauth2_authorization' < /dev/null
