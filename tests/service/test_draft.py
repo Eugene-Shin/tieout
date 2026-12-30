@@ -226,7 +226,7 @@ def test_a_busy_server_is_tried_again_and_then_explained(drafts: Drafts) -> None
     drafts.run_one(server)
     status = drafts.status("나", number)
     assert status["state"] == State.FAILED
-    assert "다시 시도" in status["failure"]
+    assert "남은 분석부터" in status["failure"]
     server.error = None
     drafts.again("나", number)
     drafts.run_one(server)

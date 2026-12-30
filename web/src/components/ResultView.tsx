@@ -168,7 +168,7 @@ export function ResultView({ result, info }: { result: Result; info: ResultInfo 
           <div className="result-actions">
             {canAnalyze && !unmatched && (
               <button type="button" className="ai-button" disabled={sending} onClick={analyze}>
-                {info.analysisFailed ? "AI 분석 다시 시도" : "AI 분석하기"}
+                {info.analysisFailed ? "AI 분석 다시 실행" : "AI 분석하기"}
               </button>
             )}
             {info.onStop && (
