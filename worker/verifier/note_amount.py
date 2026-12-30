@@ -489,6 +489,10 @@ def _is_name(text: str, names: frozenset[str]) -> bool:
     return text in names or _TOTAL_SUFFIX.sub("", text) in names
 
 
+def is_total(name: str) -> bool:
+    return is_carrying(name) or _TOTAL_SUFFIX.search(name) is not None
+
+
 def is_carrying(name: str) -> bool:
     return _CARRYING.fullmatch(name) is not None
 
@@ -530,14 +534,14 @@ def _agrees(item: StatementItem, amount: NoteAmount) -> bool:
 
 def _is_close(reported: Amount, value: Decimal, amount: NoteAmount) -> bool:
     difference = abs(total((abs(reported.value), -value)))
-    return difference <= total((_tolerance(amount), reported.interval.half_width))
+    return difference <= total((tolerance_of(amount), reported.interval.half_width))
 
 
 def _is_same_size(other: NoteAmount, value: Decimal, amount: NoteAmount) -> bool:
-    return abs(total((other.value, -value))) <= _tolerance(amount)
+    return abs(total((other.value, -value))) <= tolerance_of(amount)
 
 
-def _tolerance(amount: NoteAmount) -> Decimal:
+def tolerance_of(amount: NoteAmount) -> Decimal:
     """주석의 합계는 반올림한 금액을 더한 값일 수 있어, 표에 실린 줄 수만큼 오차가 쌓인다."""
     lines = max(len(amount.table.rows), len(amount.table.columns)) + 1
     return total([amount.interval.half_width] * lines)
@@ -570,7 +574,7 @@ def _explained(
         any(_is_close(o, amount.value, amount) or _is_close(o, difference, amount) for o in others)
         # 같은 표나 같은 주석의 다른 금액을 더하거나 뺀 금액이다.
         or any(
-            v and abs(total((abs(v), -difference))) <= _tolerance(amount)
+            v and abs(total((abs(v), -difference))) <= tolerance_of(amount)
             for v in (*column, *in_note)
         )
         # 본문 금액이 같은 표의 다른 줄에 있다.
@@ -654,7 +658,7 @@ def _finding(
             reported=reported.value,
             computed=amount.value,
             difference=total((abs(reported.value), -amount.value)),
-            tolerance=total((_tolerance(amount), reported.interval.half_width)),
+            tolerance=total((tolerance_of(amount), reported.interval.half_width)),
             expression=f"{amount.place} = {amount.value:,f}",
         ),
         evidence=(

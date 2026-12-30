@@ -19,9 +19,13 @@ from worker.verifier.note_amount import (
     StatementItem,
     is_carrying,
     is_linked,
+    is_total,
+    normalize,
     read_amounts,
     statement_items,
+    tolerance_of,
 )
+from worker.verifier.pairing import is_unreadable
 from worker.verifier.rule import Rule
 
 YEARS = 2
@@ -56,11 +60,47 @@ class NoteSpot:
     def matching_years(self, amounts: Mapping[int, Decimal]) -> tuple[int, ...]:
         return tuple(y for y in range(YEARS) if y in amounts and self._shows(y, amounts[y]))
 
+    def same_years(self, amounts: Mapping[int, Decimal]) -> tuple[int, ...]:
+        """금액이 같은 해. 0인 해도 견주고, 합계와 같은 줄은 반올림이 쌓인 만큼 더 어긋나도 된다.
+
+        문제의 정답을 정할 때 쓴다. 서비스가 물을 자리는 matching_years로 고른다.
+        """
+        years = [y for y in range(YEARS) if y in amounts and self._is_same(y, amounts[y])]
+        return tuple(years) if any(map(self._is_telling, years)) else ()
+
+    @property
+    def is_whole(self) -> bool:
+        """표에서 금액이 있는 세부 줄이 이 줄 하나뿐이라 합계와 같은 줄인지."""
+        if not all(map(is_carrying, self.amounts[0].position.column)):
+            return False
+        return not any(
+            row.line != amount.row.line
+            and not (row.labels and is_total(normalize(row.labels[-1])))
+            and (row.cells[amount.column].value or is_unreadable(row.cells[amount.column]))
+            for amount in self.amounts.values()
+            for row in amount.table.rows
+        )
+
     def _shows(self, year: int, value: Decimal) -> bool:
+        return self._is_telling(year) and self._difference(year, value) <= self._unit(year)
+
+    def _is_same(self, year: int, value: Decimal) -> bool:
         amount = self.amounts[year]
-        unit = amount.interval.half_width * 2
-        difference = abs(total((abs(value), -amount.value)))
-        return amount.value > 0 and amount.value >= _FEWEST_UNITS * unit and difference <= unit
+        row = amount.position.row
+        allowed = self._unit(year)
+        if not row or is_total(row[-1]) or self.is_whole:
+            allowed = max(allowed, tolerance_of(amount))
+        return self._difference(year, value) <= allowed
+
+    def _is_telling(self, year: int) -> bool:
+        value = self.amounts[year].value
+        return value > 0 and value >= _FEWEST_UNITS * self._unit(year)
+
+    def _difference(self, year: int, value: Decimal) -> Decimal:
+        return abs(total((abs(value), -self.amounts[year].value)))
+
+    def _unit(self, year: int) -> Decimal:
+        return self.amounts[year].interval.half_width * 2
 
 
 @dataclass(frozen=True, slots=True)

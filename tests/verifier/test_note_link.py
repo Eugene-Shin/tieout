@@ -140,3 +140,34 @@ def test_a_year_missing_from_the_statement_is_skipped(tmp_path: Path, rule: Rule
         rule, tables.scope, "b.xml", item, tables.items, spot.amounts.values(), tables.amounts
     )
     assert [f.verdict for f in found] == [Verdict.CONSISTENT]
+
+
+def test_same_years_compare_a_zero(tmp_path: Path) -> None:
+    (spot, _) = spots(tmp_path, *place(("물건", "3,000,003", "-"), ("견본", "70,007", "80,008")))
+    assert spot.same_years({0: Decimal(3000003), 1: Decimal(0)}) == (0, 1)
+    assert spot.same_years({0: Decimal(3000003), 1: Decimal(5)}) == (0,)
+    assert spot.same_years({0: Decimal(3000003)}) == (0,)
+    # 0끼리 같은 것만으로는 같은 항목으로 보지 않는다.
+    assert spot.same_years({0: Decimal(5), 1: Decimal(0)}) == ()
+
+
+def test_only_a_total_may_differ_by_more_than_a_unit(tmp_path: Path) -> None:
+    rows = [("가", "1,000,001", "1,000,001"), ("나", "2,000,002", "1,000,001")]
+    found = spots(tmp_path, *place(*rows, ("합계", "3,000,003", "2,000,002")))
+    near = {0: Decimal(3000005), 1: Decimal(2000002)}
+    assert found[2].same_years(near) == (0, 1)
+    assert found[1].same_years({0: Decimal(2000004), 1: Decimal(1000001)}) == (1,)
+
+
+def test_the_whole_is_the_only_row_with_an_amount(tmp_path: Path) -> None:
+    row, empty = ("물건", "3,000,003", "2,000,002"), ("견본", "-", "-")
+    assert spots(tmp_path, *place(row, empty))[0].is_whole
+    assert spots(tmp_path, *place(row, empty, ("합계", *row[1:])))[0].is_whole
+    assert not spots(tmp_path, *place(row, ("견본", "-", "80,008")))[0].is_whole
+    header = [("구분", "당기말", "전기말"), ("구분", "담보", "담보")]
+    blocks = (unit(), table(header, row, empty))
+    assert not spots(tmp_path, *blocks)[0].is_whole
+
+
+def place(*rows: tuple[str, str, str]) -> tuple[str, str]:
+    return unit(), table([("구분", "당기말", "전기말")], *rows)
