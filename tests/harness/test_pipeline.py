@@ -72,6 +72,12 @@ def test_a_filing_is_checked_by_the_rules_of_its_own_standard(tmp_path: Path) ->
     assert "note-amount" in old
     assert "note-amount-1118" in new
     assert not {rule for rule in old if rule.endswith("-1118")}
+    reconciled = {
+        "operating-profit-reconciliation",
+        "operating-profit-statement",
+        "line-item-reconciliation",
+    }
+    assert (reconciled & old, reconciled & new) == (set(), reconciled)
     assert not new & {"note-amount", "equity-component-balance", "statement-scope"}
     # 기준서와 관계없는 규칙은 그대로 쓴다.
     assert {"closing-cash-balance", "statement-unit", "xbrl-calculation-linkbase"} <= old & new

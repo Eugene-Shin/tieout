@@ -26,11 +26,14 @@ _COLUMNS = {
     Check.CROSS_STATEMENT: "cross",
     Check.AUDITED_AMOUNT: "audited",
     Check.NOTE_AMOUNT: "note",
+    Check.PROFIT_STATEMENT: "note",
     Check.SOURCE_AMOUNT: "xbrl",
 }
 # 계산을 어떻게 보여 줄지. 적지 않은 것은 두 금액의 비교(pair)다.
 _KINDS = {
     Check.CALCULATION_LINKBASE: "sum",
+    Check.PROFIT_RECONCILIATION: "sum",
+    Check.LINE_RECONCILIATION: "sum",
     Check.KISA_INVESTMENT_RATIO: "ratio",
     Check.KISA_STAFF_RATIO: "ratio",
     Check.KISA_CERTIFICATE_LENGTH: "days",

@@ -197,7 +197,9 @@ def _verify_binding(
         computed=computed,
         difference=difference,
         tolerance=total((reported.interval.half_width, interval.half_width)),
-        expression=_expression([(item.weight, amount.value) for item, amount in present], computed),
+        expression=sum_expression(
+            [(item.weight, amount.value) for item, amount in present], computed
+        ),
     )
     consistent = reported.interval.overlaps(interval)
     flipped = () if consistent else _flipped_signs(relation.total, present, recalculation)
@@ -291,7 +293,7 @@ def amount_of(facts: Sequence[Fact]) -> Amount | None:
     return result
 
 
-def _expression(terms: Sequence[tuple[Decimal, Decimal]], computed: Decimal) -> str:
+def sum_expression(terms: Sequence[tuple[Decimal, Decimal]], computed: Decimal) -> str:
     parts: list[str] = []
     for weight, value in terms:
         sign = "-" if weight < 0 else "+"

@@ -15,7 +15,7 @@ from worker.parsing.notes import load_notes
 from worker.parsing.xbrl import load_report
 from worker.verifier.finding import Cause, Finding, Verdict
 from worker.verifier.note_amount import DISCONTINUED, verify_note_amounts
-from worker.verifier.rule import Rule, load_rules
+from worker.verifier.rule import Check, Rule, load_rules
 
 INVENTORIES, RECEIVABLES, TAX = (
     "ifrs-full_Inventories",
@@ -621,3 +621,20 @@ def test_finds_the_printed_item_after_the_concept_is_renamed(tmp_path: Path, rul
     )
     assert {finding.total_concept for finding in findings} == {OTHER_ASSETS}
     assert (CURRENT, Verdict.POSSIBLE) in _verdicts(findings)
+
+
+def test_reconciliation_to_the_old_standard_is_not_a_breakdown(tmp_path: Path) -> None:
+    # 종전 금액과 새 금액이 한 표에 있어, 본문 금액의 내역으로 읽으면 종전 금액과 비교하게 된다.
+    grid = table(
+        [("구분", "당기말", "전기말")],
+        ("재고자산", "900,000", "700,000"),
+        ("영업이익", "1,000", "1,000"),
+        ("종전 기준에 따른 영업이익", "1,000", "1,000"),
+    )
+    found = {
+        rule.id: [f.verdict for f in _verify(tmp_path, rule, INVENTORY_FACTS, unit("원"), grid)]
+        for rule in load_rules(ROOT)
+        if rule.check is Check.NOTE_AMOUNT
+    }
+    assert found["note-amount"] == [Verdict.CONSISTENT] * 2
+    assert set(found["note-amount-1118"]) == {Verdict.NOT_VERIFIABLE}

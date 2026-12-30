@@ -22,6 +22,8 @@ _BODY_CHECKS = frozenset(
         Check.STATEMENT_SCOPE,
         Check.NOTE_UNIT,
         Check.SUMMARY_UNIT,
+        Check.PROFIT_RECONCILIATION,
+        Check.LINE_RECONCILIATION,
     }
 )
 

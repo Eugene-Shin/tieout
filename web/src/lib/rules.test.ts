@@ -35,6 +35,11 @@ describe("규칙 목록", () => {
     expect(rows[1]!.caution).not.toContain('"오류"로 판정');
   });
 
+  it("한 해만 쓰는 규칙은 그 해만 적는다", () => {
+    const [row] = ruleRows([rule("line-item-reconciliation", { validFrom: "2027-01-01", validTo: "2027-12-31" })]);
+    expect(row).toMatchObject({ name: "손익 항목별 조정표", years: "2027년" });
+  });
+
   it("등급 순서로 놓는다", () => {
     const rows = ruleRows([rule("note-unit"), rule("closing-cash-balance", { tier: "B" })]);
     expect(rows.map((r) => r.tier)).toEqual(["B", "C"]);

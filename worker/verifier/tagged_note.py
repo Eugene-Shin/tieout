@@ -27,6 +27,7 @@ from worker.verifier.note_amount import (
     statement_items,
     usable,
 )
+from worker.verifier.reconciliation_table import COMPONENTS_AXIS
 from worker.verifier.rule import Rule
 
 # DART 택사노미의 "공시금액". 본문 금액을 주석에 다시 적을 때 쓰는 구성요소라 혼자서 합계다.
@@ -134,6 +135,8 @@ class _Notes:
             for table in self._report.note_tables
             if table.scope is self._scope
             and item.concept in table.items
+            # 종전 금액과 새 금액을 함께 담은 표라 구성요소를 더할 수 없다.
+            and COMPONENTS_AXIS not in table.defaults
             and not _NOT_A_BREAKDOWN.search(table.name)
             for splits in self._splits(item, table)
             if any(_links(item, years, split) for years, split in splits.items())

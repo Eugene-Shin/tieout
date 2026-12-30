@@ -32,7 +32,8 @@ from worker.verifier.calculation import (
 )
 from worker.verifier.finding import Cause, Evidence, Finding, Recalculation, Verdict
 from worker.verifier.interval import Interval, total
-from worker.verifier.rule import Rule
+from worker.verifier.reconciliation_table import is_reconciliation
+from worker.verifier.rule import Rule, Standard
 
 DISCONTINUED = "ifrs-full_ProfitLossFromDiscontinuedOperations"
 
@@ -148,6 +149,16 @@ class StatementItem:
     printed: frozenset[Decimal]
 
 
+def comparable_tables(notes: FilingNotes, rule: Rule, scope: Scope) -> list[NoteTable]:
+    """본문 금액의 내역일 수 있는 표. 종전 금액과 새 금액을 함께 적은 조정표는 내역이 아니다."""
+    has_reconciliation = rule.standard is Standard.KIFRS_1118
+    return [
+        table
+        for table in notes.tables
+        if table.scope is scope and not (has_reconciliation and is_reconciliation(table))
+    ]
+
+
 def verify_note_amounts(
     report: XbrlReport, rule: Rule, notes: FilingNotes | None
 ) -> tuple[Finding, ...]:
@@ -172,8 +183,7 @@ def verify_note_amounts(
             continue
         amounts = [
             amount
-            for table in notes.tables
-            if table.scope is scope
+            for table in comparable_tables(notes, rule, scope)
             for amount in read_amounts(table, fiscal_end)
         ]
         for item in items:

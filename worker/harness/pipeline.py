@@ -39,6 +39,11 @@ from worker.verifier.coverage import CoverageTables
 from worker.verifier.cross_statement import verify_links
 from worker.verifier.finding import Finding
 from worker.verifier.note_amount import verify_note_amounts
+from worker.verifier.reconciliation import (
+    verify_line_items,
+    verify_profit_reconciliations,
+    verify_profit_statements,
+)
 from worker.verifier.rule import Check, Report, Rule, load_rules
 from worker.verifier.source_amount import verify_source_amounts
 from worker.verifier.standard import in_force
@@ -254,6 +259,12 @@ def _check(report: XbrlReport, source: _Source, rule: Rule) -> tuple[Finding, ..
             return verify_note_units(rule, source.notes, source.statements, source.audited)
         case Check.SUMMARY_UNIT:
             return verify_summary_units(rule, source.notes, source.statements, source.audited)
+        case Check.PROFIT_RECONCILIATION:
+            return verify_profit_reconciliations(report, rule, source.notes)
+        case Check.PROFIT_STATEMENT:
+            return verify_profit_statements(report, rule, source.notes)
+        case Check.LINE_RECONCILIATION:
+            return verify_line_items(report, rule, source.notes)
         case (
             Check.KISA_INVESTMENT_RATIO
             | Check.KISA_STAFF_RATIO
