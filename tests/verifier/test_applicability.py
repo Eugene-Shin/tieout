@@ -54,6 +54,7 @@ def test_rules_that_need_xbrl_do_not_run_on_a_body_alone(tmp_path: Path) -> None
     annual = {rule.id for rule in load_rules(ROOT) if Report.ANNUAL in rule.applies_to.reports}
     body = {"audited-statement-amount", "statement-unit", "statement-scope"}
     body |= {"note-unit", "summary-unit", "statement-scope-1118", "note-unit-1118"}
+    body |= {"operating-profit-reconciliation", "line-item-reconciliation"}
     assert annual - refused == body
     finding = not_applicable(report, _rule(Report.ANNUAL))
     assert finding is not None

@@ -1,0 +1,29 @@
+id: operating-profit-statement
+version: 1
+description: 종전 기준 영업손익과의 조정표에 적은 제1118호의 영업손익은 손익계산서의 영업손익과 같아야 한다.
+# 조정표의 영업손익은 문단 70에서 기술하는 영업손익이고, 문단 69 ⑴은 그 금액을 손익계산서에 표시하게
+# 한다. 실제 공시로 확인하기 전이라 "오류"로 확정하지 않는다.
+tier: C
+check: profit_statement
+source:
+  document: 기업회계기준서 제1118호 재무제표 표시와 공시
+  clause: 문단 한132.4 (문단 70에서 기술하고 있는 영업손익과의 차이 조정내역), 문단 69 ⑴, 70
+  url: https://www.kasb.or.kr/commonFile/fileDownload.do?fileNo=-49992586&fileSeq=1
+# 비교 표시된 기간의 금액도 이 기준서를 따른다. 언제부터 쓰는지는 회계연도 시작일로 정한다.
+valid_from: 2023-01-01
+standard: 제1118호
+# 문단 한C8.1: 2029년 12월 31일이 속하는 회계연도까지 효력이 있다.
+last_start: 2029-12-31
+tolerance:
+  method: xbrl_calculation_1_1_round_to_nearest
+  source:
+    document: XBRL Calculations 1.1
+    clause: Round-to-nearest 방식의 값 구간과 합계 일치 조건
+    url: https://www.xbrl.org/Specification/calculation-1.1/REC-2023-02-22/calculation-1.1-REC-2023-02-22.html
+applies_to:
+  scopes: [연결, 별도]
+  reports: [사업보고서, 반기보고서, 분기보고서]
+  taxonomies: []
+tests:
+  valid: tests/fixtures/operating-profit-statement/valid.json
+  violation: tests/fixtures/operating-profit-statement/violation.json

@@ -1,0 +1,30 @@
+id: operating-profit-reconciliation
+version: 1
+description: 제1118호의 영업손익에 조정 항목을 더하면 종전 기준으로 산정한 영업손익이 되어야 한다.
+# 문단 한132.4는 차이 조정내역의 공시를 요구할 뿐, 더하면 맞아야 한다고 직접 적지는 않는다. 금융감독원과
+# 회계기준원의 모범사례는 두 영업이익의 차이를 누락 없이 반영하도록 안내한다. 표의 모양이 정해져 있지
+# 않고 실제 공시로 확인하기 전이라 "오류"로 확정하지 않는다.
+tier: C
+check: profit_reconciliation
+source:
+  document: 기업회계기준서 제1118호 재무제표 표시와 공시
+  clause: 문단 한132.4 (종전 기준에 따라 산정된 영업이익과 문단 70의 영업손익의 차이 조정내역을 주석으로 공시)
+  url: https://www.kasb.or.kr/commonFile/fileDownload.do?fileNo=-49992586&fileSeq=1
+# 비교 표시된 기간의 금액도 이 기준서를 따른다. 언제부터 쓰는지는 회계연도 시작일로 정한다.
+valid_from: 2023-01-01
+standard: 제1118호
+# 문단 한C8.1: 2029년 12월 31일이 속하는 회계연도까지 효력이 있다.
+last_start: 2029-12-31
+tolerance:
+  method: xbrl_calculation_1_1_round_to_nearest
+  source:
+    document: XBRL Calculations 1.1
+    clause: Round-to-nearest 방식의 값 구간과 합계 일치 조건
+    url: https://www.xbrl.org/Specification/calculation-1.1/REC-2023-02-22/calculation-1.1-REC-2023-02-22.html
+applies_to:
+  scopes: [연결, 별도]
+  reports: [사업보고서, 반기보고서, 분기보고서]
+  taxonomies: []
+tests:
+  valid: tests/fixtures/operating-profit-reconciliation/valid.json
+  violation: tests/fixtures/operating-profit-reconciliation/violation.json

@@ -17,6 +17,7 @@ from worker.verifier.interval import total
 from worker.verifier.note_amount import (
     NoteAmount,
     StatementItem,
+    comparable_tables,
     is_carrying,
     is_linked,
     read_amounts,
@@ -90,7 +91,7 @@ def compared_notes(
         fiscal_end = max((p.end for i in items for p, _ in i.amounts.values()), default=None)
         if fiscal_end is None or not rule.is_valid_on(fiscal_end):
             continue
-        tables = [table for table in notes.tables if table.scope is scope]
+        tables = comparable_tables(notes, rule, scope)
         amounts = tuple(a for table in tables for a in read_amounts(table, fiscal_end))
         yield NoteTables(rule, scope, notes.file, fiscal_end, tuple(items), amounts)
 

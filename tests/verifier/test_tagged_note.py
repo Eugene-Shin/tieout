@@ -21,6 +21,7 @@ from worker.parsing.xbrl import load_report
 from worker.verifier.calculation import SCOPE_AXIS
 from worker.verifier.finding import Cause, Finding, Verdict
 from worker.verifier.note_amount import DISCONTINUED
+from worker.verifier.reconciliation_table import COMPONENTS_AXIS
 from worker.verifier.rule import Rule, load_rules
 from worker.verifier.tagged_note import REPORTED_AMOUNT, verify_tagged_notes
 
@@ -442,3 +443,12 @@ def test_rounding_sized_difference_needs_review(
 ) -> None:
     facts = [*_split(NOW, total, {LAND: land, BUILDINGS: buildings}), *GOOD]
     assert "단수차이" in _reviewed(tmp_path, rule, facts, CLASS_TABLE)
+
+
+def test_reconciliation_to_the_old_standard_is_not_a_breakdown(tmp_path: Path, rule: Rule) -> None:
+    # 구성요소에 종전 금액과 새 금액이 함께 있어 모두 더하면 아무 금액도 아니다.
+    facts = _split(NOW, 900, {LAND: 300, BUILDINGS: 600}, COMPONENTS_AXIS)
+    table = NoteTableSpec({PPE: []}, {COMPONENTS_AXIS: {"ifrs-full_All": [LAND, BUILDINGS]}})
+    assert set(_verdicts(_verify(tmp_path, rule, facts, table)).values()) == {
+        Verdict.NOT_VERIFIABLE
+    }

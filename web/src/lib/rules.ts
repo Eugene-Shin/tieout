@@ -105,6 +105,27 @@ const TEXTS: Record<string, RuleText> = {
     matching: "같은 계정명 사용",
     caution: "요약재무정보와 재무제표의 숫자가 같은데 단위를 다르게 읽어야만 맞을 때 지적합니다.",
   },
+  "operating-profit-reconciliation": {
+    name: "영업손익 조정표 합계",
+    pair: "제1118호의 영업손익 + 조정 항목 = 종전 기준 영업손익",
+    sides: ["조정표 금액", "다시 더한 금액"],
+    matching: "조정표의 줄 이름이나 XBRL 구성요소",
+    caution: `조정표의 양식이 정해져 있지 않아 표를 확실히 읽지 못하면 "검증 불가"로 표시합니다. ${NEW_STANDARD_CAUTION}`,
+  },
+  "operating-profit-statement": {
+    name: "영업손익 조정표 대사",
+    pair: "손익계산서 영업손익 = 조정표의 제1118호 영업손익",
+    sides: ["손익계산서", "조정표"],
+    matching: "조정표의 줄 이름이나 XBRL 구성요소",
+    caution: NEW_STANDARD_CAUTION,
+  },
+  "line-item-reconciliation": {
+    name: "손익 항목별 조정표",
+    pair: "종전 금액 + 조정 = 제1118호 금액",
+    sides: ["제1118호 금액", "다시 더한 금액"],
+    matching: "조정표의 같은 줄",
+    caution: `제1118호를 처음 적용한 회계연도의 공시에만 씁니다. ${NEW_STANDARD_CAUTION}`,
+  },
   "kisa-investment-ratio": {
     name: "정보보호 투자액 비율",
     pair: "정보보호 투자액 ÷ 정보기술 투자액",
@@ -186,13 +207,14 @@ export function ruleRows(catalog: CatalogRule[]): RuleRow[] {
     const now = inOrder.at(-1)!;
     // 등급이 다른 해는 유의 사항에 적혀 있다.
     const from = inOrder.find((rule) => rule.tier === now.tier)!.validFrom.slice(0, 4);
+    const until = now.validTo?.slice(0, 4);
     return {
       ...ruleText(id),
       id,
       tier: now.tier,
       highest: now.highest,
       ...now.source,
-      years: now.validTo ? `${from}년 ~ ${now.validTo.slice(0, 4)}년` : isNewStandard(id) ? `${from}년부터` : `${from}년 ~ 현재`,
+      years: until ? (until === from ? `${from}년` : `${from}년 ~ ${until}년`) : isNewStandard(id) ? `${from}년부터` : `${from}년 ~ 현재`,
       reports: now.reports.join(", "),
     };
   });

@@ -8,6 +8,7 @@ from tests.harness.test_note_link import CASH as NOTE_CASH
 from tests.harness.test_note_link import GOODS, OTHER, STOCK, files
 from tests.harness.test_note_link import picks as note_picks
 from tests.harness.test_pipeline import Named, filing
+from tests.notes_builder import build_notes, paragraph, table, unit
 from tests.statements_builder import Tagged, audited, build_filing, tagged
 from tests.xbrl_builder import (
     SEPARATE,
@@ -28,9 +29,9 @@ RULES = load_rules(ROOT)
 PPE = "ifrs-full_PropertyPlantAndEquipment"
 
 
-def export(path: Path, model: Named | None = None) -> dict[str, Any]:
+def export(path: Path, model: Named | None = None, source: Path | None = None) -> dict[str, Any]:
     result = to_json(
-        verify_filing(path, None, Trace(), model), RULES, model="시험" if model else None
+        verify_filing(path, source, Trace(), model), RULES, model="시험" if model else None
     )
     decoded: dict[str, Any] = json.loads(json.dumps(result, ensure_ascii=False))
     return decoded
@@ -75,6 +76,21 @@ def test_only_the_rules_of_the_filings_standard_are_listed(tmp_path: Path) -> No
     listed = {rule["id"] for rule in export(filing(tmp_path))["rules"]}
     assert "note-amount" in listed
     assert not {rule for rule in listed if rule.endswith("-1118")}
+
+
+def test_a_reconciliation_is_shown_as_a_sum(tmp_path: Path) -> None:
+    rows = [("영업이익", "1,000"), ("처분이익", "(120)"), ("종전 기준 영업이익", "970")]
+    source = build_notes(
+        tmp_path / "b.zip", paragraph("1. 영업손익"), unit("원"), table([("구분", "당기")], *rows)
+    )
+    result = export(filing(tmp_path, "2027-01-01~2027-12-31"), None, source)
+    (issue,) = [i for i in result["issues"] if i["rule"] == "operating-profit-reconciliation"]
+    assert (issue["kind"], issue["verdict"], issue["account"]) == (
+        "sum",
+        "불일치 가능성",
+        "종전 기준 영업이익",
+    )
+    assert issue["periods"][0]["reported"] == "970"
 
 
 def test_counts_add_up_to_what_is_listed(tmp_path: Path) -> None:
