@@ -144,6 +144,16 @@ def examples(
     return rows
 
 
+def fit(
+    data: Sequence[dict[str, list[int]]], max_length: int | None
+) -> tuple[list[dict[str, list[int]]], int]:
+    """max_length보다 긴 예시를 뺀다. TRL은 끝을 잘라 최종 답이 빠진 생각만 배우게 한다."""
+    if max_length is None:
+        return list(data), 0
+    kept = [row for row in data if len(row["input_ids"]) <= max_length]
+    return kept, len(data) - len(kept)
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("config", type=Path, nargs="+")
@@ -172,13 +182,18 @@ def main(argv: Sequence[str] | None = None) -> int:
     if not chosen:
         raise ValueError("정답으로 확인된 답이 하나도 없다")
     tokenizer = read_tokenizer(config.model)
-    data = examples(chosen, tokenizer)
+    data, dropped = fit(examples(chosen, tokenizer), config.sft.get("max_length"))
+    if not data:
+        raise ValueError("길이 한도 안에 드는 풀이 예시가 없다")
     config.output_dir.mkdir(parents=True, exist_ok=True)
     picked: dict[str, Any] = {"examples": len(data), "problems": len({t.id for t, _ in chosen})}
+    picked["too_long"] = dropped
     picked["by_role"] = {str(role): sum(t.role is role for t, _ in chosen) for role in files}
     picked["tokens"] = sum(len(row["input_ids"]) for row in data)
     (config.output_dir / "examples.json").write_text(json.dumps(picked), encoding="utf-8")
-    print(f"풀이 예시 {picked['examples']}개(문제 {picked['problems']}개)")
+    print(
+        f"풀이 예시 {picked['examples']}개(문제 {picked['problems']}개, 길어서 뺀 예시 {dropped}개)"
+    )
 
     settings = dict(config.sft)
     model: Any = config.model
