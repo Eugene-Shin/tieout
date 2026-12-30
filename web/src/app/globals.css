@@ -490,3 +490,14 @@ a.item:hover { background: #f3f6f6; }
 .ongoing > div { display: flex; gap: 8px; margin-top: 8px; }
 .ongoing .button { display: grid; place-items: center; text-decoration: none; }
 .ongoing p + p { margin-top: 6px; color: var(--muted); font-size: 14px; }
+
+/* 운영 */
+.admin-tabs { margin: 10px 0 20px; flex-wrap: wrap; }
+.admin-tabs .tab { line-height: 48px; text-decoration: none; }
+.admin-gap { margin-top: 16px; }
+.admin-table { width: 100%; border-collapse: collapse; font-size: 15px; }
+.admin-table :is(th, td) { padding: 11px 18px 11px 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; white-space: nowrap; }
+.admin-table :is(th, td):last-child { padding-right: 0; }
+.admin-table thead th { border-bottom: 1.5px solid var(--ink); color: var(--muted); font-size: 14px; font-weight: 600; }
+.admin-table .right { text-align: right; }
+.admin-table .admin-long { min-width: 180px; white-space: normal; word-break: keep-all; }

@@ -6,6 +6,8 @@ spring:
 tieout:
   reports: ANNUAL,HALF
   apps: true
+  # RFC 6238의 예시 열쇠.
+  operator-key: GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ
   companies-kept: 0s
   anonymous-daily: 1000
   address-daily: 1000

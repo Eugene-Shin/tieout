@@ -37,6 +37,21 @@
 
 버전을 되돌려도 DB 구조는 되돌아가지 않는다. 옛 버전이 새 구조에서 돌지 않으면 배포 직전 백업으로 DB도 되돌린다.
 
+### 운영 화면 열기
+
+운영 화면(`/admin`)은 서버에서 지정한 계정만 쓴다. 이메일이나 로그인 서비스로는 권한을 주지 않는다. 지정하지 않은 계정에는 주소가 없는 것처럼 답한다.
+
+1. `secrets.sh`를 돌려 운영 화면 인증 열쇠를 만들고, 휴대폰의 인증 앱(Google Authenticator 등)에 넣은 뒤 `release`한다.
+2. 사이트에 로그인해 계정 화면에서 계정 번호(여덟 자리)를 확인한다.
+3. Session Manager로 들어가 `sudo -i` 뒤에 돌린다.
+
+```bash
+cd /opt/tieout/current
+sh infra/server/operator.sh grant 계정번호    # 지정. 푸는 것은 revoke, 지금 목록은 list
+```
+
+계정 화면에 "운영 화면" 단추가 생긴다. 들어갈 때 인증 앱의 번호를 넣고, 30분 동안 쓰지 않으면 다시 넣는다. 인증 열쇠를 잃어버리면 1번을 다시 한다.
+
 ### 모델 바꾸기
 
 `service.env`의 `TIEOUT_MODEL`(이름은 `worker/harness/models.yaml`)과 한도 값을 바꾸고, `secrets.sh`로 `TIEOUT_MODEL_KEY`를 바꾼 뒤 `release`한다. 코드는 고치지 않는다. AI 분석만 끄려면 `TIEOUT_MODEL_MONTHLY_USD=0`으로 두고 `release`한다.

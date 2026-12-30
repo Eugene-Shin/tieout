@@ -1,6 +1,6 @@
 #!/bin/bash
 # 비밀 값을 AWS(SSM Parameter Store, 암호화)에 넣는다. AWS CloudShell에서 돌린다: bash secrets.sh
-# 값은 화면, 명령 기록, 프로세스 목록에 남지 않고, 잠깐 쓰는 파일은 지운다. 다시 돌리면 바꿀 값만 넣고 나머지는 Enter로 넘긴다.
+# 값은 명령 기록과 프로세스 목록에 남지 않고, 잠깐 쓰는 파일은 지운다. 화면에는 운영 화면 인증 열쇠만 한 번 보인다. 다시 돌리면 바꿀 값만 넣고 나머지는 Enter로 넘긴다.
 set -euo pipefail
 region=ap-southeast-2
 umask 077
@@ -23,6 +23,16 @@ for name in POSTGRES_PASSWORD TIEOUT_DB_PASSWORD TIEOUT_WORKER_DB_PASSWORD TIEOU
   has $name || { openssl rand -hex 24 | put $name; echo "$name 만듦"; }
 done
 has TIEOUT_TOKEN_KEY || { openssl rand -base64 32 | put TIEOUT_TOKEN_KEY; echo "TIEOUT_TOKEN_KEY 만듦"; }
+
+# 운영 화면의 인증번호를 만드는 열쇠. 휴대폰 인증 앱에 넣을 때 이 화면에만 한 번 보인다.
+read -rp "운영 화면 인증 열쇠를 새로 만들까요? [y, 넘기려면 Enter]: " again
+if [ "$again" = y ]; then
+  key=$(openssl rand 20 | base32)
+  printf '%s' "$key" | put TIEOUT_OPERATOR_KEY
+  echo "인증 앱에서 '설정 키 입력', '시간 기준'을 고르고 넣는다: $key"
+  read -rp "앱에 여섯 자리 번호가 보이면 Enter: " _
+  clear
+fi
 
 ask() { # 이름 설명
   local value state=없음
