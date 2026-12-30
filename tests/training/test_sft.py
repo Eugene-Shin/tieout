@@ -14,7 +14,7 @@ from tests.training.test_sample import answer, task
 from training.problem import save_problems
 from training.roles import Role, Task
 from training.sample import record
-from training.sft import balance, choose, fit, load_config
+from training.sft import balance, choose, fit, keep_checkpoints, load_config
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -102,6 +102,21 @@ def test_examples_longer_than_the_limit_are_left_out_not_cut() -> None:
     assert kept == [data[0], data[2]]
     assert dropped == 1
     assert fit(data, None) == (data, 0)
+
+
+def test_checkpoints_of_other_examples_are_set_aside(tmp_path: Path) -> None:
+    """예시 묶음이 바뀌면 이어 하지 않는다. 순서가 달라 이미 본 예시를 다시 보거나 건너뛴다."""
+    picked = {"examples": 3, "problems": 3, "tokens": 30, "too_long": 0}
+    (tmp_path / "checkpoint-20").mkdir()
+    assert keep_checkpoints(tmp_path, picked)
+    (tmp_path / "examples.json").write_text(json.dumps(picked), encoding="utf-8")
+    assert keep_checkpoints(tmp_path, picked)
+    assert (tmp_path / "checkpoint-20").is_dir()
+    old = {"examples": 4, "problems": 4, "tokens": 40}
+    (tmp_path / "examples.json").write_text(json.dumps(old), encoding="utf-8")
+    assert not keep_checkpoints(tmp_path, picked)
+    assert not (tmp_path / "checkpoint-20").exists()
+    assert (tmp_path / "stale-checkpoint-20").is_dir()
 
 
 needs_trl = pytest.mark.skipif(find_spec("trl") is None, reason="학습 도구가 없다")

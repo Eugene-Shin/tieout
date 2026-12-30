@@ -154,6 +154,24 @@ def fit(
     return kept, len(data) - len(kept)
 
 
+def keep_checkpoints(folder: Path, picked: Mapping[str, Any]) -> bool:
+    """체크포인트를 만든 예시 묶음과 지금 묶음이 같은지 본다. 다르면 체크포인트를 stale-로 비킨다.
+
+    이어 하기는 같은 묶음을 같은 순서로 섞는다고 보고 앞 단계만큼 건너뛴다. 묶음이 바뀌면 순서가
+    달라져 본 예시를 또 보거나 못 본 예시를 건너뛴다.
+    """
+    try:
+        old = json.loads((folder / "examples.json").read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return True
+    keys = ("examples", "problems", "tokens")
+    if all(old.get(key) == picked.get(key) for key in keys):
+        return True
+    for path in folder.glob("checkpoint-*"):
+        path.rename(path.with_name(f"stale-{path.name}"))
+    return False
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("config", type=Path, nargs="+")
@@ -190,6 +208,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     picked["too_long"] = dropped
     picked["by_role"] = {str(role): sum(t.role is role for t, _ in chosen) for role in files}
     picked["tokens"] = sum(len(row["input_ids"]) for row in data)
+    if not keep_checkpoints(config.output_dir, picked):
+        print("풀이 예시 묶음이 체크포인트 때와 달라 처음부터 합니다(옛 것은 stale-).", flush=True)
     (config.output_dir / "examples.json").write_text(json.dumps(picked), encoding="utf-8")
     print(
         f"풀이 예시 {picked['examples']}개(문제 {picked['problems']}개, 길어서 뺀 예시 {dropped}개)"
