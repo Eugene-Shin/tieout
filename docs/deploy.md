@@ -83,6 +83,15 @@ journalctl CONTAINER_NAME=tieout-api-1 --since "2 days ago"
 
 배포가 실패하면 마지막 몇 줄이 GitHub Actions에도 남는다. IP는 지우고 보낸다.
 
+## 장애 알림
+
+GitHub Actions의 watch가 15분마다 첫 화면과 `/api/status`를 본다. 네 번 이어서 열리지 않거나, 검증이 10분 넘게 멈췄거나, 한 시간 동안 우리 쪽 문제로 절반 이상(5건부터) 실패하면 작업이 실패로 끝나고 GitHub가 저장소 소유자에게 메일을 보낸다. 고쳐질 때까지 두 시간에 한 번만 다시 보낸다.
+
+- 메일을 받으려면 GitHub의 [알림 설정](https://github.com/settings/notifications)에서 Actions의 메일을 켜 둔다.
+- GitHub가 붐비면 몇 분에서 몇십 분 늦게 돌 수 있다.
+- 공개 저장소에 60일 동안 활동이 없으면 GitHub가 예약 실행을 끈다. Actions 화면의 watch에서 다시 켠다.
+- 서버를 일부러 멈출 때(`stop`)는 같은 화면에서 watch를 꺼 둔다.
+
 ## 접속을 막는 지역
 
 [Gemini API 약관](https://ai.google.dev/gemini-api/terms)은 유럽경제지역·스위스·영국의 이용자에게 유료 서비스만 제공하게 한다. 그래서 이 지역의 IP에는 451로 답한다. 목록은 [ip-location-db](https://github.com/sapics/ip-location-db)의 `user-country`(PDDL)이고, 배포할 때와 매주 월요일 03:10(한국 시각)에 `infra/server/blocked.sh`가 새로 받는다. 받지 못하면 있던 목록을 쓴다.

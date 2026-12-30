@@ -1,0 +1,44 @@
+# 15분마다 사이트가 도는지 보고, 문제가 있으면 실패로 끝나 GitHub가 메일로 알린다. 설명은 docs/deploy.md.
+name: watch
+
+on:
+  schedule:
+    # 정각에는 몰려서 늦거나 빠진다.
+    - cron: "7,22,37,52 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  # 앞의 실행이 실패했는지 본다.
+  actions: read
+
+concurrency:
+  group: watch
+
+jobs:
+  watch:
+    if: vars.TIEOUT_DOMAIN != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - id: site
+        run: infra/watch.sh
+        env:
+          TIEOUT_DOMAIN: ${{ vars.TIEOUT_DOMAIN }}
+        continue-on-error: true
+      - name: 두 시간 안에 알렸으면 다시 알리지 않기
+        if: steps.site.outcome == 'failure'
+        run: |
+          since=$(date -u -d '2 hours ago' +%Y-%m-%dT%H:%M:%SZ)
+          told=$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/watch.yml/runs" \
+            -f status=failure -f created=">=$since" -f per_page=1 --jq .total_count)
+          if [ "$told" -gt 0 ]; then
+            echo "::warning::아직 고쳐지지 않았습니다. 두 시간 안에 이미 알렸습니다."
+          else
+            exit 1
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
