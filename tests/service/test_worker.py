@@ -150,6 +150,31 @@ def test_a_model_request_without_a_model_is_told_so(service: Service, tmp_path: 
     assert "AI 분석이 완료되지 않았습니다" in row["model_failure"]
 
 
+def test_the_day_keeps_how_many_ended_and_how(service: Service) -> None:
+    def counts() -> dict[str, int]:
+        return dict(service.admin.execute("SELECT name, count FROM daily_count").fetchall())
+
+    service.add()
+    service.add(with_model=True)
+    service.worker.run_one("CODE")
+    service.worker.run_one("CODE")
+    assert counts() == {"VERIFY_DONE": 2}
+    service.verifier.model_failed = service.verifier.model_limited = True
+    service.worker.run_one("MODEL")
+    assert counts() == {"VERIFY_DONE": 2, "AI_FAILED": 1}
+    service.verifier.model_failed = False
+    first, second = service.add(with_model=True), service.add(with_model=True)
+    for stage in ("CODE", "CODE", "MODEL", "MODEL"):
+        service.worker.run_one(stage)
+    # 두 번째는 첫 번째가 저장한 결과를 쓴다.
+    assert service.row(first)["verification_id"] == service.row(second)["verification_id"]
+    assert counts() == {"VERIFY_DONE": 4, "AI_FAILED": 1, "AI_DONE": 1}
+    service.verifier.error = VerificationFailed(Reason.UNREADABLE, "표가 없다")
+    service.add(rcept_no="20260318000099")
+    service.worker.run_one("CODE")
+    assert counts()["VERIFY_FAILED"] == 1
+
+
 def test_an_example_is_verified_without_a_request(service: Service) -> None:
     service.worker.prepare(RCEPT_NO)
     service.worker.prepare(RCEPT_NO)

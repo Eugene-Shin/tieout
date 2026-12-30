@@ -99,37 +99,43 @@ class Store:
         )
 
     def fail(self, request: Request, message: str) -> None:
-        self._update(request, "state = 'FAILED', failure = %s, finished_at = now()", message)
+        if self._update(request, "state = 'FAILED', failure = %s, finished_at = now()", message):
+            self._count("VERIFY_FAILED")
 
     def finish(self, request: Request, rcept_no: str, verification: UUID) -> None:
-        self._update(
+        is_done = self._update(
             request,
             "state = 'DONE', rcept_no = %s, verification_id = %s, finished_at = now()",
             rcept_no,
             verification,
         )
+        # AI 분석 차례이면 코드 검증은 hand_over에서 이미 셌다.
+        if is_done and request.verification_id is None:
+            self._count("VERIFY_DONE")
 
     def hand_over(self, request: Request, rcept_no: str, verification: UUID) -> None:
         """코드 검증 결과를 먼저 보여 주고 모델 단계의 대기열로 넘긴다."""
-        self._update(
+        if self._update(
             request,
             "stage = 'MODEL', state = 'QUEUED', attempts = 0, lease_until = NULL, "
             "rcept_no = %s, verification_id = %s",
             rcept_no,
             verification,
-        )
+        ):
+            self._count("VERIFY_DONE")
 
     def finish_model(
         self, request: Request, verification: UUID | None, seconds: float, failure: str | None
     ) -> None:
         """verification이 None이면 코드 검증 결과를 그대로 둔다."""
-        self._update(
+        if self._update(
             request,
             "state = 'DONE', verification_id = coalesce(%s, verification_id), model_used = true, "
             "model_failure = %s, finished_at = now()",
             verification,
             failure,
-        )
+        ):
+            self._count("AI_FAILED" if failure else "AI_DONE")
         self.spend(seconds)
 
     def spend(self, seconds: float) -> None:
@@ -149,13 +155,22 @@ class Store:
             None if left is None else round(left),
         )
 
-    def _update(self, request: Request, changes: str, *values: object) -> None:
-        # 시간을 넘겨 다른 워커가 맡은 요청은 건드리지 않는다. changes는 이 파일의 글자뿐이다.
+    def _count(self, name: str) -> None:
+        """오늘 일어난 수를 하나 더한다. 운영 화면의 통계에 쓴다."""
         self._db.execute(
+            "INSERT INTO daily_count VALUES ((now() AT TIME ZONE 'Asia/Seoul')::date, %s, 1) "
+            "ON CONFLICT (day, name) DO UPDATE SET count = daily_count.count + 1",
+            (name,),
+        )
+
+    def _update(self, request: Request, changes: str, *values: object) -> bool:
+        # 시간을 넘겨 다른 워커가 맡은 요청은 건드리지 않는다. changes는 이 파일의 글자뿐이다.
+        cursor = self._db.execute(
             f"UPDATE request SET {changes} "  # noqa: S608
             "WHERE id = %s AND state = 'RUNNING' AND attempts = %s",
             (*values, request.id, request.attempts),
         )
+        return cursor.rowcount == 1
 
     # ── 모델의 답 ─────────────────────────────────────────
 

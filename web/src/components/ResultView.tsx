@@ -9,6 +9,7 @@ import { type DetailsState, useDetails } from "@/lib/useDetails";
 import { saveIntent } from "@/lib/intent";
 import type { Issue, Result } from "@/lib/result";
 import { ruleText } from "@/lib/rules";
+import { reportUse } from "@/lib/uses";
 import {
   barTicks,
   describeIssue,
@@ -129,6 +130,7 @@ export function ResultView({ result, info }: { result: Result; info: ResultInfo 
       const all = await details.load();
       const name = ["Tieout", info.company, reportName(result)].filter(Boolean).join("_");
       download(`${name}.xlsx`, xlsx(resultWorkbook(result, { ...info, rules, details: all })));
+      reportUse("EXCEL");
     } catch (error) {
       setProblem(messageOf(error));
     }
@@ -230,7 +232,10 @@ export function ResultView({ result, info }: { result: Result; info: ResultInfo 
             { key: "unverifiable", name: `검증 불가 ${counts.unverifiable}` },
           ]}
           selected={tab}
-          onSelect={(key: Tab) => router.push(address(key), { scroll: false })}
+          onSelect={(key: Tab) => {
+            if (key !== tab && key !== "issues") reportUse(key === "matrix" ? "MATRIX" : "UNVERIFIABLE");
+            router.push(address(key), { scroll: false });
+          }}
         />
       </div>
       <main className="wrap result-body">
@@ -238,7 +243,7 @@ export function ResultView({ result, info }: { result: Result; info: ResultInfo 
         {tab === "matrix" && <Matrix key={result.detailsKey} result={result} details={details} hrefOf={(id) => address(tab, id)} />}
         {tab === "unverifiable" && <Unverifiable result={result} details={details} />}
         {tab !== "unverifiable" && details.has && counts.consistent > 0 && (
-          <Link href={`${address(tab)}${tab === "issues" ? "?" : "&"}list=${CONSISTENT}`} className="list-link">
+          <Link href={`${address(tab)}${tab === "issues" ? "?" : "&"}list=${CONSISTENT}`} className="list-link" onClick={() => reportUse("CONSISTENT")}>
             <span>
               일치 <span className="num">{counts.consistent.toLocaleString("en-US")}</span>건 전체 보기
             </span>

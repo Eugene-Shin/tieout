@@ -40,15 +40,15 @@ class Visits {
     }
 
     /** 검색 로봇이나 한 주소에서 너무 많이 보낸 것은 적지 않는다. */
-    void add(String address, String browser, VisitController.Visit visit) {
-        if (browser == null || !browser.startsWith("Mozilla/") || PROGRAM.matcher(browser).find()
-                || !limit.take(address)) {
+    void add(String address, String browser, boolean signedIn, VisitController.Visit visit) {
+        if (!isPerson(browser) || !limit.take(address)) {
             return;
         }
         jdbc.sql("""
-                INSERT INTO visit (address, browser, screen, referrer, source, medium, campaign, is_phone, country)
+                INSERT INTO visit (address, browser, screen, referrer, source, medium, campaign, is_phone, country,
+                                   signed_in)
                 VALUES (CAST(:address AS inet), :browser, :screen, :referrer, :source, :medium, :campaign, :phone,
-                        :country)
+                        :country, :signedIn)
                 """)
                 .param("address", address)
                 .param("browser", hash(browser))
@@ -59,7 +59,23 @@ class Visits {
                 .param("campaign", label(visit.campaign()))
                 .param("phone", PHONE.matcher(browser).find())
                 .param("country", countries.of(address))
+                .param("signedIn", signedIn)
                 .update();
+    }
+
+    /** 방문이 이어진 일. */
+    void addStep(String address, String browser, String step) {
+        if (isPerson(browser)) {
+            jdbc.sql("INSERT INTO visit_step (address, browser, step) VALUES (CAST(:address AS inet), :browser, :step)")
+                    .param("address", address)
+                    .param("browser", hash(browser))
+                    .param("step", step)
+                    .update();
+        }
+    }
+
+    private static boolean isPerson(String browser) {
+        return browser != null && browser.startsWith("Mozilla/") && !PROGRAM.matcher(browser).find();
     }
 
     /** 공개된 화면의 이름만 남긴다. 접수번호나 검색어가 섞이지 않는다. */
@@ -93,5 +109,6 @@ class Visits {
     @Scheduled(cron = "0 10 0 * * *", zone = "Asia/Seoul")
     void forgetOld() {
         jdbc.sql("DELETE FROM visit WHERE at < now() - interval '3 months'").update();
+        jdbc.sql("DELETE FROM visit_step WHERE at < now() - interval '3 months'").update();
     }
 }

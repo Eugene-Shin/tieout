@@ -525,3 +525,4 @@ a.item:hover { background: #f3f6f6; }
 .name-list { margin: 0; padding: 0; list-style: none; }
 .name-list li { position: relative; display: flex; justify-content: space-between; gap: 14px; padding: 10px 0 13px; border-bottom: 1px solid var(--line); font-size: 15px; }
 .name-list i { position: absolute; bottom: -1px; left: 0; height: 3px; background: var(--ai); }
+.admin-search { margin-top: 0; }

@@ -21,6 +21,7 @@ const ACTIONS: Record<string, string> = {
   CODE_ENTERED: "운영 화면 들어감",
   CODE_FAILED: "인증번호 틀림",
   ADDRESSES_SEEN: "접속 IP 봄",
+  ACCOUNTS_SEEN: "계정 목록 봄",
 };
 
 export function LogTable() {

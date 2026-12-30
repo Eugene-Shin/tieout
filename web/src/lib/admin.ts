@@ -31,3 +31,11 @@ export function axisTop(max: number): number {
   const unit = 10 ** Math.floor(Math.log10(max));
   return [1, 2, 4, 6, 8, 10].map((step) => step * unit).find((top) => top >= max && top % 2 === 0)!;
 }
+
+/** 걸린 시간(초). 1분이 넘으면 초는 적지 않는다. */
+export function spanText(seconds: number): string {
+  if (seconds < 60) return `${seconds}초`;
+  const minutes = Math.round(seconds / 60);
+  const hours = Math.floor(minutes / 60);
+  return [hours && `${hours}시간`, minutes % 60 && `${minutes % 60}분`].filter(Boolean).join(" ");
+}

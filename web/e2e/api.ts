@@ -64,6 +64,8 @@ type Answer = (request: Request) => unknown;
 export class FakeApi {
   /** 방문을 알린 것. 화면마다 보내므로 sent와 나눠 둔다. */
   readonly visits: unknown[] = [];
+  /** 화면 안에서 쓴 기능을 알린 것. */
+  readonly uses: string[] = [];
   readonly sent: { method: string; path: string; body: unknown; csrf: string | null }[] = [];
   private readonly answers = new Map<string, Answer>();
 
@@ -82,6 +84,10 @@ export class FakeApi {
       const path = new URL(request.url()).pathname;
       if (path === "/api/visits") {
         this.visits.push(request.postDataJSON());
+        return route.fulfill({ status: 204 });
+      }
+      if (path === "/api/uses") {
+        this.uses.push(request.postDataJSON().use);
         return route.fulfill({ status: 204 });
       }
       if (request.method() !== "GET") {

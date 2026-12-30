@@ -14,6 +14,8 @@ import org.springframework.web.multipart.MultipartFile;
 import tieout.Problem;
 import tieout.usage.AccountUsage;
 import tieout.usage.VisitorUsage;
+import tieout.visit.Uses;
+import tieout.visit.Uses.Use;
 
 /**
  * 공시 전 파일의 검증. 파일은 메모리로만 지나가고, 파일도 결과도 저장하지 않으며 이름도 로그에 남기지 않는다.
@@ -28,11 +30,13 @@ class UploadController {
     private final Reader reader;
     private final VisitorUsage visitors;
     private final AccountUsage accounts;
+    private final Uses uses;
 
-    UploadController(Reader reader, VisitorUsage visitors, AccountUsage accounts) {
+    UploadController(Reader reader, VisitorUsage visitors, AccountUsage accounts, Uses uses) {
         this.reader = reader;
         this.visitors = visitors;
         this.accounts = accounts;
+        this.uses = uses;
     }
 
     @PostMapping(value = "/api/uploads", produces = MediaType.APPLICATION_JSON_VALUE)
@@ -41,7 +45,9 @@ class UploadController {
         check(files);
         Runnable giveBack = account == null ? visitors.take(request, response) : accounts.take(account);
         // 미공개 정보라 브라우저와 중간 서버에도 남기지 않는다(Spring Security가 no-store를 붙인다).
-        return reader.verify(files, giveBack);
+        String result = reader.verify(files, giveBack);
+        uses.verified(request, account, Use.FILE, 1, false);
+        return result;
     }
 
     static void check(List<MultipartFile> files) {

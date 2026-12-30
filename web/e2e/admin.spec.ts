@@ -11,6 +11,23 @@ const LOG = {
 };
 
 const DAYS = ["2026-12-24", "2026-12-25", "2026-12-26", "2026-12-27", "2026-12-28", "2026-12-29", "2026-12-30"];
+const USES = {
+  days: DAYS.map((day, index) => ({ day, counts: index % 2 ? {} : { VERIFY: 10 + index, VERIFY_DONE: 9, EXCEL: 2, AI_DONE: 1, AI_FAILED: 1 } })),
+  funnel: { visitors: 40, verified: 20, signedIn: 5, analyzed: 1 },
+  modelSeconds: 4320,
+};
+const ACCOUNT = {
+  id: "1a2b3c4d-0000-4000-8000-000000000000",
+  number: "1a2b3c4d",
+  createdAt: "2026-12-30T01:00:00Z",
+  lastAt: "2026-12-30T09:00:00Z",
+  verifications: 12,
+  analyses: 3,
+  files: 2,
+  downloads: 4,
+  views: 7,
+  limits: 1,
+};
 const VISITS = {
   visitors: 41,
   views: 1230,
@@ -34,7 +51,9 @@ function enter(api: FakeApi) {
     .session(OPERATOR)
     .on("GET /api/admin", () => ({ entered: true }))
     .on("GET /api/admin/log", () => LOG)
-    .on("GET /api/admin/visits", () => VISITS);
+    .on("GET /api/admin/visits", () => VISITS)
+    .on("GET /api/admin/uses", () => USES)
+    .on("GET /api/admin/accounts", () => ({ items: [ACCOUNT], total: 1, size: 50 }));
 }
 
 test("운영자가 아니면 운영 화면이 없는 것처럼 보인다", async ({ page, api }) => {
@@ -121,4 +140,26 @@ test("화면을 옮길 때마다 방문을 알리고, 들어온 곳은 처음 �
   await expect.poll(() => api.visits).toEqual([{ path: "/rules", referrer: "https://search.example.com", source: "blog", campaign: "open" }]);
   await page.getByRole("link", { name: "이용약관" }).click();
   await expect.poll(() => api.visits.slice(1)).toEqual([{ path: "/terms" }]);
+});
+
+test("기능마다 쓴 수와 방문이 어디까지 이어졌는지 본다", async ({ page, api }) => {
+  enter(api);
+  await page.goto("/admin/uses");
+  await expect(page.getByRole("listitem").filter({ hasText: "공시 조회 검증" })).toContainText("52");
+  await expect(page.getByRole("listitem").filter({ hasText: "검증을 맡김" })).toContainText("20명, 50%");
+  await expect(page.getByText("1시간 12분")).toBeVisible();
+  await page.getByText("날짜별 표").click();
+  await expect(page.getByRole("row", { name: /^12-30/ })).toContainText("16");
+});
+
+test("계정은 번호로 찾는다", async ({ page, api }) => {
+  const asked: string[] = [];
+  enter(api).on("GET /api/admin/accounts", (request) => {
+    asked.push(new URL(request.url()).searchParams.get("number") ?? "");
+    return { items: [ACCOUNT], total: 1, size: 50 };
+  });
+  await page.goto("/admin/accounts");
+  await expect(page.getByRole("row", { name: /1a2b3c4d/ })).toContainText("2026-12-30 18:00");
+  await page.getByRole("searchbox").fill("1A2B ");
+  await expect.poll(() => asked.at(-1)).toBe("1a2b");
 });

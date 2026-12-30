@@ -3,6 +3,7 @@
 import { type InputHTMLAttributes, type KeyboardEvent, useEffect, useState } from "react";
 import type { Company } from "@/lib/api";
 import { useGet } from "@/lib/useGet";
+import { reportUse } from "@/lib/uses";
 
 const TYPING_MS = 200;
 
@@ -30,6 +31,7 @@ export function CompanyInput({
 
   const choose = (company: Company) => {
     onChange(company.name, company);
+    reportUse("SUGGESTION");
     setOpen(false);
   };
   const onKeyDown = (event: KeyboardEvent) => {
