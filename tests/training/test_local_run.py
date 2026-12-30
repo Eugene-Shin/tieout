@@ -581,6 +581,28 @@ def test_the_main_settings_set_the_answer_length_of_grpo_and_the_evaluations(
     assert all("--max-tokens 24576" in line for line in evaluations)
 
 
+def test_an_evaluation_made_with_another_answer_length_is_measured_again(
+    machine: Machine,
+) -> None:
+    """옮기기 전 상한(plan.json)으로 잰 평가 답을 새 상한의 답과 섞지 않는다."""
+    main_settings(machine)
+    old = machine.root / "data/training/runs/eval-base"
+    old.mkdir(parents=True)
+    (old / "answers.jsonl").write_text("{}\n", encoding="utf-8")
+    (machine.root / "state").mkdir()
+    (machine.root / "state/eval-base.done").touch()
+    machine.python(PLAN.replace("SFT", "false"))
+    machine.approve()
+    assert machine.run("main").returncode == 0
+    assert "data/training/runs/eval-base --answers 4 --max-tokens 24576" in machine.called()
+    assert not (old / "answers.jsonl").exists()
+    assert (old / "max-tokens").read_text(encoding="utf-8").strip() == "24576"
+    # 같은 상한으로 다시 시작하면 끝난 평가를 다시 하지 않는다.
+    machine.calls.unlink()
+    assert machine.run("main").returncode == 0
+    assert "runs/eval-base " not in machine.called()
+
+
 def test_problems_kept_out_of_selection_compare_the_first_and_last_model(
     machine: Machine,
 ) -> None:

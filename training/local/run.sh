@@ -485,23 +485,36 @@ compare() {
     kind=$(basename "$file" .jsonl)
     role="원인 추정"
     [[ $kind == mapping-* ]] && role="항목 매핑"
+    same_length "$name-$kind" "$length"
     gpu_stage "$name-$kind" 1d $PY training.sample "$file" "$RUNS/$name-$kind" \
       --role "$role" --answers 1 --max-tokens "$length" "$@" || return
   done
+}
+
+# 답 길이 상한이 다른 평가 답은 섞지 않는다. 상한이 적혀 있지 않거나 다르면 처음부터 다시 잰다
+# (옮기기 전 plan.json의 상한으로 잰 답).
+same_length() {
+  local name=$1 length=$2
+  [[ $(cat "$RUNS/$name/max-tokens" 2> /dev/null) == "$length" ]] && return 0
+  rm -rf "${RUNS:?}/$name" "state/$name.done"
+  mkdir -p "$RUNS/$name" && echo "$length" > "$RUNS/$name/max-tokens"
 }
 
 # 평가 문제를 역할마다 4번씩 푼다. 매핑 문제가 있으면 따로 잰다.
 evaluate() {
   local name=$1 length=$2
   shift 2
+  same_length "$name" "$length"
   gpu_stage "$name" 1d $PY training.sample $MAIN/eval.jsonl $RUNS/$name \
     --answers 4 --max-tokens "$length" "$@" || return
   if [[ -f $MAPPING/eval.jsonl ]]; then
+    same_length "$name-mapping" "$length"
     gpu_stage "$name-mapping" 1d $PY training.sample $MAPPING/eval.jsonl $RUNS/$name-mapping \
       --role "항목 매핑" --answers 4 --max-tokens "$length" "$@" || return
   fi
   # 서비스와 같은 후보 수로 만든 매핑 평가. 위 평가와 점수를 섞지 않고 따로 적는다.
   if [[ -f $MAPPING/eval-service.jsonl ]]; then
+    same_length "$name-service" "$length"
     gpu_stage "$name-service" 1d $PY training.sample $MAPPING/eval-service.jsonl \
       $RUNS/$name-service --role "항목 매핑" --answers 4 --max-tokens "$length" "$@" || return
   fi
