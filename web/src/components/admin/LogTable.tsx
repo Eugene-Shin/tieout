@@ -39,7 +39,6 @@ export function LogTable() {
   const shown = data ?? previous;
   return (
     <>
-      <p className="fine">운영 기록은 3년 동안 보관하며, 화면에서 고치거나 지울 수 없습니다.</p>
       {error && (
         <p role="alert" className="problem admin-gap">
           {error.message}

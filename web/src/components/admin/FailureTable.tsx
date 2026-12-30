@@ -100,7 +100,6 @@ export function FailureTable() {
           <Pager page={page} total={shown.total} size={shown.size} onMove={setPage} />
         </>
       )}
-      <p className="fine">누가 맡겼는지는 보이지 않습니다. 다시 돌리면 맡긴 사람의 목록에서도 다시 진행 중으로 바뀝니다. 공시 전 파일의 실패는 저장하지 않아 여기에 없습니다.</p>
     </>
   );
 }

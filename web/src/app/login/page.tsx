@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useSession } from "@/components/SessionProvider";
@@ -89,9 +88,6 @@ export default function Page() {
           {(unavailable || (session && !pending && providers.length === 0)) && <p className="problem">지금은 로그인을 이용할 수 없습니다.</p>}
         </div>
       </div>
-      <p className="fine">
-        로그인 식별자를 처리하는 방법은 <Link href="/privacy">개인정보 처리방침</Link>에 있습니다.
-      </p>
     </main>
   );
 }

@@ -109,7 +109,6 @@ export function AccountTable() {
           <p>바로 다시 이용할 수 있고, 정지를 알린 공지도 내려갑니다.</p>
         </ConfirmDialog>
       )}
-      <p className="fine">어느 회사의 공시를 검증했는지는 보이지 않습니다. 상세 보기는 대조표, 일치 목록, 검증 불가를 연 수입니다.</p>
     </>
   );
 }
