@@ -11,6 +11,12 @@ test("검색 로봇에 사이트맵을 알리고, 사이트맵에는 누구나 �
   expect([...map.matchAll(/<loc>(.+?)<\/loc>/g)].map((found) => found[1])).toEqual(PUBLIC.map((path) => SITE + (path === "/" ? "" : path)));
 });
 
+test("첫 화면의 head에 검색 등록의 소유 확인 값이 있다", async ({ request }) => {
+  const [head] = (await (await request.get("/")).text()).split("</head>");
+  expect(head).toMatch(/<meta name="google-site-verification" content="[\w-]{43}"/);
+  expect(head).toMatch(/<meta name="naver-site-verification" content="[0-9a-f]{40}"/);
+});
+
 test("누구나 볼 화면마다 제목과 설명이 다르고 대표 주소가 있다", async ({ page, api }) => {
   api.session(ANONYMOUS);
   const seen = new Set<string>();
