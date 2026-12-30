@@ -3,10 +3,14 @@
 같은 항목으로 보는 조건
 - 이름, 값의 종류, 시점·기간, 차변·대변이 모두 같다.
 - 또는 `dart` 항목이 없어지고 이름과 영문 레이블, 정의가 같은 `ifrs-full` 항목이 기준 버전에 있다.
+
+이름이 같아도 범주별로 나뉜 항목은 같은 항목으로 보지 않는다. 제1118호에서 `처분이익`이
+`처분이익, 영업`과 `처분이익, 투자`로 나뉘면 옛 이름을 물려받은 항목에는 옛 금액의 일부만 들어간다.
 """
 
 import argparse
 import sys
+from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -30,6 +34,10 @@ _IFRS_2024 = {
     "full_ifrs/full_ifrs-cor_2024-03-27.xsd": "ifrs-full",
     "deprecated/full_ifrs-depr_2024-03-27.xsd": "ifrs-full",
 }
+_IFRS_2025 = {
+    "full_ifrs/full_ifrs-cor_2025-03-27.xsd": "ifrs-full",
+    "deprecated/full_ifrs-depr_2024-03-27.xsd": "ifrs-full",
+}
 IFRS_SCHEMAS: dict[str, dict[str, str]] = {
     "2012-01-27": _IFRS_2010,
     "2013-02-01": _IFRS_2010,
@@ -41,7 +49,18 @@ IFRS_SCHEMAS: dict[str, dict[str, str]] = {
     "2024-06-30": _IFRS_2021,
     "2026-01-31": _IFRS_2024,
     "2026-12-01": _IFRS_2024,
+    "2027-01-31": _IFRS_2025,
 }
+# 기준 버전에 없지만 규칙과 화면이 이름으로 찾는 새 항목.
+ADDED = {
+    "2027-01-31": (
+        "dart_KIFRS1001Member",
+        "dart_KIFRS1118Member",
+        "dart_OperatingProfitReconciliationComponentsAxis",
+        "ifrs-full_OperatingProfitLossOperating",
+    ),
+}
+_CATEGORIES = ("operating", "investing", "financing")
 REFERENCE_LABELS = "labels/lab_full_ifrs-en_2021-03-24.xml"
 
 
@@ -63,6 +82,7 @@ class Comparison:
     renamed: dict[str, str]
     not_in_reference: list[str]
     definition_differs: list[str]
+    added: list[str]
 
 
 def compare(
@@ -70,13 +90,19 @@ def compare(
     labels: Mapping[str, str],
     reference: Mapping[str, Element],
     reference_labels: Mapping[str, str],
+    added: Sequence[str] = (),
 ) -> Comparison:
+    if missing := sorted(set(added) - elements.keys()):
+        raise ValueError(f"이 버전에 없는 항목: {missing}")
+    split = _split_by_category(labels)
     ifrs = {n.partition("_")[2].lower(): n for n in reference if n.startswith("ifrs-full_")}
-    result = Comparison({}, [], [])
+    result = Comparison({}, [], [], sorted(added))
     for name, element in sorted(elements.items()):
         if name in reference:
-            if element.definition != reference[name].definition:
+            if name in split or element.definition != reference[name].definition:
                 result.definition_differs.append(name)
+            continue
+        if name in added:
             continue
         successor = ifrs.get(name.partition("_")[2].lower()) if name.startswith("dart_") else None
         if (
@@ -89,6 +115,16 @@ def compare(
         else:
             result.not_in_reference.append(name)
     return result
+
+
+def _split_by_category(labels: Mapping[str, str]) -> set[str]:
+    """영문 레이블이 `이름, operating`과 `이름, investing`처럼 범주만 다른 항목."""
+    same: dict[str, set[str]] = defaultdict(set)
+    for name, label in labels.items():
+        base, _, category = label.rpartition(", ")
+        if category in _CATEGORIES:
+            same[base.lower()].add(name)
+    return {name for names in same.values() if len(names) > 1 for name in names}
 
 
 def read_elements(schema: Path, prefix: str) -> dict[str, Element]:
@@ -154,7 +190,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         folder = args.official / version
         namespaces, elements = _read_version(folder, version)
         labels = read_labels(folder / f"labels/lab_dart-en_{version}.xml")
-        result = compare(elements, labels, reference, reference_labels)
+        result = compare(elements, labels, reference, reference_labels, ADDED.get(version, ()))
         content = {
             "version": version,
             "source": {
@@ -167,6 +203,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             "not_in_reference": result.not_in_reference,
             "definition_differs": result.definition_differs,
         }
+        if result.added:
+            content["added"] = result.added
         text = yaml.safe_dump(content, allow_unicode=True, sort_keys=False, width=1000)
         header = "# worker/normalize/compare.py가 만든 파일. 직접 고치지 않는다.\n"
         (args.output / f"dart-{version}.yaml").write_text(header + text, encoding="utf-8")

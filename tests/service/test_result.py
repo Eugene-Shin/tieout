@@ -11,6 +11,7 @@ from tests.harness.test_pipeline import Named, filing
 from tests.notes_builder import build_notes, paragraph, table, unit
 from tests.statements_builder import Tagged, audited, build_filing, tagged
 from tests.xbrl_builder import (
+    NAMESPACES,
     SEPARATE,
     FactSpec,
     NoteTableSpec,
@@ -23,7 +24,9 @@ from worker.harness.patience import PatientModel
 from worker.harness.pipeline import ROOT, verify_filing
 from worker.harness.trace import Trace
 from worker.service.result import clean_label, to_json
+from worker.verifier.reconciliation_table import COMPONENTS_AXIS, NEW_MEMBER, OLD_MEMBER
 from worker.verifier.rule import load_rules
+from worker.verifier.standard import OPERATING_PROFIT
 
 RULES = load_rules(ROOT)
 PPE = "ifrs-full_PropertyPlantAndEquipment"
@@ -235,6 +238,38 @@ def test_the_matrix_shows_main_accounts_and_every_account_with_an_issue(tmp_path
         "others": 0,
     }
     assert rows["기타"]["cells"]["sum"]["issue"] == 1
+
+
+def test_a_filing_in_the_2027_taxonomy_shows_the_new_operating_profit(tmp_path: Path) -> None:
+    dart = "http://dart.fss.or.kr/taxonomy/2027-01-31/ifrs/dart"
+    ifrs = "https://xbrl.ifrs.org/taxonomy/2025-03-27/ifrs-full"
+    year = "2027-01-01~2027-12-31"
+    member = '<xbrldi:explicitMember dimension="{}">{}</xbrldi:explicitMember>'
+    amounts = {"": "1000", NEW_MEMBER: "1000", "dart_OtherMember": "-120", OLD_MEMBER: "880"}
+    facts = [
+        FactSpec(
+            OPERATING_PROFIT,
+            value,
+            member=SEPARATE,
+            period=year,
+            extra_dimension=member.format(
+                COMPONENTS_AXIS.replace("_", ":", 1), name.replace("_", ":", 1)
+            )
+            if name
+            else "",
+        )
+        for name, value in amounts.items()
+    ]
+    namespaces = {**NAMESPACES, "dart": dart, "ifrs-full": ifrs}
+    spec = ReportSpec(facts, [], document_period=year, namespaces=namespaces)
+    result = export(build(tmp_path / "r.zip", spec))
+    assert result["taxonomy"] == "2027-01-31"
+    checked = {row["rule"]: row["count"] for row in result["consistent"]}
+    assert checked["operating-profit-reconciliation"] == 1
+    assert checked["operating-profit-statement"] == 1
+    assert ("영업이익(제1118호)", "1000") in [
+        (row["account"], row["amount"]) for row in result["matrix"]["rows"]
+    ]
 
 
 def test_no_matrix_without_any_comparison(tmp_path: Path) -> None:

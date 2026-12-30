@@ -1,3 +1,4 @@
+import re
 from pathlib import Path
 
 import pytest
@@ -5,6 +6,8 @@ import yaml
 
 from tests.xbrl_builder import ROOT
 from worker.normalize.taxonomy import REFERENCE_VERSION, TaxonomyError, load_taxonomies
+from worker.verifier.reconciliation_table import COMPONENTS_AXIS, NEW_MEMBER, OLD_MEMBER
+from worker.verifier.standard import OPERATING_PROFIT
 
 VALID: dict[str, object] = {
     "version": "2019-10-01",
@@ -70,3 +73,28 @@ def test_december_2026_mapping_only_adds_items() -> None:
     assert before.not_in_reference <= new.not_in_reference
     assert len(added) == 8
     assert "dart_OfficiallyAssessedLandPriceWhenEntityAppliesCostModel" in added
+
+
+def test_items_split_by_the_new_standard_are_not_linked() -> None:
+    new = {t.version: t for t in load_taxonomies(ROOT)}["2027-01-31"]
+    assert new.namespaces["http://dart.fss.or.kr/taxonomy/2027-01-31/ifrs/dart"] == "dart"
+    # 환산이익은 영업, 투자, 재무로 나뉘었고 옛 이름은 영업 몫만 뜻한다.
+    assert "dart_GainOnForeignExchangeTranslations" in new.definition_differs
+    assert "dart_GainOnForeignExchangeTranslationsInvesting" in new.not_in_reference
+    assert "ifrs-full_Revenue" not in new.definition_differs | new.not_in_reference
+
+
+def test_new_items_used_by_the_rules_are_usable() -> None:
+    new = {t.version: t for t in load_taxonomies(ROOT)}["2027-01-31"]
+    used = {OPERATING_PROFIT, COMPONENTS_AXIS, NEW_MEMBER, OLD_MEMBER}
+    assert new.added == used
+    assert not used & new.not_in_reference
+
+
+def test_concepts_named_by_the_rules_are_usable_in_the_new_version() -> None:
+    new = {t.version: t for t in load_taxonomies(ROOT)}["2027-01-31"]
+    unusable = new.definition_differs | new.not_in_reference
+    texts = [path.read_text(encoding="utf-8") for path in (ROOT / "rules").glob("*.yaml")]
+    named = {name for text in texts for name in re.findall(r"(?:ifrs-full|dart)_\w+", text)}
+    assert named
+    assert not named & unusable

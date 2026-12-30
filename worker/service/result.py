@@ -17,7 +17,7 @@ from worker.summary import Issue, issues, unverified
 from worker.verifier.confirmed_year import is_new_year
 from worker.verifier.finding import Evidence, Finding, Verdict
 from worker.verifier.rule import Check, Report, Rule
-from worker.verifier.standard import in_force
+from worker.verifier.standard import OPERATING_PROFIT, in_force
 
 SCHEMA = 1
 
@@ -71,6 +71,8 @@ _ACCOUNTS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("매출액", ("ifrs-full_Revenue",)),
     ("판매비와관리비", ("dart_TotalSellingGeneralAdministrativeExpenses",)),
     ("영업이익", ("dart_OperatingIncomeLoss",)),
+    # 종전 기준의 영업이익과 범위가 달라 다른 계정으로 보인다.
+    ("영업이익(제1118호)", (OPERATING_PROFIT,)),
     ("세전이익", ("ifrs-full_ProfitLossBeforeTax",)),
     ("당기순이익", ("ifrs-full_ProfitLoss",)),
 )
