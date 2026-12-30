@@ -84,8 +84,8 @@ h1, .ad-title { font-family: var(--title); font-weight: 700; }
 .unknown { display: inline-block; padding: 0 8px; background: var(--hatch); font-weight: 700; line-height: 22px; }
 .chip { padding: 1px 7px; border: 1px solid #9da8ab; color: var(--muted); font-size: 13px; white-space: nowrap; }
 
-/* AI 분석 안내 */
-.ad { position: relative; display: grid; grid-template: auto 1fr / minmax(0, 1fr) 336px; gap: 16px 24px; margin-bottom: 26px; padding: 20px 48px 20px 20px; border: 1.5px solid var(--ink); background: var(--paper); word-break: keep-all; }
+/* AI 분석 안내. 테두리가 2px보다 가늘면 화면 배율 125% 등에서 한쪽 줄만 흐려진다. */
+.ad { position: relative; display: grid; grid-template: auto 1fr / minmax(0, 1fr) 336px; gap: 16px 24px; margin-bottom: 26px; padding: 20px 48px 20px 20px; border: 2px solid var(--ink); background: var(--paper); word-break: keep-all; }
 .ad-title { font-size: 23px; letter-spacing: -.035em; line-height: 1.28; text-wrap: balance; }
 .ad-example { grid-column: 2; grid-row: 1 / 3; align-self: center; font-size: 14px; }
 .ad-example p { display: flex; align-items: center; justify-content: space-between; }
@@ -99,7 +99,7 @@ h1, .ad-title { font-family: var(--title); font-weight: 700; }
 .ad-result svg { flex: 0 0 auto; }
 .ad-result svg:first-of-type { flex: 1 1 0; min-width: 14px; margin-left: 12px; }
 .ad-result svg + svg { margin: 0 12px 0 -7px; }
-.ad-line { position: relative; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; margin: 4px 0 18px; padding: 16px 56px 16px 18px; border: 1.5px solid var(--ink); background: var(--paper); font-size: 15px; word-break: keep-all; }
+.ad-line { position: relative; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; margin: 4px 0 18px; padding: 16px 56px 16px 18px; border: 2px solid var(--ink); background: var(--paper); font-size: 15px; word-break: keep-all; }
 .ad-line p { flex: 1 1 0; min-width: 280px; }
 .ad-line b { display: block; font-size: 18px; }
 .ad-go { position: relative; overflow: hidden; align-self: end; justify-self: start; padding: 0 18px; border: 0; background: var(--ai); color: #fff; font-size: 16px; font-weight: 750; letter-spacing: -.03em; line-height: 46px; text-align: center; text-decoration: none; white-space: nowrap; }
@@ -424,6 +424,7 @@ a.item:hover { background: #f3f6f6; }
   .wrap { padding-inline: 18px; }
   .top .wrap { gap: 15px; }
   .logo { margin-right: 0; }
+  .nav, .tab { font-size: 14px; }
   .issue { grid-template-columns: minmax(0, 1fr) auto 12px; gap: 6px 12px; }
   .issue .verdict { grid-column: 1 / -1; }
   .matrix { font-size: 14px; }
@@ -543,19 +544,16 @@ a.item:hover { background: #f3f6f6; }
 .past-notice h2 { font-size: 18px; font-weight: 700; }
 .past-notice small { color: var(--muted); font-size: 14px; }
 .past-notice p { margin: 8px 0; font-size: 16px; line-height: 1.6; white-space: pre-line; }
-/* 넓은 화면에서는 본문 밖에 띄운다. 좁으면 금액을 가리지 않게 맨 아래에 줄을 따로 낸다. */
-.report-bar { position: fixed; right: calc(50vw - 660px); bottom: 20px; z-index: 4; display: flex; justify-content: flex-end; }
-.report { display: grid; place-items: center; width: 56px; height: 56px; padding: 0; border: 0; background: var(--ink); color: var(--paper); }
+/* 넓은 화면에서는 본문 밖에 뜬다. 좁은 화면에서는 끝까지 내리면 가리는 것이 없게 맨 아래에 자리를 남긴다. */
+.report-bar { position: fixed; right: max(16px, calc(50vw - 664px)); bottom: 20px; z-index: 4; display: flex; align-items: center; gap: 10px; }
+.report { flex: none; display: grid; place-items: center; width: 56px; height: 56px; padding: 0; border: 0; border-radius: 50%; background: var(--ink); color: var(--paper); box-shadow: 0 0 0 2px var(--paper), 0 3px 12px 2px rgb(11 22 32 / .3); }
 .report:hover { background: #24333f; }
-.report-sent { padding: 14px 18px; background: var(--ink); color: var(--paper); font-size: 15px; word-break: keep-all; }
-@media (max-width: 1339px) {
-  .report-bar { right: 0; bottom: 0; left: 0; border-top: 1px solid var(--line); background: var(--paper); }
-  body:has(.report-bar) { padding-bottom: 57px; }
-}
+.report-sent { padding: 12px 16px; background: var(--ink); color: var(--paper); font-size: 15px; word-break: keep-all; }
+@media (max-width: 1339px) { body:has(.report-bar) { padding-bottom: 92px; } }
 .report-note textarea { display: block; width: 100%; }
 .matched-sheet { margin-top: 22px; }
 .report-note { margin-block: 16px; }
 .admin-report .button { margin-top: 6px; }
 /* 좁은 휴대폰에서도 위쪽 메뉴가 한 줄에 들어간다. */
-@media (max-width: 374px) { .top .wrap { gap: 10px; } .nav { font-size: 14px; } }
+@media (max-width: 374px) { .top .wrap { gap: 10px; } .nav { font-size: 13px; } }
 @media (max-width: 340px) { .top .wrap { gap: 7px; padding-inline: 14px; } .nav { font-size: 13px; } .logo { font-size: 17px; } }
