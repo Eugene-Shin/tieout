@@ -11,7 +11,7 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class Uses {
 
-    /** 이름은 운영 화면(web/src/components/admin)에 있다. 워커는 VERIFY_DONE, VERIFY_FAILED, AI_DONE, AI_FAILED를 더한다. */
+    /** 이름은 운영 화면(web/src/components/admin)에 있다. 워커(worker/service)도 더한다. */
     public enum Use {
         SIGN_UP, VERIFY, BATCH, AI, FILE, FILE_AI, LIMIT,
         // 아래는 브라우저 안에서 일어나 화면이 알린다.

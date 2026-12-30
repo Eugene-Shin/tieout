@@ -31,6 +31,7 @@ class Verifier:
         self.error: Exception | None = None
         self.model_failed = False
         self.model_limited = False
+        self.model_counts = (0, 0)
         self.news: list[dict[str, Any]] = []
 
     def __call__(self, job: Job, listen: Listener) -> Outcome:
@@ -48,6 +49,7 @@ class Verifier:
             seconds,
             self.model_failed,
             model_limited=self.model_limited,
+            model_counts=self.model_counts,
         )
 
 
@@ -449,3 +451,28 @@ def test_the_engine_changes_with_a_rule(tmp_path: Path) -> None:
     assert engine_digest(tmp_path, settings="100,True") != engine_digest(tmp_path, "100,False")
     (tmp_path / "rules/a.yaml").write_text("2")
     assert engine_digest(tmp_path) != before
+
+
+def test_analyses_wait_while_the_operator_has_turned_them_off(service: Service) -> None:
+    number = service.add(with_model=True)
+    service.admin.execute("UPDATE setting SET model_open = false")
+    assert service.worker.run_one("CODE")
+    assert not service.store.is_model_open()
+    assert not service.worker.run_one("MODEL")
+    assert service.row(number)["state"] == "QUEUED"
+    service.admin.execute("UPDATE setting SET model_open = true")
+    assert service.worker.run_one("MODEL")
+    assert service.row(number)["state"] == "DONE"
+
+
+def test_calls_to_other_servers_are_counted(service: Service) -> None:
+    service.verifier.model_counts = (9, 4)
+    service.add(with_model=True)
+    service.worker.run_one("CODE")
+    service.worker.run_one("MODEL")
+    service.store.set_dart_calls(5)
+    service.store.set_dart_calls(7)
+    counts: dict[str, int] = dict(
+        service.admin.execute("SELECT name, count FROM daily_count").fetchall()
+    )
+    assert (counts["MODEL_SENT"], counts["MODEL_REFUSED"], counts["DART_CALL"]) == (9, 4, 7)

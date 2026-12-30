@@ -23,7 +23,7 @@ from uuid import uuid4
 from worker.harness.explain import Model
 from worker.harness.model import ChatModel, DailyLimitError
 from worker.harness.pace import Meter, Pace
-from worker.service.verify_once import MOST_QUESTIONS, TOKENS_PER_MINUTE, endpoint_of
+from worker.service.verify_once import MOST_QUESTIONS, endpoint_of
 
 logger = logging.getLogger("worker.service.draft")
 
@@ -272,8 +272,8 @@ class Drafts:
             del self._jobs[number]
 
 
-def asker_of(name: str, is_wanted: Callable[[], bool]) -> ChatModel:
-    return ChatModel(endpoint_of(name), is_wanted=is_wanted, pace=Pace(TOKENS_PER_MINUTE))
+def asker_of(name: str, is_wanted: Callable[[], bool], pace: Pace) -> ChatModel:
+    return ChatModel(endpoint_of(name), is_wanted=is_wanted, pace=pace)
 
 
 def serve(drafts: Drafts, port: int = PORT) -> ThreadingHTTPServer:

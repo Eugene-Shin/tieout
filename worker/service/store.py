@@ -59,6 +59,7 @@ class Store:
                     SELECT id FROM request
                     WHERE stage = %s
                       AND (state = 'QUEUED' OR state = 'RUNNING' AND lease_until < now())
+                      AND (stage = 'CODE' OR (SELECT model_open FROM setting))
                       -- 한 계정의 AI 분석은 한 번에 하나만 한다.
                       AND (stage = 'CODE' OR NOT EXISTS (
                           SELECT 1 FROM request other
@@ -155,12 +156,33 @@ class Store:
             None if left is None else round(left),
         )
 
-    def _count(self, name: str) -> None:
-        """오늘 일어난 수를 하나 더한다. 운영 화면의 통계에 쓴다."""
+    def is_model_open(self) -> bool:
+        """운영자가 AI 분석을 켜 두었는지."""
+        row = self._db.execute("SELECT model_open FROM setting").fetchone()
+        return row is not None and row[0]
+
+    def count_questions(self, sent: int, refused: int) -> None:
+        """모델 서버에 보낸 질문과, 그 가운데 답을 받지 못한 수."""
+        self._count("MODEL_SENT", sent)
+        self._count("MODEL_REFUSED", refused)
+
+    def set_dart_calls(self, count: int) -> None:
+        """오늘 OpenDART를 부른 수."""
         self._db.execute(
-            "INSERT INTO daily_count VALUES ((now() AT TIME ZONE 'Asia/Seoul')::date, %s, 1) "
-            "ON CONFLICT (day, name) DO UPDATE SET count = daily_count.count + 1",
-            (name,),
+            "INSERT INTO daily_count "
+            "VALUES ((now() AT TIME ZONE 'Asia/Seoul')::date, 'DART_CALL', %s) "
+            "ON CONFLICT (day, name) DO UPDATE SET count = excluded.count",
+            (count,),
+        )
+
+    def _count(self, name: str, added: int = 1) -> None:
+        """오늘 일어난 수를 더한다. 운영 화면의 통계에 쓴다."""
+        if added == 0:
+            return
+        self._db.execute(
+            "INSERT INTO daily_count VALUES ((now() AT TIME ZONE 'Asia/Seoul')::date, %s, %s) "
+            "ON CONFLICT (day, name) DO UPDATE SET count = daily_count.count + excluded.count",
+            (name, added),
         )
 
     def _update(self, request: Request, changes: str, *values: object) -> bool:

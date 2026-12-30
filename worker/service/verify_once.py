@@ -11,7 +11,6 @@ from pathlib import Path
 from typing import Any
 
 from worker.harness.model import DAILY_LIMIT, ChatModel, Endpoint, Reply, load_endpoints
-from worker.harness.pace import Pace
 from worker.harness.patience import OVER_LIMIT, Collector, PatientModel, question_key
 from worker.harness.pipeline import ROOT, Gap, unanswered, verify_filing
 from worker.harness.trace import Trace
@@ -19,6 +18,7 @@ from worker.parsing.document import DocumentFormatError
 from worker.parsing.kisa import KisaFormatError, SecurityDisclosure, load_disclosures
 from worker.parsing.xbrl import XbrlFormatError
 from worker.service.classify import Upload, UploadRefused, classify, refuse_different
+from worker.service.counted import CountedPace
 from worker.service.filing import not_open, open_reports
 from worker.service.result import security_to_json, to_json
 from worker.verifier.applicability import report_kind
@@ -73,14 +73,16 @@ def _verify(arguments: dict[str, Any]) -> dict[str, Any]:
     xbrl = Path(arguments["xbrl"])
     body = Path(arguments["body"]) if arguments["body"] else None
     trace = Trace()
+    counts = 0, 0
     if name:
-        pace = Pace(TOKENS_PER_MINUTE)
+        pace = CountedPace(TOKENS_PER_MINUTE)
         questions = _Questions(ChatModel(endpoint_of(name), pace=pace), arguments)
         model = questions.model
         found = verify_filing(
             xbrl, body, trace, model, prepare=questions.ask_all, ask_notes=ASK_NOTES
         )
         pace.rest()
+        counts = pace.take()
     else:
         found, model = verify_filing(xbrl, body, trace), None
     failures = set(unanswered(found.explanations, found.links)) - {OVER_LIMIT}
@@ -91,6 +93,7 @@ def _verify(arguments: dict[str, Any]) -> dict[str, Any]:
         "modelSeconds": model.seconds if model else 0,
         "modelFailed": bool(failures),
         "modelLimited": DAILY_LIMIT in failures,
+        "modelCounts": counts,
     }
 
 

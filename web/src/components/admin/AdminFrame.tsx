@@ -15,6 +15,7 @@ const SCREENS = [
   { href: "/admin/accounts", name: "계정" },
   { href: "/admin/notices", name: "공지" },
   { href: "/admin/addresses", name: "접속 IP" },
+  { href: "/admin/settings", name: "설정" },
   { href: "/admin/log", name: "운영 기록" },
 ];
 

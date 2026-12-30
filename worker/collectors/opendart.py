@@ -323,12 +323,19 @@ class OpenDartClient:
                 self._sleep(remaining)
         self._last_call = self._now().timestamp()
 
+    def calls_today(self) -> int:
+        """오늘 부른 수. 다시 시도한 것도 센다."""
+        path = self._usage_path()
+        return int(path.read_text()) if path.is_file() else 0
+
     def _count_call(self) -> None:
-        path = self._cache_dir / "usage" / f"{self._today():%Y%m%d}.txt"
-        used = int(path.read_text()) if path.is_file() else 0
+        used = self.calls_today()
         if used >= self._daily_limit:
             raise DartQuotaError("한도", f"오늘 {used}건을 호출해 자체 한도에 닿았다")
-        _write_atomically(path, str(used + 1).encode())
+        _write_atomically(self._usage_path(), str(used + 1).encode())
+
+    def _usage_path(self) -> Path:
+        return self._cache_dir / "usage" / f"{self._today():%Y%m%d}.txt"
 
     def _today(self) -> date:
         return self._now().astimezone(KST).date()

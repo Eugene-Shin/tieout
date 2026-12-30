@@ -20,10 +20,12 @@ public class AccountUsage {
 
     private final JdbcClient jdbc;
     private final Limits limits;
+    private final ModelSettings settings;
 
-    AccountUsage(JdbcClient jdbc, Limits limits) {
+    AccountUsage(JdbcClient jdbc, Limits limits, ModelSettings settings) {
         this.jdbc = jdbc;
         this.limits = limits;
+        this.settings = settings;
     }
 
     public record Used(int code, int model) {
@@ -34,7 +36,7 @@ public class AccountUsage {
     }
 
     public Usage model(UUID account) {
-        return Usage.of(limits.accountModelDaily(), used(account).model(), Day.today(Clock.systemUTC()).end());
+        return Usage.of(settings.accountDaily(), used(account).model(), Day.today(Clock.systemUTC()).end());
     }
 
     /**

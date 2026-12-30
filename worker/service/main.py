@@ -25,18 +25,20 @@ from worker.harness.model import load_endpoints
 from worker.harness.pipeline import ROOT
 from worker.service import sandbox
 from worker.service.catalog import to_catalog
+from worker.service.counted import CountedPace
 from worker.service.draft import Drafts, asker_of
 from worker.service.draft import serve as serve_drafts
 from worker.service.filing import Dart, FetchFailed, fetch, find, open_reports
 from worker.service.sandbox import Job, Listener, Outcome, Reason, VerificationFailed
 from worker.service.store import LEASE_SECONDS, MAX_ATTEMPTS, Request, Store
-from worker.service.verify_once import ASK_NOTES, AT_ONCE, MOST_QUESTIONS
+from worker.service.verify_once import ASK_NOTES, AT_ONCE, MOST_QUESTIONS, TOKENS_PER_MINUTE
 from worker.verifier.rule import load_rules
 
 logger = logging.getLogger("worker.service")
 
 _POLL_SECONDS = 1.0
 _RECONNECT_SECONDS = 5.0
+_REPORT_SECONDS = 60.0
 _DAY = 24 * 3600.0
 _KEPT_DAYS = 7
 _CRASHED = "검증을 끝내지 못했습니다. 잠시 뒤 다시 시도해 주세요."
@@ -182,6 +184,7 @@ class Worker:
         answers = self._store.answers(request.rcept_no)
         job = Job(fetched.xbrl, fetched.body, self._model, answers)
         outcome = self._verify(job, self._listener(request, request.rcept_no))
+        self._store.count_questions(*outcome.model_counts)
         has_moved = len(self._store.answers(request.rcept_no)) > len(answers)
         is_waiting = outcome.model_failed and not outcome.model_limited
         if is_waiting and (has_moved or request.attempts < MAX_ATTEMPTS):
@@ -283,15 +286,18 @@ def main() -> int:
 
     def serve_model() -> None:
         """공시 전 파일의 질문도 이 스레드에서 번갈아 묻는다. 그래야 분당 한도를 함께 지킨다."""
-        asker = asker_of(model, drafts.is_wanted) if opened and model else None
+        pace = CountedPace(TOKENS_PER_MINUTE)
+        asker = asker_of(model, drafts.is_wanted, pace) if opened and model else None
         with Store(dsn) as store:
             worker = Worker(store, dart, engine, model, traces=traces)
             while not stop.is_set():
-                spent = drafts.run_one(asker, AT_ONCE) if asker else None
+                can_ask = asker is not None and store.is_model_open()
+                spent = drafts.run_one(asker, AT_ONCE) if asker and can_ask else None
                 if spent:
                     store.spend(spent)
-                if asker and spent is not None:
-                    asker.pace.rest()
+                if spent is not None:
+                    store.count_questions(*pace.take())
+                    pace.rest()
                 if not worker.run_one("MODEL") and spent is None:
                     stop.wait(_POLL_SECONDS)
 
@@ -311,9 +317,19 @@ def main() -> int:
                 delete_old(cache, time.time() - _KEPT_DAYS * _DAY)
                 stop.wait(wait)
 
+    def report_calls() -> None:
+        """운영 화면이 볼 수 있게 OpenDART를 부른 수를 DB에도 적는다."""
+        with Store(dsn) as store:
+            while not stop.is_set():
+                store.set_dart_calls(dart.calls_today())
+                stop.wait(_REPORT_SECONDS)
+
     stages = ["CODE"] * int(os.environ.get("TIEOUT_CODE_WORKERS", "2"))
     jobs = [*(partial(serve, stage) for stage in stages), serve_model]
-    threads = [threading.Thread(target=_keep_running, args=(job, stop)) for job in (*jobs, refresh)]
+    threads = [
+        threading.Thread(target=_keep_running, args=(job, stop))
+        for job in (*jobs, refresh, report_calls)
+    ]
     for thread in threads:
         thread.start()
     logger.info("워커 시작: 엔진 %s, 모델 %s", engine, model or "없음")

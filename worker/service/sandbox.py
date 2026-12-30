@@ -85,6 +85,8 @@ class Outcome:
     model_limited: bool = False
     # 공시 전 파일에서 모은 질문({"key", "messages"}). 비어 있으면 결과가 끝난 것이다.
     questions: tuple[Mapping[str, Any], ...] = ()
+    # 모델 서버에 보낸 질문과 답을 받지 못한 질문의 수(counted.py).
+    model_counts: tuple[int, int] = (0, 0)
 
 
 # 검증하는 동안 나오는 소식. 물을 질문의 수({"questions"})이거나
@@ -152,6 +154,7 @@ def verify(job: Job, listen: Listener = lambda _: None) -> Outcome:
         gaps=tuple(output.get("gaps", ())),
         model_limited=output.get("modelLimited", False),
         questions=tuple(output.get("questions", ())),
+        model_counts=tuple(output.get("modelCounts", (0, 0))),
     )
 
 
