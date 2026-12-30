@@ -152,12 +152,19 @@ public class AccountUsage {
 
     /** 같은 계정의 요청이 동시에 와도 한도를 넘지 않게 줄을 세운다. 트랜잭션 안에서 부른다. */
     public void lock(UUID account) {
-        jdbc.sql("SELECT id FROM account WHERE id = :account FOR UPDATE")
+        if (!tryLock(account)) {
+            // 다른 창에서 계정을 지웠다.
+            throw new Problem(HttpStatus.UNAUTHORIZED, "로그인이 끝났습니다. 다시 로그인해 주세요.");
+        }
+    }
+
+    /** 지운 계정이면 false. */
+    public boolean tryLock(UUID account) {
+        return jdbc.sql("SELECT id FROM account WHERE id = :account FOR UPDATE")
                 .param("account", account)
                 .query(UUID.class)
                 .optional()
-                // 다른 창에서 계정을 지웠다.
-                .orElseThrow(() -> new Problem(HttpStatus.UNAUTHORIZED, "로그인이 끝났습니다. 다시 로그인해 주세요."));
+                .isPresent();
     }
 
     /** 계정을 만든다. 오늘 지운 계정에 연결됐던 로그인이면 그 계정이 쓴 만큼 이어서 세고, 정지됐던 로그인이면 정지도 잇는다. */

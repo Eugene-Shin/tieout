@@ -1,9 +1,13 @@
 package tieout.account;
 
+import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
@@ -15,6 +19,11 @@ import tieout.usage.AccountUsage.Used;
 @Repository
 class Accounts {
 
+    /** 카카오는 답을 받지 못한 알림을 두 시간 남짓 다시 보낸다. */
+    private static final Duration RESENT = Duration.ofHours(3);
+
+    /** 그사이 다시 로그인한 시각. 늦게 온 알림이 다시 연결한 로그인을 지우지 않게 메모리에만 둔다. */
+    private final Map<Entered, Instant> entered = new ConcurrentHashMap<>();
     private final JdbcClient jdbc;
     private final Secrets secrets;
     private final AccountUsage usage;
@@ -33,8 +42,21 @@ class Accounts {
     record Login(Provider provider, Instant createdAt) {
     }
 
+    private record Entered(UUID account, Provider provider) {
+    }
+
     /** 해제한 로그인. 로그인 서비스에도 알릴 때 쓴다. */
     record Removed(Provider provider, byte[] refreshToken) {
+    }
+
+    /** 로그인 서비스에서 끊은 연결. at은 끊은 시각. */
+    record Unlink(Provider provider, String subject, Instant at) {
+
+        /** 식별자가 로그에 남지 않게 한다. */
+        @Override
+        public String toString() {
+            return provider.toString();
+        }
     }
 
     Optional<UUID> find(Identity identity) {
@@ -80,7 +102,10 @@ class Accounts {
     }
 
     /** 다시 로그인할 때 받은 토큰으로 바꾼다. Google은 처음 동의할 때만 준다. */
-    void refresh(Identity identity) {
+    void refresh(UUID account, Identity identity) {
+        Instant now = Instant.now();
+        entered.values().removeIf(at -> at.isBefore(now.minus(RESENT)));
+        entered.put(new Entered(account, identity.provider()), now);
         if (identity.refreshToken() != null) {
             jdbc.sql("UPDATE login SET refresh_token = :token WHERE provider = :provider AND subject = :subject")
                     .param("token", identity.refreshToken())
@@ -128,5 +153,36 @@ class Accounts {
         connections.removeAll(account);
         jdbc.sql("DELETE FROM account WHERE id = :account").param("account", account).update();
         return removed;
+    }
+
+    /**
+     * 다른 로그인이 있으면 이 로그인만 해제하고, 없으면 다시 들어올 수 없으니 계정을 지운다. 이미 정리했거나 끊은 뒤에
+     * 새로 연결한 로그인이면 비어 있다. 같은 알림이 늦게 다시 올 수 있다.
+     */
+    @Transactional
+    Optional<UUID> unlinked(Unlink unlink) {
+        Optional<UUID> account = linkedBefore(unlink);
+        if (account.isEmpty() || !usage.tryLock(account.get()) || linkedBefore(unlink).isEmpty()) {
+            return Optional.empty();
+        }
+        if (disconnect(account.get(), unlink.provider()).isEmpty()) {
+            delete(account.get());
+        }
+        return account;
+    }
+
+    /** 끊은 뒤에 다시 연결하지 않은 계정. */
+    Optional<UUID> linkedBefore(Unlink unlink) {
+        return jdbc.sql("""
+                SELECT account_id FROM login
+                WHERE provider = :provider AND subject = :subject AND created_at <= :at
+                """)
+                .param("provider", unlink.provider().name())
+                .param("subject", unlink.subject())
+                .param("at", unlink.at().atOffset(ZoneOffset.UTC))
+                .query(UUID.class)
+                .optional()
+                .filter(account -> !entered.getOrDefault(new Entered(account, unlink.provider()), Instant.MIN)
+                        .isAfter(unlink.at()));
     }
 }

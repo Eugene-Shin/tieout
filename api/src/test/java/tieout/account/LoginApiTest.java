@@ -2,15 +2,32 @@ package tieout.account;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 
+import com.nimbusds.jose.jwk.RSAKey;
+import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
+import com.nimbusds.jwt.JWTClaimsSet;
+import com.nimbusds.jwt.PlainJWT;
 import jakarta.servlet.http.Cookie;
 import java.net.URLDecoder;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
+import java.time.Instant;
+import java.util.Base64;
+import java.util.Date;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import javax.crypto.Cipher;
+import javax.crypto.Mac;
+import javax.crypto.spec.IvParameterSpec;
+import javax.crypto.spec.SecretKeySpec;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -40,6 +57,7 @@ import tieout.usage.AccountUsage;
 class LoginApiTest {
 
     private static final FakeLoginServer SERVER = new FakeLoginServer();
+    private static final Base64.Encoder BASE64 = Base64.getUrlEncoder().withoutPadding();
 
     @TestConfiguration
     static class Fake {
@@ -370,6 +388,178 @@ class LoginApiTest {
         assertThat(send(mvc.post().uri("/api/account?terms=2026-12-30").with(csrf())).getStatus()).isEqualTo(409);
         assertThat(send(mvc.delete().uri("/api/account").with(csrf())).getStatus()).isEqualTo(401);
         assertThat(send(mvc.get().uri("/api/verifications")).getStatus()).isEqualTo(401);
+    }
+
+    @Test
+    void unlinkingAtKakaoDeletesAnAccountWithNoOtherLogin() throws Exception {
+        signUp("kakao", user);
+        assertThat(verifyOne().getStatus()).isEqualTo(202);
+        String event = SERVER.event("secevent+jwt", unlinked(Instant.now().plusSeconds(1)));
+        assertThat(kakao(event).getStatus()).isEqualTo(202);
+        assertThat(count("account")).isZero();
+        assertThat(sessionBody()).contains("\"logins\":null");
+        verify(unlinker, never()).unlink(any());
+        // 같은 알림이 다시 온다.
+        assertThat(kakao(event).getStatus()).isEqualTo(202);
+        session = null;
+        signUp("kakao", user);
+        assertThat(sessionBody()).contains("\"left\":49");
+    }
+
+    @Test
+    void unlinkingAtKakaoKeepsAnAccountWithAnotherLogin() throws Exception {
+        signUp("naver", user);
+        login("kakao", user, "?connect");
+        assertThat(kakao(SERVER.event("secevent+jwt", unlinked(Instant.now().plusSeconds(1)))).getStatus())
+                .isEqualTo(202);
+        assertThat(sessionBody()).contains("\"logins\":null");
+        verify(connections).removeAll(any());
+        login("naver", user, "");
+        assertThat(sessionBody()).contains("\"provider\":\"NAVER\"").doesNotContain("\"provider\":\"KAKAO\"");
+    }
+
+    @Test
+    void aLateUnlinkDoesNotTouchALoginMadeAfterIt() throws Exception {
+        signUp("kakao", user);
+        assertThat(kakao(SERVER.event("secevent+jwt", unlinked(Instant.now().minusSeconds(60)))).getStatus())
+                .isEqualTo(202);
+        assertThat(count("account")).isOne();
+
+        // 끊은 뒤에 다시 로그인했는데, 처음에 받지 못한 알림이 다시 온다.
+        jdbc.sql("UPDATE login SET created_at = now() - interval '1 day'").update();
+        String event = SERVER.event("secevent+jwt", unlinked(Instant.now().minusSeconds(60)));
+        session = null;
+        login("kakao", user, "");
+        assertThat(kakao(event).getStatus()).isEqualTo(202);
+        assertThat(count("account")).isOne();
+        assertThat(sessionBody()).contains("\"provider\":\"KAKAO\"");
+    }
+
+    @Test
+    void anUnfinishedCleanupIsFinishedByTheNextNotice() throws Exception {
+        signUp("naver", user);
+        login("kakao", user, "?connect");
+        String event = SERVER.event("secevent+jwt", unlinked(Instant.now().plusSeconds(1)));
+        doThrow(new IllegalStateException()).doCallRealMethod().when(connections).removeAll(any());
+        assertThat(mvc.post().uri("/api/webhooks/kakao").content(event)).hasFailed();
+        assertThat(kakao(event).getStatus()).isEqualTo(202);
+        assertThat(jdbc.sql("SELECT provider FROM login").query(String.class).list()).containsExactly("NAVER");
+    }
+
+    @Test
+    void otherKakaoEventsAndUnknownUsersAreOnlyAccepted() throws Exception {
+        signUp("naver", user);
+        assertThat(kakao(SERVER.event("secevent+jwt", unlinked(Instant.now().plusSeconds(1)))).getStatus())
+                .isEqualTo(202);
+        login("kakao", user, "?connect");
+        String linked = SERVER.event("secevent+jwt", event("https://kauth.kakao.com", "kakao-id", "user-linked",
+                Instant.now().plusSeconds(1)));
+        MockHttpServletResponse answer = kakao(linked);
+        assertThat(answer.getStatus()).isEqualTo(202);
+        assertThat(answer.getContentAsString()).isEmpty();
+        assertThat(sessionBody()).contains("\"provider\":\"KAKAO\"");
+    }
+
+    @Test
+    void aForgedKakaoEventIsRefused() throws Exception {
+        signUp("kakao", user);
+        Instant now = Instant.now().plusSeconds(1);
+        RSAKey stranger = new RSAKeyGenerator(2048).keyID("k").generate();
+        Map<String, String> forged = Map.of(
+                "가", "invalid_request",
+                "a".repeat(20_000), "invalid_request",
+                SERVER.event("secevent+jwt", event("https://evil.example", "kakao-id", "user-unlinked", now)),
+                "invalid_issuer",
+                SERVER.event("secevent+jwt", event("https://kauth.kakao.com", "another-app", "user-unlinked", now)),
+                "invalid_audience",
+                // 같은 키로 서명한 로그인 토큰
+                SERVER.event("JWT", unlinked(now)), "invalid_key",
+                FakeLoginServer.signed(stranger, "secevent+jwt", unlinked(now)), "invalid_key",
+                new PlainJWT(unlinked(now)).serialize(), "invalid_request");
+        for (Map.Entry<String, String> one : forged.entrySet()) {
+            MockHttpServletResponse answer = kakao(one.getKey());
+            assertThat(answer.getStatus()).isEqualTo(400);
+            assertThat(answer.getContentType()).startsWith("application/json");
+            assertThat(answer.getContentAsString()).contains("\"err\":\"" + one.getValue() + "\"");
+        }
+        assertThat(mvc.get().uri("/api/webhooks/kakao")).hasStatus(404);
+        assertThat(mvc.post().uri("/api/webhooks/other")).hasStatus(404);
+        assertThat(count("account")).isOne();
+    }
+
+    @Test
+    void unlinkingAtNaverCleansUpTheSameWay() throws Exception {
+        signUp("naver", user);
+        long now = Instant.now().getEpochSecond();
+        assertThat(naver(user, now - 60, "naver-secret").getStatus()).isEqualTo(204);
+        assertThat(naver(user, now + 1, "another-secret").getStatus()).isEqualTo(400);
+        assertThat(count("account")).isOne();
+        login("kakao", user, "?connect");
+        assertThat(naver(user, now + 1, "naver-secret").getStatus()).isEqualTo(204);
+        assertThat(sessionBody()).contains("\"logins\":null");
+        login("kakao", user, "");
+        assertThat(sessionBody()).contains("\"provider\":\"KAKAO\"").doesNotContain("\"provider\":\"NAVER\"");
+
+        session = null;
+        signUp("naver", user);
+        assertThat(count("account")).isEqualTo(2);
+        for (int i = 0; i < 2; i++) {
+            assertThat(naver(user, now + 1, "naver-secret").getStatus()).isEqualTo(204);
+            assertThat(count("account")).isOne();
+        }
+    }
+
+    @Test
+    void aBrokenNaverNoticeIsRefused() throws Exception {
+        assertThat(mvc.post().uri("/api/webhooks/naver")).hasStatus(400);
+        // 서명은 맞고 내용이 깨진 것
+        for (String[] bad : new String[][] {{"가", "1"}, {"AAAA", "1"}, {"A".repeat(43), "1"}, {"AAAA", "x"}}) {
+            assertThat(naver("naver-id", bad[0], bad[1], "naver-secret").getStatus()).isEqualTo(400);
+        }
+        assertThat(naver("another-app", "AAAA", "1", "naver-secret").getStatus()).isEqualTo(400);
+    }
+
+    /** 네이버 문서의 예제대로 암호를 걸고 서명한다. */
+    private MockHttpServletResponse naver(String subject, long at, String secret) throws Exception {
+        byte[] iv = new byte[16];
+        new SecureRandom().nextBytes(iv);
+        Cipher cipher = Cipher.getInstance("AES/CBC/PKCS5Padding");
+        cipher.init(Cipher.ENCRYPT_MODE, new SecretKeySpec(md5(secret), "AES"), new IvParameterSpec(iv));
+        byte[] hidden = cipher.doFinal(subject.getBytes(StandardCharsets.UTF_8));
+        return naver("naver-id", BASE64.encodeToString(ByteBuffer.allocate(iv.length + hidden.length).put(iv)
+                .put(hidden).array()), Long.toString(at), secret);
+    }
+
+    private MockHttpServletResponse naver(String client, String hidden, String at, String secret) throws Exception {
+        Mac mac = Mac.getInstance("HmacSHA256");
+        mac.init(new SecretKeySpec(md5(secret), "HmacSHA256"));
+        String signature = BASE64.encodeToString(mac.doFinal(("clientId=" + client + "&encryptUniqueId=" + hidden
+                + "&timestamp=" + at).getBytes(StandardCharsets.UTF_8)));
+        return mvc.post().uri("/api/webhooks/naver").contentType(MediaType.APPLICATION_FORM_URLENCODED)
+                .param("clientId", client).param("encryptUniqueId", hidden).param("timestamp", at)
+                .param("signature", signature).exchange().getResponse();
+    }
+
+    private static byte[] md5(String secret) throws Exception {
+        return MessageDigest.getInstance("MD5").digest(secret.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private JWTClaimsSet unlinked(Instant at) {
+        return event("https://kauth.kakao.com", "kakao-id", "user-unlinked", at);
+    }
+
+    private JWTClaimsSet event(String issuer, String audience, String type, Instant at) {
+        return new JWTClaimsSet.Builder().issuer(issuer).audience(audience).subject(user).issueTime(Date.from(at))
+                .claim("toe", at.getEpochSecond())
+                .claim("events", Map.of("https://schemas.openid.net/secevent/oauth/event-type/" + type,
+                        Map.of("subject", Map.of("subject_type", "iss-sub", "iss", issuer, "sub", user))))
+                .build();
+    }
+
+    /** 카카오는 쿠키 없이 보낸다. */
+    private MockHttpServletResponse kakao(String event) {
+        return mvc.post().uri("/api/webhooks/kakao").contentType("application/secevent+jwt").content(event)
+                .exchange().getResponse();
     }
 
     private void signUp(String provider, String subject) throws Exception {

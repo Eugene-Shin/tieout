@@ -1,6 +1,7 @@
 package tieout.account;
 
 import com.nimbusds.jose.JOSEException;
+import com.nimbusds.jose.JOSEObjectType;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.JWSHeader;
 import com.nimbusds.jose.crypto.RSASSASigner;
@@ -68,6 +69,18 @@ final class FakeLoginServer {
         answers.put(code, new JsonMapper().writeValueAsString(Map.of(
                 "access_token", "access-" + code, "token_type", "bearer", "expires_in", 3600,
                 "refresh_token", "refresh-" + code, "id_token", token.serialize())));
+    }
+
+    /** 카카오의 계정 상태 변경 알림. type은 보통 secevent+jwt이다. */
+    String event(String type, JWTClaimsSet claims) throws JOSEException {
+        return signed(key, type, claims);
+    }
+
+    static String signed(RSAKey key, String type, JWTClaimsSet claims) throws JOSEException {
+        SignedJWT token = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(key.getKeyID())
+                .type(new JOSEObjectType(type)).build(), claims);
+        token.sign(new RSASSASigner(key));
+        return token.serialize();
     }
 
     /** 마지막 토큰 요청에 담겨 온 값. */
