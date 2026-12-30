@@ -21,6 +21,7 @@ import tieout.Limits;
 import tieout.Problem;
 import tieout.ReportType;
 import tieout.account.Accounts.Login;
+import tieout.admin.Operators;
 import tieout.connect.Connections;
 import tieout.upload.Asker;
 import tieout.upload.Drafts;
@@ -48,6 +49,7 @@ class AccountController {
     private final Asker asker;
     private final Consents consents;
     private final Notices notices;
+    private final Operators operators;
     private final FindByIndexNameSessionRepository<? extends Session> sessions;
 
     AccountController(Accounts accounts, LoginSettings settings, LoginHandler handler, Unlinker unlinker,
@@ -55,7 +57,7 @@ class AccountController {
             @Value("${tieout.draft-analysis}") boolean draftAnalysis,
             @Value("${tieout.apps}") boolean appsOpen, @Value("${tieout.server-location}") String location,
             Connections connections, Drafts drafts, Asker asker, Consents consents,
-            Notices notices, FindByIndexNameSessionRepository<? extends Session> sessions) {
+            Notices notices, Operators operators, FindByIndexNameSessionRepository<? extends Session> sessions) {
         this.accounts = accounts;
         this.settings = settings;
         this.handler = handler;
@@ -72,12 +74,15 @@ class AccountController {
         this.asker = asker;
         this.consents = consents;
         this.notices = notices;
+        this.operators = operators;
         this.sessions = sessions;
     }
 
     /**
      * 화면이 처음 열릴 때 묻는 것.
      *
+     * @param account 계정 번호의 앞부분. 로그인하지 않았으면 null
+     * @param operator 운영 화면을 쓸 수 있는지
      * @param logins 계정에 연결된 로그인. 로그인하지 않았으면 null
      * @param providers 쓸 수 있는 로그인 서비스
      * @param pending 새 계정을 만들지 연결할지 아직 고르지 않은 로그인
@@ -91,9 +96,9 @@ class AccountController {
      * @param code 오늘 남은 검증
      * @param model 오늘 남은 AI 분석. 로그인하지 않았으면 null
      */
-    record SessionView(List<Login> logins, List<Provider> providers, Provider pending, boolean modelReady,
-            String modelProvider, boolean draftAnalysis, boolean appsOpen, String serverLocation,
-            List<Notices.Notice> notices, Set<ReportType> reports, Usage code, Usage model) {
+    record SessionView(String account, boolean operator, List<Login> logins, List<Provider> providers,
+            Provider pending, boolean modelReady, String modelProvider, boolean draftAnalysis, boolean appsOpen,
+            String serverLocation, List<Notices.Notice> notices, Set<ReportType> reports, Usage code, Usage model) {
     }
 
     /** 로그인 서비스에 연결 해제를 알리지 못한 것들. */
@@ -106,10 +111,11 @@ class AccountController {
         String provider = limits.model().provider().isBlank() ? null : limits.model().provider();
         List<Notices.Notice> shown = notices.shown(account);
         return account == null
-                ? new SessionView(null, settings.providers(), pending, budget.isOpen(), provider,
+                ? new SessionView(null, false, null, settings.providers(), pending, budget.isOpen(), provider,
                         draftAnalysis, appsOpen, location, shown, limits.reports(),
                         visitors.of(request), null)
-                : new SessionView(accounts.logins(account), settings.providers(), null, budget.isOpen(), provider,
+                : new SessionView(Operators.number(account), operators.has(account), accounts.logins(account),
+                        settings.providers(), null, budget.isOpen(), provider,
                         draftAnalysis, appsOpen, location, shown, limits.reports(),
                         usage.code(account), usage.model(account));
     }

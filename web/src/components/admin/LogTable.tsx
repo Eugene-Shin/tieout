@@ -1,0 +1,68 @@
+"use client";
+
+import { useState } from "react";
+import { momentText } from "@/lib/admin";
+import { Pager } from "./Pager";
+import { useAdmin } from "./useAdmin";
+
+interface Entry {
+  at: string;
+  operator: string | null;
+  address: string | null;
+  action: string;
+  target: string | null;
+  detail: string | null;
+}
+
+/** 서버의 OperatorLog.Action과 operator.sh가 적는 이름. */
+const ACTIONS: Record<string, string> = {
+  GRANT: "운영자 지정",
+  REVOKE: "운영자 해제",
+  CODE_ENTERED: "운영 화면 들어감",
+  CODE_FAILED: "인증번호 틀림",
+};
+
+export function LogTable() {
+  const [page, setPage] = useState(0);
+  const { data, previous, error } = useAdmin<{ items: Entry[]; total: number; size: number }>(`/api/admin/log?page=${page}`);
+  const shown = data ?? previous;
+  return (
+    <>
+      <p className="fine">운영 기록은 3년 동안 보관하며, 화면에서 고치거나 지울 수 없습니다.</p>
+      {error && (
+        <p role="alert" className="problem admin-gap">
+          {error.message}
+        </p>
+      )}
+      {shown && (
+        <div className="scroll admin-gap">
+          <table className="admin-table">
+            <thead>
+              <tr>
+                <th>시각</th>
+                <th>한 일</th>
+                <th>대상</th>
+                <th>내용</th>
+                <th>운영자</th>
+                <th>IP 주소</th>
+              </tr>
+            </thead>
+            <tbody>
+              {shown.items.map((entry, index) => (
+                <tr key={index}>
+                  <td className="num">{momentText(entry.at)}</td>
+                  <td>{ACTIONS[entry.action] ?? entry.action}</td>
+                  <td className="num">{entry.target?.slice(0, 8)}</td>
+                  <td className="admin-long">{entry.detail}</td>
+                  <td className="num">{entry.operator ?? "서버"}</td>
+                  <td className="num">{entry.address}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {shown && <Pager page={page} total={shown.total} size={shown.size} onMove={setPage} />}
+    </>
+  );
+}

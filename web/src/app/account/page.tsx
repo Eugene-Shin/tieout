@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useSession } from "@/components/SessionProvider";
@@ -136,6 +137,15 @@ export default function Page() {
               <code>{location.origin}/mcp</code>
             </p>
           )}
+          <h2 className="setting-title">계정 번호</h2>
+          <div className="setting">
+            <span className="num">{session.account}</span>
+            {session.operator && (
+              <Link href="/admin" className="button">
+                운영 화면
+              </Link>
+            )}
+          </div>
           <h2 className="setting-title">계정 삭제</h2>
           {confirming ? (
             <div className="confirm">

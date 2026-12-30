@@ -10,6 +10,10 @@ export interface Usage {
 }
 
 export interface Session {
+  /** 계정 번호의 앞부분. 문의하거나 운영자로 지정할 때 쓴다. */
+  account: string | null;
+  /** 운영 화면을 쓸 수 있는지. */
+  operator: boolean;
   /** 로그인하지 않았으면 null. */
   logins: { provider: Provider; createdAt: string }[] | null;
   providers: Provider[];

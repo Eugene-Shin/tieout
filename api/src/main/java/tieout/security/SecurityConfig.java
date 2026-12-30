@@ -1,20 +1,29 @@
 package tieout.security;
 
+import jakarta.servlet.http.HttpServletRequest;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.function.BiPredicate;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.authorization.AuthorizationDecision;
+import org.springframework.security.authorization.AuthorizationManager;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestResolver;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.intercept.RequestAuthorizationContext;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.security.web.authentication.logout.HttpStatusReturningLogoutSuccessHandler;
 import tieout.account.AccountAuthentication;
 import tieout.account.LoginHandler;
+import tieout.admin.Operators;
 import tieout.upload.Asker;
 
 @Configuration
@@ -50,6 +59,43 @@ class SecurityConfig {
                 .csrf(csrf -> csrf.disable())
                 .logout(logout -> logout.disable())
                 .build();
+    }
+
+    /** 운영 화면. 운영자가 아니면 없는 것처럼 답하고, 운영자이면 인증번호를 넣기 전에는 403으로 답한다. */
+    @Bean
+    @Order(3)
+    SecurityFilterChain admin(HttpSecurity http, Operators operators) throws Exception {
+        return http
+                .securityMatcher("/api/admin", "/api/admin/**")
+                .authorizeHttpRequests(requests -> requests
+                        .requestMatchers(HttpMethod.GET, "/api/admin")
+                        .access(operator(operators, (request, account) -> true))
+                        .requestMatchers(HttpMethod.POST, "/api/admin/code")
+                        .access(operator(operators, (request, account) -> true))
+                        // 새 주소를 만들고 여기에 적지 않아도 운영자가 아니면 막힌다.
+                        .anyRequest()
+                        .access(operator(operators, operators::hasEntered)))
+                .exceptionHandling(errors -> errors
+                        .authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.NOT_FOUND))
+                        .accessDeniedHandler((request, response, error) -> response.setStatus(
+                                account(SecurityContextHolder.getContext().getAuthentication()).filter(operators::has)
+                                        .isPresent() ? HttpStatus.FORBIDDEN.value() : HttpStatus.NOT_FOUND.value())))
+                .requestCache(cache -> cache.disable())
+                .csrf(csrf -> csrf.spa())
+                .logout(logout -> logout.disable())
+                .build();
+    }
+
+    private static AuthorizationManager<RequestAuthorizationContext> operator(Operators operators,
+            BiPredicate<HttpServletRequest, UUID> also) {
+        return (user, context) -> new AuthorizationDecision(account(user.get())
+                .filter(operators::has)
+                .filter(account -> also.test(context.getRequest(), account))
+                .isPresent());
+    }
+
+    private static Optional<UUID> account(Authentication user) {
+        return user instanceof AccountAuthentication signedIn ? Optional.of(signedIn.getPrincipal()) : Optional.empty();
     }
 
     @Bean

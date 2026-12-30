@@ -47,6 +47,7 @@
 - 올리기: `git pull && docker compose up -d --build`. DB 구조는 `api`가 켜질 때 바꾼다. 처리하던 검증은 새 워커가 다시 잡는다.
 - AI 앱 연결(MCP)은 `TIEOUT_APPS=true`일 때만 열린다. 적지 않으면 `/mcp`와 앱이 쓰는 인가 주소가 모두 404로 답하고 계정 화면에도 보이지 않는다.
 - 이용약관 동의와 공시 전 파일의 AI 분석 동의는 `consent` 표에 계정, 시각, 종류, 문구 버전만 남긴다. 문구를 바꾸면 `Consents.java`와 `web/src/lib/operator.ts`의 버전을 함께 올린다. 파일 분석의 동의 문구에는 받는 회사가 Google로 적혀 있어, 다른 외부 회사로 바꾸고 켜면 워커가 켜지지 않는다.
+- 운영 화면(`/admin`)은 지정한 계정(`operator` 표)이 `TIEOUT_OPERATOR_KEY`로 만든 인증번호를 넣어야 열린다([운영 화면 열기](deploy.md#운영-화면-열기)). 한 일은 `operator_log`에 3년 동안 남는다.
 - 약관 변경, 이용 제한, 장애 같은 알림은 `notice` 표에 넣으면 모든 화면 위에 보인다. `account_id`를 비우면 모두에게, 적으면 그 계정에만 보인다. `link`에는 `/terms`처럼 우리 화면만 적는다.
   ```sql
   INSERT INTO notice (title, body, link, shown_from, shown_until)

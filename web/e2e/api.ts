@@ -7,6 +7,8 @@ export { expect } from "@playwright/test";
 const USAGE = { limit: 50, left: 48, resetsAt: "2026-12-29T15:00:00Z" };
 
 export const ANONYMOUS: Session = {
+  account: null,
+  operator: false,
   logins: null,
   providers: ["NAVER", "KAKAO", "GOOGLE"],
   pending: null,
@@ -23,6 +25,7 @@ export const ANONYMOUS: Session = {
 
 export const MEMBER: Session = {
   ...ANONYMOUS,
+  account: "1a2b3c4d",
   logins: [{ provider: "NAVER", createdAt: "2026-12-01T00:00:00Z" }],
   model: { ...USAGE, limit: 10, left: 9 },
 };
