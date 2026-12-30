@@ -29,6 +29,7 @@ const ACTIONS: Record<string, string> = {
   UNSUSPENDED: "정지 해제",
   REPORT_DONE: "신고 확인 마침",
   REPORT_REOPENED: "신고 다시 엶",
+  RETRIED: "실패한 작업 다시 돌림",
 };
 
 export function LogTable() {
