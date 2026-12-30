@@ -158,7 +158,7 @@ def read_rows(path: Path) -> list[dict[str, Any]]:
     return read_jsonl(path)
 
 
-def main(argv: Sequence[str] | None = None) -> int:
+def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("problems", type=Path)
     parser.add_argument("out", type=Path)
@@ -168,13 +168,24 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--limit", type=int, help="이만큼만 푼다")
     parser.add_argument("--adapter", type=Path)
     parser.add_argument("--memory", type=float, default=0.85, help="vLLM이 쓸 GPU 비율")
-    parser.add_argument("--role", type=Role, default=Role.CAUSE, help="문제 파일의 역할")
+    # 역할 이름에 띄어쓰기가 있다("항목 매핑"). run.sh가 인자 파일을 따옴표 없이 펼치면 두 낱말로
+    # 들어오므로 여러 낱말을 받아 다시 잇는다.
+    parser.add_argument("--role", nargs="+", default=[str(Role.CAUSE)], help="문제 파일의 역할")
     parser.add_argument(
         "--until",
         type=datetime.fromisoformat,
         help="이 시각(ISO 8601)까지 끝낼 수 없는 묶음은 시작하지 않고 푼 데까지로 끝낸다",
     )
     args = parser.parse_args(argv)
+    try:
+        args.role = Role(" ".join(args.role))
+    except ValueError:
+        parser.error(f"모르는 역할입니다: {' '.join(args.role)}")
+    return args
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    args = parse_args(argv)
 
     from trl.chat_template_utils import parse_response
 

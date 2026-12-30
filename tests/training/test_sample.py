@@ -257,3 +257,25 @@ def test_a_chunk_holds_the_same_number_of_answers_however_many_per_problem() -> 
 
     assert sample.CHUNK_ANSWERS // 8 == 32
     assert sample.CHUNK_ANSWERS // 2 == 128
+
+
+@pytest.mark.parametrize(
+    "role",
+    [["--role", "항목 매핑"], ["--role", "항목", "매핑"], []],
+    ids=["quoted", "split", "none"],
+)
+def test_the_role_is_read_even_when_its_words_come_apart(role: list[str]) -> None:
+    """run.sh는 인자 파일을 따옴표 없이 펼치므로 "항목 매핑"이 두 낱말로 들어올 수 있다."""
+    from training.sample import parse_args
+
+    args = parse_args(["p.jsonl", "out", *role, "--answers", "2", "--max-tokens", "16384"])
+    assert args.role == (Role.MAPPING if role else Role.CAUSE)
+    assert (args.answers, args.max_tokens) == (2, 16384)
+
+
+def test_an_unknown_role_is_an_error() -> None:
+    from training.sample import parse_args
+
+    with pytest.raises(SystemExit) as stopped:
+        parse_args(["p.jsonl", "out", "--role", "없는", "역할"])
+    assert stopped.value.code == 2
