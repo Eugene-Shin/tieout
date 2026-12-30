@@ -128,7 +128,7 @@ class Tools {
     /**
      * 도구 하나.
      *
-     * @param scope 부르는 데 필요한 권한. 계정을 연결하지 않아도 되면 null
+     * @param scope 부르는 데 필요한 권한. 연결만 했으면 되는 도구는 null
      */
     record Tool(String name, String title, String description, String scope, Map<String, Object> input,
             BiFunction<Access, JsonNode, JsonNode> work) {
@@ -144,10 +144,10 @@ class Tools {
                 .findFirst();
     }
 
-    /** access는 연결하지 않았으면 null. 이용자에게 보일 까닭은 Problem으로 던진다. */
+    /** 이용자에게 보일 까닭은 Problem으로 던진다. */
     JsonNode call(Tool tool, Access access, Map<String, Object> arguments) {
         // McpController가 먼저 막지만 도구를 부르는 자리에서 한 번 더 본다.
-        if (tool.scope() != null && (access == null || !access.scopes().contains(tool.scope()))) {
+        if (tool.scope() != null && !access.scopes().contains(tool.scope())) {
             throw new Problem(HttpStatus.FORBIDDEN, "Tieout 계정을 연결하고 권한을 허용해야 합니다.");
         }
         if (arguments != null && arguments.values().stream()
@@ -321,7 +321,7 @@ class Tools {
         } catch (IllegalArgumentException e) {
             throw new Problem(HttpStatus.BAD_REQUEST, "filing에 검증 번호나 접수번호 14자리를 적어 주세요.");
         }
-        if (access != null && access.scopes().contains("draft")) {
+        if (access.scopes().contains("draft")) {
             Optional<Draft> draft = drafts.findFor(access, id);
             if (draft.isPresent()) {
                 return draft(draft.get());
@@ -362,7 +362,7 @@ class Tools {
 
     /** 다른 계정의 요청이면 없는 것과 똑같이 답한다. */
     private Request find(Access access, UUID id) {
-        return requests.findFor(access == null ? null : access.account(), id)
+        return requests.findFor(access.account(), id)
                 .orElseThrow(() -> new Problem(HttpStatus.NOT_FOUND, "검증 결과를 찾을 수 없습니다."));
     }
 

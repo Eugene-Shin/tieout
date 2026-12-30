@@ -11,6 +11,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -87,8 +88,8 @@ class McpTest {
 
     @ParameterizedTest
     @EnumSource
-    void anyoneCanSeeTheToolsAndTheRules(Spec spec) throws Exception {
-        JsonNode tools = result(send(spec, null, "tools/list", "{}")).path("tools");
+    void aConnectedAccountSeesTheToolsAndTheRules(Spec spec) throws Exception {
+        JsonNode tools = result(send(spec, mine, "tools/list", "{}")).path("tools");
         assertThat(tools.valueStream().map(tool -> tool.path("name").asString())).containsExactly("verify_filing",
                 "verify_draft", "get_findings", "explain_finding", "coverage", "comparison_table",
                 "list_verifications", "list_rules");
@@ -99,8 +100,8 @@ class McpTest {
         jdbc.sql("INSERT INTO rule_catalog (rules) VALUES (:rules::jsonb)").param("rules", """
                 [{"id": "a", "tier": "A", "validFrom": "2011-01-01", "validTo": null},
                  {"id": "b", "tier": "B", "validFrom": "2011-01-01", "validTo": "2020-12-31"}]""").update();
-        assertThat(answer(call(spec, null, "list_rules", "{\"as_of\": \"2025-12-31\"}")).path("rules")).hasSize(1);
-        assertThat(answer(call(spec, null, "list_rules", "{}")).path("rules")).hasSize(2);
+        assertThat(answer(call(spec, mine, "list_rules", "{\"as_of\": \"2025-12-31\"}")).path("rules")).hasSize(1);
+        assertThat(answer(call(spec, mine, "list_rules", "{}")).path("rules")).hasSize(2);
     }
 
     @ParameterizedTest
@@ -123,8 +124,8 @@ class McpTest {
         assertThat(answer(call(spec, mine, "coverage", filing)).path("unverifiable")).isNotEmpty();
         assertThat(answer(call(spec, mine, "comparison_table", filing)).path("table").path("rows")).isNotEmpty();
         assertThat(answer(call(spec, mine, "list_verifications", "{}")).path("total").asInt()).isEqualTo(1);
-        // 저장된 결과는 접수번호로 누구나 본다.
-        assertThat(answer(call(spec, null, "get_findings", "{\"filing\": \"" + RCEPT_NO + "\"}"))
+        // 저장된 결과는 접수번호로 다른 계정도 본다.
+        assertThat(answer(call(spec, token(account(), "read"), "get_findings", "{\"filing\": \"" + RCEPT_NO + "\"}"))
                 .path("findings")).hasSize(7);
     }
 
@@ -140,25 +141,29 @@ class McpTest {
                 input = "{\"filing\": \"%s\"}".formatted(id);
             }
             String unknown = input.replace(id.toString(), UUID.randomUUID().toString());
-            for (String who : new String[] {other, null}) {
-                JsonNode refused = result(call(spec, who, tool, input));
-                assertThat(refused.path("isError").asBoolean()).isTrue();
-                // 없는 번호와 답이 같아야 있다는 것도 알 수 없다.
-                assertThat(text(refused)).isEqualTo(text(result(call(spec, who, tool, unknown))));
-            }
+            JsonNode refused = result(call(spec, other, tool, input));
+            assertThat(refused.path("isError").asBoolean()).isTrue();
+            // 없는 번호와 답이 같아야 있다는 것도 알 수 없다.
+            assertThat(text(refused)).isEqualTo(text(result(call(spec, other, tool, unknown))));
         }
         assertThat(answer(call(spec, other, "list_verifications", "{}")).path("total").asInt()).isZero();
     }
 
+    /** 첫 요청에 401을 받아야 외부 AI 서비스가 연결을 추가할 때 로그인 화면을 연다. */
     @ParameterizedTest
     @EnumSource
-    void whatNeedsAnAccountAsksToConnect(Spec spec) {
-        for (String tool : new String[] {"verify_filing", "verify_draft", "list_verifications"}) {
-            assertThat(call(spec, null, tool, "{}")).hasStatus(401).headers()
-                    .hasValue("WWW-Authenticate", "Bearer error=\"invalid_token\", resource_metadata=\""
-                            + "http://localhost:3000/.well-known/oauth-protected-resource/mcp\","
-                            + " scope=\"read verify draft\"");
+    void everythingAsksToConnectFirst(Spec spec) {
+        List<MvcTestResult> refused = new ArrayList<>();
+        for (String method : new String[] {"initialize", "server/discover", "tools/list", "ping"}) {
+            refused.add(send(spec, null, method, "{}"));
         }
+        for (String tool : new String[] {"verify_filing", "verify_draft", "get_findings", "list_rules"}) {
+            refused.add(call(spec, null, tool, "{}"));
+        }
+        assertThat(refused).allSatisfy(result -> assertThat(result).hasStatus(401).headers()
+                .hasValue("WWW-Authenticate", "Bearer error=\"invalid_token\", resource_metadata=\""
+                        + "http://localhost:3000/.well-known/oauth-protected-resource/mcp\","
+                        + " scope=\"read verify draft\""));
         assertThat(count()).isZero();
     }
 
@@ -176,7 +181,7 @@ class McpTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"Bearer x", "Bearer ", "Basic eDp5", "bearer", "x"})
-    void aTokenWeDidNotGiveIsRefusedEvenForOpenTools(String authorization) {
+    void aTokenWeDidNotGiveIsRefused(String authorization) {
         assertThat(mvc.post().uri("/mcp").contentType(MediaType.APPLICATION_JSON)
                 .header("Accept", "application/json, text/event-stream")
                 .header("Authorization", authorization)
@@ -223,7 +228,7 @@ class McpTest {
                 String text = answer(call(spec, app, tool, input)).toString();
                 assertThat(text.contains("이익잉여금")).as(tool).isEqualTo(detailed);
                 // 권한이 없거나 다른 계정이면 없는 번호와 같다.
-                for (String who : new String[] {mine, token(account(), "draft"), null}) {
+                for (String who : new String[] {mine, token(account(), "draft")}) {
                     assertThat(text(result(call(spec, who, tool, input)))).isEqualTo("검증 결과를 찾을 수 없습니다.");
                 }
             }
@@ -272,7 +277,7 @@ class McpTest {
     @EnumSource
     void aServerErrorTellsNothing(Spec spec) throws Exception {
         doThrow(new IllegalStateException("secret /etc/path")).when(rules).rules();
-        JsonNode refused = result(call(spec, null, "list_rules", "{}"));
+        JsonNode refused = result(call(spec, mine, "list_rules", "{}"));
         assertThat(refused.path("isError").asBoolean()).isTrue();
         assertThat(text(refused)).isEqualTo("서버에서 처리하지 못했습니다. 잠시 뒤 다시 시도해 주세요.");
     }
@@ -322,7 +327,7 @@ class McpTest {
     void aLargeBodyAndAWebPageAreRefused() {
         assertThat(send(Spec.EARLIER, null, "tools/list", "{\"x\": \"" + "a".repeat(70_000) + "\"}")).hasStatus(413);
         for (Spec spec : Spec.values()) {
-            assertThat(request(spec, null, "tools/list", "{}").header("Origin", "https://evil.example.com"))
+            assertThat(request(spec, mine, "tools/list", "{}").header("Origin", "https://evil.example.com"))
                     .hasStatus(403);
         }
         assertThat(mvc.get().uri("/mcp")).hasStatus(405);

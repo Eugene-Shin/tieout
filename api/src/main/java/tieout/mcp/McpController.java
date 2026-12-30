@@ -85,14 +85,15 @@ class McpController {
         Access access = authorization != null && authorization.startsWith(BEARER)
                 ? connections.access(authorization.substring(BEARER.length())).orElse(null)
                 : null;
-        Optional<String> scope = scope(body);
         // 앱은 401과 403을 받아야 이용자에게 연결 화면을 연다. 도구의 오류로 답하면 열지 않는다.
-        if (access == null && (authorization != null || scope.isPresent())) {
+        // 도구 목록부터 401로 답해야 한다. 목록을 열어 두면 앱이 로그인이 필요 없는 서버로 등록한다.
+        if (access == null) {
             response.setHeader(HttpHeaders.WWW_AUTHENTICATE, settings.challenge("invalid_token", "read verify draft"));
             response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
             return;
         }
-        if (access != null && scope.isPresent() && !access.scopes().contains(scope.get())) {
+        Optional<String> scope = scope(body);
+        if (scope.isPresent() && !access.scopes().contains(scope.get())) {
             response.setHeader(HttpHeaders.WWW_AUTHENTICATE,
                     settings.challenge("insufficient_scope", scope.get()));
             response.setStatus(HttpServletResponse.SC_FORBIDDEN);
@@ -120,8 +121,7 @@ class McpController {
     }
 
     private static McpTransportContext context(HttpServletRequest request) {
-        Object access = request.getAttribute(ACCESS);
-        return access == null ? McpTransportContext.EMPTY : McpTransportContext.create(Map.of(ACCESS, access));
+        return McpTransportContext.create(Map.of(ACCESS, request.getAttribute(ACCESS)));
     }
 
     /** 도구가 낸 답. failed이면 text는 모델이 읽고 고칠 까닭이다. */
@@ -145,13 +145,10 @@ class McpController {
         return tool.scope() != null && !"read".equals(tool.scope());
     }
 
-    /** 어떤 도구가 계정 연결을 필요로 하는지 ChatGPT에 알린다. */
+    /** 도구마다 필요한 권한을 ChatGPT에 알린다. */
     private static Map<String, Object> meta(Tool tool) {
-        Map<String, Object> open = Map.of("type", "noauth");
-        // 권한이 필요 없는 도구도 연결했으면 토큰을 보내야 내 계정으로 한 검증이 보인다.
-        return Map.of("securitySchemes", tool.scope() == null
-                ? List.of(open, Map.of("type", "oauth2", "scopes", List.of("read")))
-                : List.of(Map.of("type", "oauth2", "scopes", List.of(tool.scope()))));
+        String scope = tool.scope() == null ? "read" : tool.scope();
+        return Map.of("securitySchemes", List.of(Map.of("type", "oauth2", "scopes", List.of(scope))));
     }
 
     // ── 2026-07-28 규격 ─────────────────────────────
