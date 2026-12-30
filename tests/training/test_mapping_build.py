@@ -126,6 +126,7 @@ def note(*rows: tuple[str, str, str], about: str = "팔 물건") -> str:
 
 
 GOODS = ("팔 물건", "2,000,003", "2,200,004")
+OTHER = ("견본", "70,007", "80,008")
 
 
 def test_a_note_total_is_paired_with_the_statement_row(tmp_path: Path) -> None:
@@ -151,11 +152,11 @@ def test_a_note_that_does_not_say_current_or_noncurrent_is_not_used(tmp_path: Pa
 
 
 def test_an_unlike_name_needs_other_companies(tmp_path: Path) -> None:
-    path = filing(tmp_path / "a.zip", note(GOODS))
+    path = filing(tmp_path / "a.zip", note(GOODS, OTHER))
     assert matched([cases(path)]) == []
     assert len(matched([cases(path, corp) for corp in "123"])) == 1
     # 다른 회사에서는 금액이 다르면 같은 항목으로 보지 않는다.
-    others = filing(tmp_path / "b.zip", note(("팔 물건", "1,234,567", "1,345,678")))
+    others = filing(tmp_path / "b.zip", note(("팔 물건", "1,234,567", "1,345,678"), OTHER))
     assert matched([cases(path), *(cases(others, corp) for corp in "23")]) == []
 
 
@@ -167,6 +168,56 @@ def test_one_equal_period_under_an_unlike_name_has_no_match(tmp_path: Path) -> N
     # 이름이 비슷한 줄이 있으면 담은 범위만 다른 같은 항목일 수 있어 쓰지 않는다.
     near = [cases(filing(tmp_path / "b.zip", note(("재고자산 등", "2,000,003", "2,100,004"))))]
     assert not any(is_none(case, Rates(near)) for case in near[0].cases)
+
+
+def test_an_amount_that_is_zero_in_one_year_is_compared(tmp_path: Path) -> None:
+    rows = (*ROWS, ("기타자산", "그 밖의 자산", "-", "777,007"))
+    table = note(("보관 물건", "-", "777,007"), OTHER)
+    filings = [cases(filing(tmp_path / "a.zip", table, rows=rows))]
+    (case,) = filings[0].cases
+    assert case.match is not None
+    assert case.question.candidates[case.match].name == "기타자산"
+    assert not is_none(case, Rates(filings))
+
+
+def test_a_zero_against_an_amount_is_another_item(tmp_path: Path) -> None:
+    (case,) = cases(filing(tmp_path / "a.zip", note(("한빛상사", "-", "2,200,004"), OTHER))).cases
+    assert case.match is None
+
+
+def test_a_note_total_may_differ_by_the_rounding_of_its_rows(tmp_path: Path) -> None:
+    rows = [("가", "500,001", "500,001"), ("나", "500,001", "500,001"), ("다", "999,999", "-")]
+    # 줄이 네 개라 2.5까지 어긋날 수 있다.
+    (case,) = cases(
+        filing(tmp_path / "a.zip", note(*rows, ("합 계", "2,000,003", "2,200,002")))
+    ).cases
+    assert case.match is not None
+    # 세부 줄은 더한 값이 아니라 표시 단위 하나까지만 본다.
+    (case,) = cases(
+        filing(tmp_path / "b.zip", note(*rows, ("한빛상사", "2,000,003", "2,200,002")))
+    ).cases
+    assert case.match is None
+
+
+def test_the_only_row_with_an_amount_is_the_whole(tmp_path: Path) -> None:
+    empty = ("견본", "-", "-")
+    (case,) = matched([cases(filing(tmp_path / "a.zip", note(("한빛상사", *GOODS[1:]), empty)))])
+    assert case.match is not None
+    assert case.question.candidates[case.match].name == "유동재고자산"
+    total = note(("한빛상사", *GOODS[1:]), empty, ("합 계", *GOODS[1:]))
+    assert len(matched([cases(filing(tmp_path / "b.zip", total))])) == 2
+    assert matched([cases(filing(tmp_path / "c.zip", note(("한빛상사", *GOODS[1:]), OTHER)))]) == []
+
+
+def test_a_loss_is_not_the_liability_it_left(tmp_path: Path) -> None:
+    rows = (*ROWS, ("유동파생상품부채", "파생상품", "-", "777,007"))
+    table = note(("파생상품평가손실", "-", "777,007"), OTHER)
+    path = filing(tmp_path / "a.zip", table, rows=rows)
+    filings = [cases(path, corp) for corp in "123"]
+    (case,) = filings[0].cases
+    assert case.match is not None
+    assert not is_match(case, Rates(filings))
+    assert not is_none(case, Rates(filings))
 
 
 def test_a_removed_note_match_leaves_no_trace(tmp_path: Path) -> None:

@@ -3,8 +3,8 @@
 질문은 서비스와 같은 함수(worker/harness/mapping.py의 note_question)로 만들고, 물을 자리도 서비스와
 같은 방법으로 고른다. 정답은 금액과 이름을 함께 본다.
 
-- 짝이 있음: 당기와 전기 금액이 모두 같은 줄이 재무제표에 하나뿐이고, 여러 회사에서 그 이름끼리
-  금액이 같거나 이름이 비슷하다.
+- 짝이 있음: 당기와 전기 금액이 모두 같은 줄이 재무제표에 하나뿐이고, 표의 합계나 하나뿐인 세부
+  줄이거나, 여러 회사에서 그 이름끼리 금액이 같거나 이름이 비슷하다.
 - 해당 없음: 한 기간의 금액만 우연히 같고, 재무제표의 어느 줄과도 같은 항목으로 볼 수 없다.
 - 그 사이의 것은 정답을 확인할 수 없어 쓰지 않는다.
 """
@@ -28,7 +28,7 @@ from worker.parsing.notes import load_notes
 from worker.parsing.statements import FilingStatements, PrintedRow
 from worker.verifier.note_amount import normalize, read_amounts
 from worker.verifier.note_link import YEARS, NoteSpot, note_spots, spots_to_ask
-from worker.verifier.pairing import cell_at
+from worker.verifier.pairing import cell_at, is_unreadable
 
 # 많으면 질문이 길어진다.
 MAX_CANDIDATES = 60
@@ -44,6 +44,9 @@ _CURRENT_NAME = re.compile(r"비?유동성?(?:항목|부분|분|자산|부채)?"
 _CURRENT_PORTION = re.compile(r"유동성|대체|이내")
 # 표 하나의 합계가 되기 어려운 줄.
 _GRAND_TOTAL = re.compile(r"비?유동(?:자산|부채)|.*총계")
+# 한 해 동안 생긴 금액과 기말에 남은 금액.
+_FLOW = re.compile(r"(?:이익|손실|수익|비용|차익|차손)$")
+_HELD = re.compile(r"자산|부채")
 # 이름이 비슷해도 한쪽에만 있으면 다른 항목인 말.
 _OPPOSITES = tuple(
     (re.compile(one), re.compile(other))
@@ -88,6 +91,8 @@ class NoteCase:
     match: int | None
     # 서비스가 실제로 물을 자리인지.
     is_asked: bool
+    # 표에 금액이 있는 세부 줄이 이것뿐인지.
+    is_whole: bool
 
     def without_match(self) -> Question:
         """짝이 되는 줄이 처음부터 없던 표처럼 만든다."""
@@ -123,14 +128,14 @@ def load_cases(corp: str, rcept: str, path: Path, statements: FilingStatements) 
         amounts = [a for t in notes.tables if t.scope is scope for a in read_amounts(t, fiscal_end)]
         spots = note_spots(amounts)
         rows = {
-            (statement, i): (row.label, _amounts(row))
+            (statement, i): (row.label, _amounts(row), _with_zeros(row))
             for statement in STATEMENTS
             for i, row in enumerate(statements.rows.get((statement, scope), ()))
             if any(cell.value for cell in row.cells)
         }
         hits = {
             spot.key: {
-                key: len(years) for key, (_, a) in rows.items() if (years := spot.matching_years(a))
+                key: len(years) for key, (_, _, a) in rows.items() if (years := spot.same_years(a))
             }
             for spot in spots
         }
@@ -140,7 +145,7 @@ def load_cases(corp: str, rcept: str, path: Path, statements: FilingStatements) 
             for key, years in hits[spot.key].items()
             if years == YEARS
         }
-        names = frozenset(normalize(label) for label, a in rows.values() if len(a) == YEARS)
+        names = frozenset(normalize(label) for label, _, a in rows.values() if len(a) == YEARS)
         seen.append((frozenset(spot.names for spot in spots), names, frozenset(both)))
 
         linked = {
@@ -151,7 +156,7 @@ def load_cases(corp: str, rcept: str, path: Path, statements: FilingStatements) 
         }
         asked = {
             (spot.key, key[0])
-            for key, (_, a) in rows.items()
+            for key, (_, a, _) in rows.items()
             if key not in linked
             for spot in spots_to_ask(a, spots)
         }
@@ -161,7 +166,7 @@ def load_cases(corp: str, rcept: str, path: Path, statements: FilingStatements) 
             if not found or len(full) > 1 or linked & set(found):
                 continue
             for statement in {key[0] for key in (full or found)}:
-                own = [(key[1], label) for key, (label, _) in rows.items() if key[0] is statement]
+                own = [(key[1], label) for key, (label, *_) in rows.items() if key[0] is statement]
                 if not 1 < len(own) <= MAX_CANDIDATES:
                     continue
                 labels = [r.label for r in statements.rows[statement, scope]]
@@ -176,6 +181,7 @@ def load_cases(corp: str, rcept: str, path: Path, statements: FilingStatements) 
                         tuple(label for _, label in own),
                         offered.index(full[0][1]) if full else None,
                         (spot.key, statement) in asked,
+                        spot.is_whole,
                     )
                 )
     return NoteFiling(corp, rcept, tuple(cases), tuple(seen))
@@ -184,6 +190,12 @@ def load_cases(corp: str, rcept: str, path: Path, statements: FilingStatements) 
 def _amounts(row: PrintedRow) -> dict[int, Decimal]:
     cells = ((year, cell_at(row, year)) for year in range(YEARS))
     return {year: cell.value for year, cell in cells if cell and cell.value}
+
+
+def _with_zeros(row: PrintedRow) -> dict[int, Decimal]:
+    """빈칸은 0으로 본다. 읽지 못한 칸은 뺀다."""
+    cells = ((year, cell_at(row, year)) for year in range(YEARS))
+    return {y: c.value or Decimal(0) for y, c in cells if c and not is_unreadable(c)}
 
 
 def _core(name: str) -> str:
@@ -240,8 +252,11 @@ def is_match(case: NoteCase, rates: Rates) -> bool:
     if _is_opposite(told, label):
         return False
     names = tuple(name for name in case.names if not _CURRENT_NAME.fullmatch(name))
-    if not names:
-        # 표 전체의 합계다. 무엇의 합계인지는 표의 설명이 말해 준다.
+    if any(map(_FLOW.search, names)) and _HELD.search(label) and not _FLOW.search(label):
+        # 평가손실이 그 해에 생긴 부채와 금액이 같은 회사가 많아도 같은 항목이 아니다.
+        return False
+    if not names or case.is_whole:
+        # 표 전체의 합계이거나 합계와 같은 줄이다. 무엇의 합계인지는 표의 설명이 말해 준다.
         return True
     rate = rates.rate(case.names, label)
     return _likeness(names, label) >= _LIKE if rate is None else rate >= _SAME_ITEM
