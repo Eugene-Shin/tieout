@@ -149,7 +149,7 @@ test("AI 분석의 남은 질문과 시간, 묻지 않은 항목의 수를 보�
 });
 
 test("AI 분석이 끝나지 못하면 코드 검증 결과와 이유를 보이고 다시 시도하게 한다", async ({ page, api }) => {
-  const reason = "AI 분석을 끝내지 못했습니다. 다시 분석하면 멈춘 곳부터 이어서 합니다.";
+  const reason = "AI 분석이 완료되지 않았습니다. 다시 실행하면 남은 분석부터 진행합니다.";
   api
     .session(MEMBER)
     .on(`GET ${JOB}`, () => verification({ withModel: true, modelFailure: reason }))
@@ -158,7 +158,7 @@ test("AI 분석이 끝나지 못하면 코드 검증 결과와 이유를 보이�
   await page.goto(PAGE);
   await expect(page.getByText(reason)).toBeVisible();
   await expect(page.getByText("지적사항").first()).toBeVisible();
-  await page.getByRole("button", { name: "AI 분석 다시 시도" }).click();
+  await page.getByRole("button", { name: "AI 분석 다시 실행" }).click();
   await expect(page).toHaveURL(/22222222/);
   expect(api.sent[0]!.body).toMatchObject({ withModel: true });
 });

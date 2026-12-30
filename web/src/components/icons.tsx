@@ -1,3 +1,12 @@
+export function Person() {
+  return (
+    <svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" strokeWidth="1.8" role="img" aria-label="계정">
+      <circle cx="11" cy="7" r="4" />
+      <path d="M3 20c0-4.4 3.6-7 8-7s8 2.6 8 7" />
+    </svg>
+  );
+}
+
 export function Chevron({ back = false, dim = false }: { back?: boolean; dim?: boolean }) {
   return (
     <svg className={dim ? "chevron dim-icon" : "chevron"} width="9" height="16" viewBox="0 0 9 16" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">

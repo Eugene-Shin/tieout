@@ -147,7 +147,7 @@ def test_a_model_request_without_a_model_is_told_so(service: Service, tmp_path: 
     worker.run_one("MODEL")
     row = service.row(number)
     assert (row["state"], row["model"]) == ("DONE", None)
-    assert "AI 분석을 끝내지 못했습니다" in row["model_failure"]
+    assert "AI 분석이 완료되지 않았습니다" in row["model_failure"]
 
 
 def test_an_example_is_verified_without_a_request(service: Service) -> None:
@@ -182,7 +182,7 @@ def test_a_failed_model_keeps_the_code_result(service: Service) -> None:
         service.worker.run_one("MODEL")
     row = service.row(number)
     assert (row["state"], row["model"]) == ("DONE", None)
-    assert "코드로 검증한 결과" in row["model_failure"]
+    assert "규칙과 계산으로 검증한 결과" in row["model_failure"]
 
 
 def test_a_daily_limit_of_the_model_server_is_explained(service: Service) -> None:
@@ -242,7 +242,7 @@ def test_an_analysis_that_never_ends_is_given_up(service: Service) -> None:
         service.worker.run_one("MODEL")
     row = service.row(number)
     assert (row["state"], row["model"]) == ("DONE", None)
-    assert "멈춘 곳부터" in row["model_failure"]
+    assert "남은 분석부터" in row["model_failure"]
 
 
 def test_old_answers_are_deleted(service: Service) -> None:

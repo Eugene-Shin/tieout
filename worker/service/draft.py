@@ -44,8 +44,8 @@ _MAX_READS = 20
 _MOST_QUESTIONS = 2 * MOST_QUESTIONS
 _MAX_BYTES = 20 * 1024 * 1024
 _READ_SECONDS = 30
-_STOPPED = "AI 서버가 붐벼 분석을 끝내지 못했습니다. 다시 시도하면 멈춘 곳부터 이어서 합니다."
-_LIMITED = "AI 분석의 하루 사용량이 모두 차서 끝내지 못했습니다. 내일 다시 분석해 주세요."
+_STOPPED = "AI 서버가 붐벼 분석이 완료되지 않았습니다. 다시 실행하면 남은 분석부터 진행합니다."
+_LIMITED = "하루 사용량이 모두 차서 AI 분석이 완료되지 않았습니다. 내일 다시 실행해 주세요."
 
 
 class State(StrEnum):

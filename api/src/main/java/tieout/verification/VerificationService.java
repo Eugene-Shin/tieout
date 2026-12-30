@@ -89,11 +89,11 @@ public class VerificationService {
     /** AI 분석을 맡길 수 없는 까닭. 맡길 수 있으면 null. */
     private String modelRefusal(UUID account) {
         if (!budget.isOpenForNext()) {
-            return "지금은 AI 분석을 이용할 수 없습니다. 코드로 검증한 결과만 보여 드립니다.";
+            return "지금은 AI 분석을 이용할 수 없습니다. 현재는 규칙과 계산으로 검증한 결과만 표시됩니다.";
         }
         Usage left = usage.model(account);
         return left.left() > 0 ? null
-                : "오늘 이용할 수 있는 AI 분석 " + left.limit() + "건을 모두 썼습니다. 코드로 검증한 결과만 보여 드립니다.";
+                : "오늘 이용할 수 있는 AI 분석 " + left.limit() + "건을 모두 썼습니다. 현재는 규칙과 계산으로 검증한 결과만 표시됩니다.";
     }
 
     private void checkCapacity(int adding) {

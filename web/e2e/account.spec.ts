@@ -219,3 +219,19 @@ test("앱 연결을 열지 않았으면 계정 화면에 보이지 않는다", a
   await expect(page.getByText("연결된 앱", { exact: true })).toHaveCount(0);
   await expect(page.getByText("/mcp")).toHaveCount(0);
 });
+
+test("로그인하면 머리글의 사람 아이콘으로 계정 화면을 연다", async ({ page, api }) => {
+  api.session(ANONYMOUS);
+  await page.goto("/rules");
+  await expect(page.getByRole("banner").getByRole("link", { name: "로그인" })).toHaveText("로그인");
+  api.session(MEMBER);
+  await page.goto("/rules");
+  const link = page.getByRole("banner").getByRole("link", { name: "계정", exact: true });
+  await expect(link).toHaveText("");
+  const box = (await link.boundingBox())!;
+  expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+  expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+  await link.click();
+  await expect(page).toHaveURL(/\/account$/);
+  await expect(link).toHaveAttribute("aria-current", "page");
+});

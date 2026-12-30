@@ -141,7 +141,7 @@ export function Matrix({ result, details, hrefOf }: { result: Result; details: D
         ))}
         <span className="key-box">
           <i />
-          해당 없음
+          <span>해당 없음(비교할 규칙이나 금액이 없는 칸, 일치 건수에 포함하지 않음)</span>
         </span>
         <span>
           {matrix.scope}, {periodText(matrix.period)}, 단위: 백만원

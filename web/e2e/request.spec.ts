@@ -343,7 +343,7 @@ test.describe("공시 전 파일의 AI 분석", () => {
     await agree(page);
     await expect(page.getByText("AI 서버가 붐빕니다.")).toBeVisible();
     status = STATUS;
-    await page.getByRole("button", { name: "AI 분석 다시 시도" }).click();
+    await page.getByRole("button", { name: "AI 분석 다시 실행" }).click();
     await expect(page.getByText(/8개 중 3개 완료/)).toBeVisible();
     expect(posts(api)).toBe(1);
   });
