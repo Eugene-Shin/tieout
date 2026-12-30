@@ -12,7 +12,7 @@ code_of() {
   curl --silent --output /dev/null --max-time 20 --write-out '%{http_code}' "$1" || true
 }
 
-# robots.txt와 상태는 사이트 비밀번호 없이 열린다(infra/server/Caddyfile). 451은 접속을 막는 지역에서 본 것이다.
+# 451은 접속을 막는 지역에서 본 것이다.
 problem_of() {
   local web status
   web=$(code_of "$SITE/robots.txt")

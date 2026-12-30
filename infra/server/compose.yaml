@@ -6,8 +6,6 @@ x-logging: &journald
 services:
   proxy:
     <<: *journald
-    environment:
-      TIEOUT_SITE_HASH: ${TIEOUT_SITE_HASH:?}
     volumes:
       - ./infra/server/Caddyfile:/etc/caddy/Caddyfile:ro
       - ${TIEOUT_HOME:?}/blocked:/etc/caddy/blocked:ro
