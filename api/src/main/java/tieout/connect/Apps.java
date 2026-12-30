@@ -124,12 +124,11 @@ class Apps implements RegisteredClientRepository {
         String name = document.path("client_name").asString("").strip();
         List<String> redirects = new ArrayList<>();
         document.path("redirect_uris").forEach(uri -> redirects.add(uri.asString("")));
-        String method = document.path("token_endpoint_auth_method").asString("none");
         if (!id.equals(document.path("client_id").asString("")) || name.isEmpty() || redirects.isEmpty()
                 || redirects.size() > MAX_REDIRECTS || document.has("client_secret")) {
             throw new UnknownApp("설명 문서의 내용이 맞지 않음", null);
         }
-        if (!"none".equals(method)) {
+        if (!allowsNone(document)) {
             // 비밀 값이나 서명으로 확인하는 앱은 아직 받지 않는다. PKCE만 쓴다.
             throw new UnknownApp("지원하지 않는 클라이언트 인증", null);
         }
@@ -139,6 +138,14 @@ class Apps implements RegisteredClientRepository {
             throw new UnknownApp("돌아갈 주소가 없음", null);
         }
         return new App(id, name.substring(0, Math.min(name.length(), MAX_NAME)), usable, Instant.now());
+    }
+
+    /** 여러 방법을 적은 앱(ChatGPT)은 그 목록에서, 아니면 하나만 적는 곳에서 본다. */
+    private static boolean allowsNone(JsonNode document) {
+        JsonNode methods = document.path("token_endpoint_auth_methods_supported");
+        return methods.isArray()
+                ? methods.valueStream().anyMatch(method -> "none".equals(method.asString("")))
+                : "none".equals(document.path("token_endpoint_auth_method").asString("none"));
     }
 
     private static boolean isRedirectAddress(String text) {
