@@ -1,6 +1,7 @@
 """상세 태깅된 주석의 세부 금액을 더해 본문 금액과 비교한다."""
 
 from collections.abc import Mapping, Sequence
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -267,7 +268,8 @@ def test_scope_without_statement_items_and_expired_rule(tmp_path: Path, rule: Ru
     (finding,) = _verify(tmp_path, rule, GOOD, CLASS_TABLE, statement=["ifrs-full_Else"])
     assert "원화 금액이 없음" in finding.reason
     late = [_fact(PPE, 1, "2027-12-31")]
-    (finding,) = _verify(tmp_path, rule, late, CLASS_TABLE)
+    expired = rule.model_copy(update={"valid_to": date(2026, 12, 31)})
+    (finding,) = _verify(tmp_path, expired, late, CLASS_TABLE)
     assert finding.reason == "규칙의 유효기간 밖"
 
 

@@ -5,6 +5,7 @@ import re
 from worker.parsing.model import XbrlReport
 from worker.verifier.finding import Finding, Verdict
 from worker.verifier.rule import Check, Report, Rule
+from worker.verifier.standard import standard_of
 
 # 분기보고서는 문서 정보에 "1분기보고서", "3분기보고서"로 적혀 있다.
 _TITLES = (
@@ -35,9 +36,12 @@ def not_applicable(report: XbrlReport, rule: Rule) -> Finding | None:
     """규칙을 쓸 수 없는 보고서면 "검증 불가". 쓸 수 있는 보고서면 None."""
     kind = report_kind(report)
     if kind in rule.applies_to.reports:
-        if report.instance_file or rule.check in _BODY_CHECKS:
+        if not report.instance_file and rule.check not in _BODY_CHECKS:
+            reason = "XBRL 파일이 없어 비교하지 않음"
+        elif rule.standard and standard_of(report) is None:
+            reason = "회계연도 시작일을 알 수 없어 어느 기준서를 따르는지 정할 수 없음"
+        else:
             return None
-        reason = "XBRL 파일이 없어 비교하지 않음"
     elif kind is None:
         # 종류를 모르면 그 보고서에서 확인한 적 없는 규칙을 쓰게 될 수 있다.
         reason = f"보고서 종류를 알 수 없음: {report.metadata.report_type or '표시 없음'}"

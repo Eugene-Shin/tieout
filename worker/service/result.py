@@ -15,6 +15,7 @@ from worker.summary import Issue, issues, unverified
 from worker.verifier.confirmed_year import is_new_year
 from worker.verifier.finding import Evidence, Finding, Verdict
 from worker.verifier.rule import Check, Report, Rule
+from worker.verifier.standard import in_force
 
 SCHEMA = 1
 
@@ -88,6 +89,8 @@ def to_json(
     model: str | None = None,
     asks_notes: bool = True,
 ) -> Json:
+    # 다른 기준서의 규칙은 이 공시에 쓰지 않았으므로 "비교할 것이 없었던 규칙"에도 넣지 않는다.
+    rules = [rule for rule in rules if in_force(verification.normalized.report, rule)]
     findings, linked = _with_links(verification)
     checks = {rule.id: rule.check for rule in rules}
     found = issues(findings)

@@ -1,5 +1,5 @@
 id: opening-equity-balance
-version: 2
+version: 3
 description: 당기의 기초 자본총계가 전기 말 재무상태표의 자본총계와 같은지 확인한다.
 # 문단 106 ⑷는 기초와 기말의 조정을 요구할 뿐, 기초가 전기 기말과 같아야 한다고 직접 적은
 # 문단은 찾지 못했다. 소급 적용이나 재작성으로 달라질 수도 있어 D등급으로 둔다.
@@ -10,7 +10,8 @@ source:
   clause: 문단 106 ⑷ (기초 잔액의 표시 근거. 전기 기말과의 일치를 직접 요구하지는 않음)
   url: https://www.kasb.or.kr/front/board/ingAccountingList.do
 valid_from: 2011-01-01
-valid_to: 2026-12-31
+# 회계연도가 2027-01-01 이후 시작하면 제1118호의 규칙(opening-equity-balance-1118)을 쓴다.
+standard: 제1001호
 tolerance:
   method: xbrl_calculation_1_1_round_to_nearest
   source:

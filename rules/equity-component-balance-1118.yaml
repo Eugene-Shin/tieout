@@ -1,0 +1,86 @@
+id: equity-component-balance-1118
+version: 1
+description: 자본변동표에 실린 자본 구성요소의 기말 장부금액은 재무상태표의 같은 항목과 같아야 한다.
+# 비교하는 방법은 equity-component-balance와 같다. 새 기준의 공시로 오탐을 확인하기 전까지 C등급으로
+# 두어 "오류"를 내지 않는다.
+tier: C
+check: cross_statement
+source:
+  document: 기업회계기준서 제1118호 재무제표 표시와 공시
+  clause: 문단 107 ⑶ (자본의 각 구성요소별 기초시점과 기말시점의 장부금액 차이조정 내용)
+  url: https://www.kasb.or.kr/commonFile/fileDownload.do?fileNo=-49992586&fileSeq=1
+# 비교 표시된 기간의 금액도 이 기준서를 따른다. 언제부터 쓰는지는 회계연도 시작일로 정한다.
+valid_from: 2023-01-01
+standard: 제1118호
+tolerance:
+  method: xbrl_calculation_1_1_round_to_nearest
+  source:
+    document: XBRL Calculations 1.1
+    clause: Round-to-nearest 방식의 값 구간과 합계 일치 조건
+    url: https://www.xbrl.org/Specification/calculation-1.1/REC-2023-02-22/calculation-1.1-REC-2023-02-22.html
+applies_to:
+  scopes: [연결, 별도]
+  reports: [사업보고서, 반기보고서, 분기보고서]
+  taxonomies: []
+# 기타자본구성요소, 기타포괄손익누계액, 자본잉여금은 넣지 않는다. 회사마다 자본변동표의 열이
+# 재무상태표의 여러 줄을 묶고 있어, 항목 이름이 같아도 범위가 다르다.
+# 자본금 열과 이익잉여금 열도 드물게 다른 줄을 묶는다(예: "납입자본" = 자본금 + 주식발행초과금).
+# 차이가 may_include 줄의 금액이나 그 합과 같으면 이유에 적는다. 기타포괄손익누계액은 2027-01-31
+# 택사노미에서 dart 항목이 사용 중단되어 ifrs-full 항목도 함께 본다.
+links:
+  - name: 자본금 기말 잔액
+    left: {statement: 자본변동표, concept: ifrs-full_Equity, component: ifrs-full_IssuedCapitalMember}
+    right: {statement: 재무상태표, concept: ifrs-full_IssuedCapital}
+    body_labels:
+      - 자본금
+    may_include:
+      - ifrs-full_SharePremium
+      - dart_CapitalSurplus
+      - dart_ElementsOfOtherStockholdersEquity
+      - dart_OtherComprehensiveIncomeLossAccumulatedAmount
+      - ifrs-full_AccumulatedOtherComprehensiveIncome
+  - name: 이익잉여금 기말 잔액
+    left: {statement: 자본변동표, concept: ifrs-full_Equity, component: ifrs-full_RetainedEarningsMember}
+    right: {statement: 재무상태표, concept: ifrs-full_RetainedEarnings}
+    body_labels:
+      - 이익잉여금
+      - 결손금
+      # 자본변동표에서 이익잉여금 전체를 이 이름의 열에 적는 회사가 있다.
+      - 미처분이익잉여금
+      - 미처리결손금
+    may_include:
+      - ifrs-full_SharePremium
+      - dart_CapitalSurplus
+      - dart_ElementsOfOtherStockholdersEquity
+      - dart_OtherComprehensiveIncomeLossAccumulatedAmount
+      - ifrs-full_AccumulatedOtherComprehensiveIncome
+  - name: 지배기업 소유주지분 기말 잔액
+    left: {statement: 자본변동표, concept: ifrs-full_Equity, component: ifrs-full_EquityAttributableToOwnersOfParentMember}
+    right: {statement: 재무상태표, concept: ifrs-full_EquityAttributableToOwnersOfParent}
+    body_labels:
+      - 지배기업 소유주지분
+      - 지배기업의 소유주에게 귀속되는 지분
+      - 지배기업의 소유주에게 귀속되는 자본
+      - 지배기업의 소유주지분
+      - 지배기업의 소유지분
+      - 지배기업 소유지분
+      - 지배기업지분
+      - 지배지분
+      - 지배주주지분
+    scopes: [연결]
+  - name: 비지배지분 기말 잔액
+    left: {statement: 자본변동표, concept: ifrs-full_Equity, component: ifrs-full_NoncontrollingInterestsMember}
+    right: {statement: 재무상태표, concept: ifrs-full_NoncontrollingInterests}
+    body_labels:
+      - 비지배지분
+      - 비지배주주지분
+    scopes: [연결]
+# 문단 107 ⑵는 소급 적용과 소급 재작성의 영향을 자본변동표에 따로 표시하게 한다. 전기 말 금액이
+# 자본변동표에서는 변경 전, 재무상태표에서는 변경 후로 실릴 수 있어, 차이가 이 조정액과 같으면
+# 이유에 적는다.
+restated_by:
+  - dart_IncreaseDecreaseThroughChangesInAccountingPolicies
+  - dart_IncreaseDecreaseThroughCorrectionsOfErrors
+tests:
+  valid: tests/fixtures/equity-component-balance/valid.json
+  violation: tests/fixtures/equity-component-balance-1118/violation.json

@@ -110,7 +110,8 @@ class Tools {
                     검증에 쓰는 규칙과 공식 출처, 적용 기간을 준다. 등급이 A나 B인 규칙만 "오류"를 낸다.""",
                     null, schema(Map.of(
                             "tier", Map.of("type", "string", "enum", List.of("A", "B", "C", "D")),
-                            "as_of", Map.of("type", "string", "description", "이 날에 적용되는 규칙만. YYYY-MM-DD"))),
+                            "as_of", Map.of("type", "string", "description",
+                                    "이 날에 시작하는 회계연도의 공시에 쓰는 규칙만. YYYY-MM-DD"))),
                     this::rules));
 
     Tools(Requests requests, VerificationService verifications, RuleController rules, Validator validator,

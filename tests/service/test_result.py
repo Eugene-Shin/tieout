@@ -71,6 +71,12 @@ def test_a_year_not_yet_confirmed_is_told(tmp_path: Path) -> None:
     assert (result["counts"]["issues"], result["counts"]["errors"]) == (1, 0)
 
 
+def test_only_the_rules_of_the_filings_standard_are_listed(tmp_path: Path) -> None:
+    listed = {rule["id"] for rule in export(filing(tmp_path))["rules"]}
+    assert "note-amount" in listed
+    assert not {rule for rule in listed if rule.endswith("-1118")}
+
+
 def test_counts_add_up_to_what_is_listed(tmp_path: Path) -> None:
     result = export(filing(tmp_path))
     counts = result["counts"]

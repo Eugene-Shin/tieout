@@ -53,7 +53,8 @@ def test_rules_that_need_xbrl_do_not_run_on_a_body_alone(tmp_path: Path) -> None
     refused = {rule.id for rule in load_rules(ROOT) if not_applicable(report, rule)}
     annual = {rule.id for rule in load_rules(ROOT) if Report.ANNUAL in rule.applies_to.reports}
     body = {"audited-statement-amount", "statement-unit", "statement-scope"}
-    assert annual - refused == body | {"note-unit", "summary-unit"}
+    body |= {"note-unit", "summary-unit", "statement-scope-1118", "note-unit-1118"}
+    assert annual - refused == body
     finding = not_applicable(report, _rule(Report.ANNUAL))
     assert finding is not None
     assert finding.reason == "XBRL 파일이 없어 비교하지 않음"

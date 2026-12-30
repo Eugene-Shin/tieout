@@ -26,6 +26,9 @@ const RESTATED = "회계정책을 소급 적용하거나 재무제표를 재작�
 const RATIO_CAUTION =
   '반올림 방식이 정해져 있지 않아 0.1%p 차이는 일치로 봅니다. 2018년까지는 당시 가이드라인을 확인하지 못해 "검토 필요"로 판정합니다.';
 
+const NEW_STANDARD_CAUTION =
+  '새 회계기준을 따른 공시로 아직 확인하지 않아 "불일치 가능성"으로 판정합니다.';
+
 const TEXTS: Record<string, RuleText> = {
   "xbrl-calculation-linkbase": {
     name: "XBRL 계산식 합계",
@@ -151,8 +154,17 @@ export function family(id: string): string {
   return Object.keys(TEXTS).find((known) => id === known || id.startsWith(`${known}-`)) ?? id;
 }
 
+/** 새 회계기준(K-IFRS 제1118호)을 따르는 공시에만 쓰는 규칙인지. 등급과 기간이 옛 규칙과 다르다. */
+function isNewStandard(id: string): boolean {
+  return id.endsWith("-1118");
+}
+
 export function ruleText(id: string): RuleText {
-  return TEXTS[family(id)] ?? { name: id, pair: "", sides: ["공시 금액", "비교 금액"], matching: "", caution: "" };
+  const text = TEXTS[family(id)];
+  if (!text) return { name: id, pair: "", sides: ["공시 금액", "비교 금액"], matching: "", caution: "" };
+  if (!isNewStandard(id)) return text;
+  const caution = id === "equity-component-balance-1118" ? NEW_STANDARD_CAUTION : text.caution;
+  return { ...text, name: `${text.name} (제1118호)`, caution };
 }
 
 export interface RuleRow extends RuleText {
@@ -168,8 +180,9 @@ export interface RuleRow extends RuleText {
 
 /** 화면에 한 줄로 보일 규칙. 여러 해로 나뉜 것은 지금 쓰는 것을 대표로 한다. */
 export function ruleRows(catalog: CatalogRule[]): RuleRow[] {
-  const rows = [...new Set(catalog.map((rule) => family(rule.id)))].map((id) => {
-    const inOrder = catalog.filter((rule) => family(rule.id) === id).sort((a, b) => a.validFrom.localeCompare(b.validFrom));
+  const row = (id: string) => (isNewStandard(id) ? id : family(id));
+  const rows = [...new Set(catalog.map((rule) => row(rule.id)))].map((id) => {
+    const inOrder = catalog.filter((rule) => row(rule.id) === id).sort((a, b) => a.validFrom.localeCompare(b.validFrom));
     const now = inOrder.at(-1)!;
     // 등급이 다른 해는 유의 사항에 적혀 있다.
     const from = inOrder.find((rule) => rule.tier === now.tier)!.validFrom.slice(0, 4);
@@ -179,7 +192,7 @@ export function ruleRows(catalog: CatalogRule[]): RuleRow[] {
       tier: now.tier,
       highest: now.highest,
       ...now.source,
-      years: `${from}년 ~ ${now.validTo ? `${now.validTo.slice(0, 4)}년` : "현재"}`,
+      years: now.validTo ? `${from}년 ~ ${now.validTo.slice(0, 4)}년` : isNewStandard(id) ? `${from}년부터` : `${from}년 ~ 현재`,
       reports: now.reports.join(", "),
     };
   });

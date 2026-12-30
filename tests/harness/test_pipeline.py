@@ -62,6 +62,21 @@ def test_errors_of_a_new_fiscal_year_are_held(tmp_path: Path) -> None:
     assert [f.verdict for f in found if f.hold is Hold.NEW_YEAR] == [Verdict.POSSIBLE]
 
 
+def test_a_filing_is_checked_by_the_rules_of_its_own_standard(tmp_path: Path) -> None:
+    def used(document_period: str) -> set[str]:
+        model = Named(text())
+        found = verify_filing(filing(tmp_path, document_period), None, Trace(), model).findings
+        return {finding.rule_id for finding in found}
+
+    old, new = used("2026-01-01~2026-12-31"), used("2027-01-01~2027-12-31")
+    assert "note-amount" in old
+    assert "note-amount-1118" in new
+    assert not {rule for rule in old if rule.endswith("-1118")}
+    assert not new & {"note-amount", "equity-component-balance", "statement-scope"}
+    # 기준서와 관계없는 규칙은 그대로 쓴다.
+    assert {"closing-cash-balance", "statement-unit", "xbrl-calculation-linkbase"} <= old & new
+
+
 def test_the_explanation_is_attached_without_changing_the_verdict(tmp_path: Path) -> None:
     path = filing(tmp_path)
     plain = verify_filing(path, None, Trace())

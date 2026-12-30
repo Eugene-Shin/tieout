@@ -23,6 +23,18 @@ describe("규칙 목록", () => {
     expect(rows[0]).toMatchObject({ name: "정보보호 인력 비율", tier: "C", years: "2019년 ~ 현재" });
   });
 
+  it("제1118호의 규칙은 등급과 기간이 달라 따로 보인다", () => {
+    const rows = ruleRows([
+      rule("equity-component-balance", { tier: "B", validFrom: "2011-01-01", validTo: "2026-12-31" }),
+      rule("equity-component-balance-1118", { validFrom: "2027-01-01" }),
+    ]);
+    expect(rows.map((r) => [r.name, r.tier, r.years])).toEqual([
+      ["자본 항목 기말잔액", "B", "2011년 ~ 2026년"],
+      ["자본 항목 기말잔액 (제1118호)", "C", "2027년부터"],
+    ]);
+    expect(rows[1]!.caution).not.toContain('"오류"로 판정');
+  });
+
   it("등급 순서로 놓는다", () => {
     const rows = ruleRows([rule("note-unit"), rule("closing-cash-balance", { tier: "B" })]);
     expect(rows.map((r) => r.tier)).toEqual(["B", "C"]);
