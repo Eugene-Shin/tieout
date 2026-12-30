@@ -5,6 +5,7 @@ import jakarta.servlet.http.HttpSession;
 import java.io.Serializable;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.OptionalLong;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
@@ -19,11 +20,10 @@ import tieout.admin.OperatorLog.Action;
 public class Operators {
 
     static final int TRIES = 5;
-    static final Duration IDLE = Duration.ofMinutes(30);
-    /** 계속 쓰고 있어도 이만큼 지나면 다시 묻는다. */
-    static final Duration LONGEST = Duration.ofHours(12);
+    /** 인증번호를 넣은 브라우저에 다시 묻지 않는 동안. */
+    private static final Duration KEPT = Duration.ofDays(7);
 
-    private static final String KEY = "operator.entered";
+    private static final String KEY = "operator.code";
 
     private final JdbcClient jdbc;
     private final OperatorCode code;
@@ -35,14 +35,13 @@ public class Operators {
         this.log = log;
     }
 
-    /** 이 세션에서 인증번호를 넣은 계정, 넣은 때, 마지막으로 쓴 때. */
-    record Entered(UUID account, Instant since, Instant at) implements Serializable {
+    /** 이 세션에서 인증번호를 넣은 계정과 넣은 때. */
+    record Entered(UUID account, Instant since) implements Serializable {
 
         private static final long serialVersionUID = 1L;
 
         boolean isFor(UUID operator) {
-            Instant now = Instant.now();
-            return account.equals(operator) && now.isBefore(at.plus(IDLE)) && now.isBefore(since.plus(LONGEST));
+            return account.equals(operator) && Instant.now().isBefore(since.plus(KEPT));
         }
     }
 
@@ -60,19 +59,20 @@ public class Operators {
                 .isPresent();
     }
 
-    /** 인증번호를 넣은 세션인지. 맞으면 쓰지 않은 시간을 처음부터 다시 잰다. */
+    /** 인증번호를 넣은 세션인지. 지정을 풀었다가 다시 했으면 그 전에 넣은 것은 보지 않는다. */
     public boolean hasEntered(HttpServletRequest request, UUID account) {
         HttpSession session = request.getSession(false);
-        if (session == null || !(session.getAttribute(KEY) instanceof Entered entered) || !entered.isFor(account)) {
-            return false;
-        }
-        session.setAttribute(KEY, new Entered(account, entered.since(), Instant.now()));
-        return true;
+        return session != null && session.getAttribute(KEY) instanceof Entered entered && entered.isFor(account)
+                && jdbc.sql("SELECT 1 FROM operator WHERE account_id = :account AND granted_at <= :since")
+                        .param("account", account)
+                        .param("since", entered.since().atOffset(ZoneOffset.UTC))
+                        .query(Integer.class)
+                        .optional()
+                        .isPresent();
     }
 
     void remember(HttpServletRequest request, UUID account) {
-        Instant now = Instant.now();
-        request.getSession().setAttribute(KEY, new Entered(account, now, now));
+        request.getSession().setAttribute(KEY, new Entered(account, Instant.now()));
     }
 
     /** 맞는 번호인지. 틀려도 기록이 남아야 해서 던지지 않고 답한다. */

@@ -3,6 +3,7 @@ package tieout.admin;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -94,16 +95,30 @@ class AdminAccessTest {
     }
 
     @Test
-    void anIdleScreenAsksAgain() {
-        assertThat(new Operators.Entered(operator.account(), Instant.now(), Instant.now().minus(Operators.IDLE))
-                .isFor(operator.account())).isFalse();
-        assertThat(new Operators.Entered(operator.account(), Instant.now(), Instant.now())
-                .isFor(operator.account())).isTrue();
-        assertThat(new Operators.Entered(operator.account(), Instant.now(), Instant.now()).isFor(UUID.randomUUID()))
-                .isFalse();
-        // 쉬지 않고 써도 언젠가는 다시 묻는다.
-        assertThat(new Operators.Entered(operator.account(), Instant.now().minus(Operators.LONGEST), Instant.now())
-                .isFor(operator.account())).isFalse();
+    void theCodeLastsSevenDays() {
+        Instant now = Instant.now();
+        UUID account = operator.account();
+        Instant sevenDaysAgo = now.minus(Duration.ofDays(7));
+        assertThat(new Operators.Entered(account, sevenDaysAgo.plusSeconds(60)).isFor(account)).isTrue();
+        assertThat(new Operators.Entered(account, sevenDaysAgo).isFor(account)).isFalse();
+        assertThat(new Operators.Entered(account, now).isFor(UUID.randomUUID())).isFalse();
+    }
+
+    @Test
+    void aNewAppointmentAsksAgain() {
+        operator.enter(now());
+        jdbc.sql("DELETE FROM operator").update();
+        jdbc.sql("INSERT INTO operator (account_id, granted_at) VALUES (:id, clock_timestamp())")
+                .param("id", operator.account()).update();
+        assertThat(operator.get("")).bodyJson().isLenientlyEqualTo("{\"entered\": false}");
+        assertThat(operator.get("/log")).hasStatus(403);
+    }
+
+    @Test
+    void loggingOutAsksAgain() {
+        operator.enter(now());
+        assertThat(operator.send(mvc.post().uri("/api/logout").with(csrf()))).hasStatus(204);
+        assertThat(operator.get("/log")).hasStatus(403);
     }
 
     @Test
