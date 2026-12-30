@@ -83,7 +83,7 @@ const verify = (target, kind, extra = {}) =>
 
 export function login() {
   http.get(`${SITE}/oauth2/authorization/naver`, { tags: { kind: "login" } });
-  const made = post("/api/account?terms=2026-12-30", null, "login");
+  const made = post("/api/account?terms=2026-12-30.2", null, "login");
   const session = http.get(`${SITE}/api/session`, { tags: { kind: "login" } });
   if (!check(made, { "계정이 생김": (r) => r.status === 204 })
     || !check(session, { "로그인됨": (r) => r.json("logins.0.provider") === "NAVER" })) {

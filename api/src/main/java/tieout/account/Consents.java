@@ -13,7 +13,7 @@ public class Consents {
     /** 버전은 화면(web/src/lib/operator.ts)과 같아야 한다. 동의를 받는 문구가 바뀌면 둘을 함께 바꾼다. */
     public enum Kind {
         /** 이용약관에 동의하고 만 18세 이상임을 확인했다. */
-        TERMS("2026-12-30"),
+        TERMS("2026-12-30.2"),
         /** 공시 전 파일에서 뽑은 내용을 외부 회사로 보내는 데 동의했다. */
         FILE_ANALYSIS("2026-12-30");
 
