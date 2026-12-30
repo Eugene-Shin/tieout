@@ -61,6 +61,8 @@ tieout:
   server-location: ${TIEOUT_SERVER_LOCATION:}
   # AI 앱이 계정에 연결해 쓰는 주소(MCP)를 여는지. 꺼져 있으면 화면에도 보이지 않는다.
   apps: ${TIEOUT_APPS:false}
+  # 상장사 목록을 메모리에 두는 시간. 워커는 하루에 한 번 목록을 새로 받는다.
+  companies-kept: 10m
   # 하루 한도. 하루는 한국 시각 0시에 바뀐다.
   # 로그인하지 않은 사람은 브라우저와 주소(IPv6는 /64)로 함께 센다.
   anonymous-daily: ${TIEOUT_ANONYMOUS_DAILY:20}

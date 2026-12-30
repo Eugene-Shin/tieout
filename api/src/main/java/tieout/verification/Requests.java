@@ -96,16 +96,17 @@ public class Requests {
     }
 
     /** account는 로그인하지 않았으면 null. */
-    UUID add(UUID account, Target target, Company company) {
+    UUID add(UUID account, Target target, Company company, int line) {
         UUID id = UUID.randomUUID();
         jdbc.sql("""
-                INSERT INTO request (id, account_id, rcept_no, company, corp_code, year, report, with_model, turn)
-                SELECT :id, :account, :rceptNo, :company, :corpCode, :year, :report, :withModel,
+                INSERT INTO request (id, account_id, rcept_no, company, corp_code, year, report, with_model, line, turn)
+                SELECT :id, :account, :rceptNo, :company, :corpCode, :year, :report, :withModel, :line,
                        (SELECT count(*) FROM request WHERE account_id = :account AND state = 'QUEUED')
                 """)
                 .param("id", id)
                 .param("account", account, Types.OTHER)
                 .param("withModel", target.wantsModel())
+                .param("line", line)
                 .param("rceptNo", target.rceptNo())
                 .param("company", company == null ? null : company.name())
                 .param("corpCode", company == null ? null : company.corpCode())
@@ -116,16 +117,18 @@ public class Requests {
     }
 
     /** 넣지 못한 줄. 여러 건을 넣은 사람이 어느 줄이 왜 빠졌는지 목록에서 본다. */
-    void addFailed(UUID account, Target target, String failure) {
+    void addFailed(UUID account, Target target, String failure, int line) {
         jdbc.sql("""
-                INSERT INTO request (id, account_id, company, year, report, with_model, state, failure, finished_at)
-                VALUES (:id, :account, :company, :year, :report, false, 'FAILED', :failure, now())
+                INSERT INTO request (id, account_id, company, year, report, with_model, line, state, failure,
+                                     finished_at)
+                VALUES (:id, :account, :company, :year, :report, false, :line, 'FAILED', :failure, now())
                 """)
                 .param("id", UUID.randomUUID())
                 .param("account", account)
                 .param("company", target.company().strip())
                 .param("year", target.year())
                 .param("report", target.report().name())
+                .param("line", line)
                 .param("failure", failure)
                 .update();
     }
@@ -150,7 +153,8 @@ public class Requests {
         Map<String, Object> params = Map.of("account", account, "wanted", wanted,
                 "status", status == null ? "" : status.name(), "size", PAGE, "skip", page * PAGE,
                 "expected", limits.model().expectedSeconds());
-        List<Request> items = jdbc.sql(SELECT + where + "ORDER BY r.created_at DESC, r.id LIMIT :size OFFSET :skip")
+        List<Request> items = jdbc.sql(SELECT + where
+                + "ORDER BY r.created_at DESC, r.line, r.id LIMIT :size OFFSET :skip")
                 .params(params)
                 .query(Request.class)
                 .list();

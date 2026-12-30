@@ -94,7 +94,7 @@ class Accounts {
     @Transactional
     Optional<Removed> disconnect(UUID account, Provider provider) {
         usage.lock(account);
-        Used used = usage.used(account);
+        Used used = usage.usedWithFailures(account);
         return jdbc.sql("""
                 DELETE FROM login WHERE account_id = :account AND provider = :provider
                     AND (SELECT count(*) FROM login WHERE account_id = :account) > 1
@@ -114,7 +114,7 @@ class Accounts {
     @Transactional
     List<Removed> delete(UUID account) {
         usage.lock(account);
-        Used used = usage.used(account);
+        Used used = usage.usedWithFailures(account);
         jdbc.sql("SELECT provider, subject FROM login WHERE account_id = :account")
                 .param("account", account)
                 .query((row, number) -> secrets.hash(Provider.valueOf(row.getString(1)), row.getString(2)))

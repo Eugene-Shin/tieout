@@ -1,7 +1,10 @@
 package tieout.verification;
 
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -10,6 +13,7 @@ import tieout.Problem;
 import tieout.ReportType;
 import tieout.company.Companies;
 import tieout.company.Companies.Company;
+import tieout.company.Companies.Match;
 import tieout.usage.AccountUsage;
 import tieout.usage.ModelBudget;
 import tieout.usage.Usage;
@@ -40,7 +44,7 @@ public class VerificationService {
         checkCapacity(1);
         Company company = company(target);
         take.run();
-        return requests.add(null, target, company);
+        return requests.add(null, target, company, 0);
     }
 
     @Transactional
@@ -48,27 +52,34 @@ public class VerificationService {
         checkCapacity(1);
         usage.lock(account);
         usage.check(account, 1);
-        return add(account, target, company(target));
+        return add(account, target, company(target), 0);
     }
 
+    /** 이름을 다르게 적었어도 같은 공시를 가리키는 줄은 한 번만 넣는다. */
     @Transactional
     void requestAll(UUID account, List<Target> targets) {
         checkCapacity(targets.size());
         usage.lock(account);
         usage.check(account, targets.size());
-        for (Target target : targets) {
+        Set<List<Object>> added = new HashSet<>();
+        for (int line = 0; line < targets.size(); line++) {
+            Target target = targets.get(line);
             try {
-                add(account, target, company(target));
+                Company company = company(target);
+                if (added.add(company == null ? List.of(target.rceptNo())
+                        : List.of(company.corpCode(), target.year(), target.report()))) {
+                    add(account, target, company, line);
+                }
             } catch (Problem problem) {
-                requests.addFailed(account, target, problem.getBody().getDetail());
+                requests.addFailed(account, target, problem.getBody().getDetail(), line);
             }
         }
     }
 
-    private UUID add(UUID account, Target target, Company company) {
+    private UUID add(UUID account, Target target, Company company, int line) {
         // 넣기 전에 봐야 이 요청이 스스로를 세지 않는다.
         String refusal = target.wantsModel() ? modelRefusal(account) : null;
-        UUID id = requests.add(account, target, company);
+        UUID id = requests.add(account, target, company, line);
         if (refusal != null) {
             requests.refuseModel(id, refusal);
         }
@@ -106,15 +117,21 @@ public class VerificationService {
                     + String.join(", ", limits.reports().stream().sorted().map(ReportType::title).toList())
                     + "만 검증할 수 있습니다.");
         }
-        List<Company> found = target.corpCode() == null
-                ? companies.named(target.company())
-                : companies.coded(target.corpCode());
-        return switch (found.size()) {
-            case 0 -> throw new Problem(HttpStatus.UNPROCESSABLE_CONTENT,
-                    "상장사 목록에서 회사를 찾을 수 없습니다. 회사명을 확인하거나 접수번호로 조회해 주세요.");
-            case 1 -> found.getFirst();
-            default -> throw new Problem(HttpStatus.UNPROCESSABLE_CONTENT,
-                    "이름이 같은 회사가 여러 곳입니다. 목록에서 고르거나 접수번호로 조회해 주세요.");
-        };
+        if (target.corpCode() != null) {
+            return companies.coded(target.corpCode()).stream().findFirst()
+                    .orElseThrow(() -> unknown(List.of()));
+        }
+        Match match = companies.match(target.company());
+        if (match.company() == null) {
+            throw unknown(match.candidates());
+        }
+        return match.company();
+    }
+
+    private static Problem unknown(List<Company> candidates) {
+        return new Problem(HttpStatus.UNPROCESSABLE_CONTENT, candidates.isEmpty()
+                ? "상장사 목록에서 회사를 찾을 수 없습니다. 회사명을 확인하거나 접수번호로 조회해 주세요."
+                : "회사를 하나로 정할 수 없습니다. 다음 가운데 하나를 종목코드로 적어 주세요: "
+                        + candidates.stream().map(Company::toString).collect(Collectors.joining(", ")));
     }
 }

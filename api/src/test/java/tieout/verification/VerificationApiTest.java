@@ -57,7 +57,7 @@ class VerificationApiTest {
     @Test
     void aChosenCompanyIsUsedEvenWhenNamesRepeat() {
         String json = "{\"company\":\"같은이름\",%s\"year\":2025,\"report\":\"ANNUAL\"}";
-        assertThat(post(json.formatted(""))).hasStatus(422).bodyText().contains("여러 곳");
+        assertThat(post(json.formatted(""))).hasStatus(422).bodyText().contains("같은이름(000003), 같은이름(000004)");
         created(json.formatted("\"corpCode\":\"00000004\","));
     }
 

@@ -85,7 +85,7 @@ export class FakeApi {
         });
       }
       const answer = this.answers.get(`${request.method()} ${path}`);
-      const made = answer ? answer(request) : problem(404, "찾을 수 없습니다.");
+      const made = answer ? await answer(request) : problem(404, "찾을 수 없습니다.");
       const { status = 200, body } = made instanceof Problem ? made : { body: made };
       await route.fulfill({
         status,
