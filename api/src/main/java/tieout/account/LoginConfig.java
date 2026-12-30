@@ -52,6 +52,10 @@ class LoginConfig {
     }
 
     private static OAuth2AuthorizationRequest started(HttpServletRequest http, OAuth2AuthorizationRequest request) {
+        // 심사용 계정에 다른 로그인을 연결하면 심사가 끝난 뒤에도 들어올 수 있다. 시작하지 않는다.
+        if (LoginAttempt.isReviewer()) {
+            return null;
+        }
         if (request != null) {
             LoginAttempt.start(http);
         }

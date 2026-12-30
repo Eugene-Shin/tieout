@@ -54,7 +54,8 @@ class Exits {
         return accounts.unlinked(unlink);
     }
 
-    private void cut(UUID account, String mine) {
+    /** 이 계정으로 열려 있던 브라우저와 연결한 앱을 끊는다. */
+    void cut(UUID account, String mine) {
         // 브라우저가 남아 있으면 앱을 다시 연결할 수 있어 먼저 내보낸다.
         signOut(account, mine);
         connections.removeAll(account);

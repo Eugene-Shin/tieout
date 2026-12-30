@@ -125,7 +125,7 @@ class SecurityConfig {
                 // 새 주소를 만들고 여기에 적지 않으면 막힌다.
                 .authorizeHttpRequests(requests -> requests
                         .requestMatchers(HttpMethod.GET, "/actuator/health", "/api/session", "/api/companies",
-                                "/api/rules", "/api/notices", "/api/status",
+                                "/api/rules", "/api/notices", "/api/status", "/api/review",
                                 "/api/verifications/{id}", "/api/verifications/{id}/result",
                                 "/api/verifications/{id}/details", "/api/filings/{rceptNo}/details",
                                 "/api/filings/{rceptNo}", "/api/filings/{rceptNo}/result",
@@ -136,7 +136,7 @@ class SecurityConfig {
                         // 새 계정은 로그인 서비스를 다녀온 세션에서만 만들어진다(AccountController).
                         .requestMatchers(HttpMethod.POST, "/api/verifications", "/api/uploads", "/api/account",
                                 // 로그인하지 않으면 한 번에 하나만 묻는다(CompanyController).
-                                "/api/companies/check", "/api/visits", "/api/uses", "/api/reports")
+                                "/api/companies/check", "/api/visits", "/api/uses", "/api/reports", "/api/review")
                         .permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/verifications", "/api/connect", "/api/account/apps",
                                 "/api/drafts/{id}", "/api/analyses", "/api/analyses/{id}")

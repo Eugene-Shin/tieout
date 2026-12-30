@@ -37,6 +37,7 @@
   <Match>
     <Or>
       <Class name="tieout.account.AccountController"/>
+      <Class name="tieout.account.ReviewLogin"/>
       <Class name="tieout.admin.AdminController"/>
     </Or>
     <Bug pattern="RV_RETURN_VALUE_IGNORED_NO_SIDE_EFFECT"/>

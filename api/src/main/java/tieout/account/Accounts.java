@@ -87,6 +87,15 @@ class Accounts {
         return Optional.of(account);
     }
 
+    /** 심사용 계정이 없으면 만든다. 소셜 로그인은 연결하지 않는다. */
+    @Transactional
+    void openForReview(UUID account) {
+        if (!usage.exists(account)) {
+            usage.open(account, new byte[0]);
+            consents.record(account, Consents.Kind.TERMS);
+        }
+    }
+
     /** 이미 다른 계정에 연결됐거나, 이 계정에 같은 서비스의 로그인이 있으면 연결하지 않는다. */
     boolean connect(UUID account, Identity identity) {
         return jdbc.sql("""

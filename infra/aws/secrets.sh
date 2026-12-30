@@ -34,6 +34,23 @@ if [ "$again" = y ]; then
   clear
 fi
 
+# 커넥터 심사자가 쓰는 비밀번호. 해시만 저장하고 비밀번호는 이 화면에만 한 번 보인다. 심사가 끝나면 끈다.
+state=꺼짐
+if has TIEOUT_REVIEW_HASH; then state=켜짐; fi
+read -rp "심사용 로그인 [지금: $state, on 켜기(새 비밀번호), off 끄기, 넘기려면 Enter]: " review
+if [ "$review" = on ] && has TIEOUT_REVIEW_HASH; then
+  echo "이미 켜져 있다. 비밀번호를 바꾸려면 먼저 off로 하고 release해 앞 비밀번호로 연 브라우저와 앱을 끊는다."
+elif [ "$review" = on ]; then
+  password=$(openssl rand -hex 20)
+  printf '%s' "$password" | sha256sum | cut -d ' ' -f 1 | put TIEOUT_REVIEW_HASH
+  echo "심사 신청서에 넣을 비밀번호: $password"
+  read -rp "옮겨 적었으면 Enter: " _
+  clear
+elif [ "$review" = off ] && has TIEOUT_REVIEW_HASH; then
+  aws ssm delete-parameter --region $region --name /tieout/secret/TIEOUT_REVIEW_HASH
+  echo "껐다. release를 돌려야 반영된다."
+fi
+
 ask() { # 이름 설명
   local value state=없음
   if has "$1"; then state=있음; fi
