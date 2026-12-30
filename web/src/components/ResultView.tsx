@@ -245,6 +245,11 @@ export function ResultView({ result, info }: { result: Result; info: ResultInfo 
       <main className="wrap result-body">
         {tab === "issues" && <Issues result={result} hrefOf={(id) => address(tab, id)} />}
         {tab === "matrix" && <Matrix key={result.detailsKey} result={result} details={details} hrefOf={(id) => address(tab, id)} />}
+        {tab === "matrix" && Boolean(result.matched?.length) && (
+          <div className="tape sheet matched-sheet">
+            <Matched result={result} />
+          </div>
+        )}
         {tab === "unverifiable" && <Unverifiable result={result} details={details} />}
         {tab !== "unverifiable" && details.has && counts.consistent > 0 && (
           <Link href={`${address(tab)}${tab === "issues" ? "?" : "&"}list=${CONSISTENT}`} className="list-link" onClick={() => reportUse("CONSISTENT")}>
@@ -262,7 +267,6 @@ export function ResultView({ result, info }: { result: Result; info: ResultInfo 
 }
 
 function Issues({ result, hrefOf }: { result: Result; hrefOf: (id: number) => string }) {
-  const matched = result.matched ?? [];
   return (
     <>
       <div className="tape sheet">
@@ -290,23 +294,30 @@ function Issues({ result, hrefOf }: { result: Result; hrefOf: (id: number) => st
             ))}
           </>
         )}
-        {matched.length > 0 && (
-          <>
-            <h2 className="section-title">
-              일치한 계정과목 <span className="ai-mark">AI 매칭</span> <span className="num">{matched.length}</span>
-            </h2>
-            {matched.map((row, index) => (
-              <div key={index} className="matched">
-                <b>{row.account}</b>
-                <span>{row.target}</span>
-                <small>{[ruleText(row.rule).name, [row.scope, row.statement].filter(Boolean).join(" ")].join(", ")}</small>
-              </div>
-            ))}
-            <p className="matched-note">{MATCHED_NOTE}.</p>
-          </>
-        )}
+        {!result.matrix && <Matched result={result} />}
       </div>
       <p className="fine">모든 서류에 똑같이 잘못 적힌 금액이나 검증 규칙에 없는 항목의 오류는 찾을 수 없습니다.</p>
+    </>
+  );
+}
+
+/** AI가 이름이 다른 두 줄을 이어 금액이 일치한 계정과목. */
+function Matched({ result }: { result: Result }) {
+  const matched = result.matched ?? [];
+  if (matched.length === 0) return null;
+  return (
+    <>
+      <h2 className="section-title">
+        일치한 계정과목 <span className="ai-mark">AI 매칭</span> <span className="num">{matched.length}</span>
+      </h2>
+      {matched.map((row, index) => (
+        <div key={index} className="matched">
+          <b>{row.account}</b>
+          <span>{row.target}</span>
+          <small>{[ruleText(row.rule).name, [row.scope, row.statement].filter(Boolean).join(" ")].join(", ")}</small>
+        </div>
+      ))}
+      <p className="matched-note">{MATCHED_NOTE}.</p>
     </>
   );
 }
