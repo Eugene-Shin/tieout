@@ -25,6 +25,10 @@ services:
     <<: *journald
     build: !reset null
     image: ${TIEOUT_REGISTRY}/tieout/api:${TIEOUT_VERSION}
+    environment:
+      TIEOUT_COUNTRIES: /blocked/countries.csv
+    volumes:
+      - ${TIEOUT_HOME}/blocked:/blocked:ro
     memswap_limit: 1536m
 
   worker:

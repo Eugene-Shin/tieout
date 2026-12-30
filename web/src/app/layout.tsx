@@ -12,6 +12,7 @@ import { Footer } from "@/components/Footer";
 import { Header } from "@/components/Header";
 import { Notices } from "@/components/Notices";
 import { SessionProvider } from "@/components/SessionProvider";
+import { VisitBeacon } from "@/components/VisitBeacon";
 import { SITE } from "@/lib/operator";
 
 export const metadata: Metadata = {
@@ -35,6 +36,7 @@ export default async function Layout({ children }: { children: ReactNode }) {
           <Notices />
           {children}
           <Footer />
+          <VisitBeacon />
         </SessionProvider>
       </body>
     </html>

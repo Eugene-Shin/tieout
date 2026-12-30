@@ -7,7 +7,11 @@ import { useSession } from "@/components/SessionProvider";
 import { call, messageOf } from "@/lib/api";
 import { useGet } from "@/lib/useGet";
 
-const SCREENS = [{ href: "/admin", name: "운영 기록" }];
+const SCREENS = [
+  { href: "/admin", name: "통계" },
+  { href: "/admin/addresses", name: "접속 IP" },
+  { href: "/admin/log", name: "운영 기록" },
+];
 
 /** 운영 화면의 틀. 볼 수 있는지는 서버가 정하고, 여기서는 그 답에 맞는 화면을 보인다. */
 export function AdminFrame({ children }: { children: ReactNode }) {

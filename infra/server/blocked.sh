@@ -14,6 +14,9 @@ file=$(mktemp)
 trap 'rm -f "$file"' EXIT
 if curl -fsSL --proto =https --retry 3 -m 120 -o "$file" "${TIEOUT_BLOCKED_SOURCE:-$source}" &&
   python3 -I infra/server/blocked.py "$list" 50000 < "$file"; then
+  # 방문한 나라를 세는 api도 같은 목록을 쓴다.
+  install -m 644 "$file" "$HOME_DIR/blocked/countries.new"
+  mv "$HOME_DIR/blocked/countries.new" "$HOME_DIR/blocked/countries.csv"
   echo "접속을 막을 IP 목록을 새로 받음"
 else
   [ -s "$list" ] || { echo "접속을 막을 IP 목록을 받지 못했다." >&2; exit 1; }

@@ -1,0 +1,107 @@
+package tieout.admin;
+
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.UUID;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
+import tieout.admin.OperatorLog.Action;
+
+/** 오늘까지 며칠 동안의 방문. 하루는 한국 시각 0시에 시작한다. */
+@Repository
+class VisitStats {
+
+    static final int PAGE = 50;
+
+    private static final String VISITORS = "count(DISTINCT (address, browser))";
+    private static final String SINCE = """
+            at >= date_trunc('day', now(), 'Asia/Seoul') - make_interval(days => :days - 1)
+            """;
+
+    private final JdbcClient jdbc;
+    private final OperatorLog log;
+
+    VisitStats(JdbcClient jdbc, OperatorLog log) {
+        this.jdbc = jdbc;
+        this.log = log;
+    }
+
+    record DayCount(LocalDate day, int visitors, int views) {
+    }
+
+    record Named(String name, int count) {
+    }
+
+    /**
+     * 며칠 걸러 다시 온 방문자는 visitors에 한 번만 센다.
+     *
+     * @param screens 화면마다 열린 수
+     * @param landings 그 기간에 처음 연 화면마다 방문자의 수. 아래도 모두 방문자의 수다
+     * @param referrers 들어온 다른 사이트
+     * @param promotions 홍보 링크에 붙인 이름(utm)
+     * @param devices 휴대폰인지 PC인지
+     * @param countries 나라. 모르면 빠진다
+     */
+    record Visits(int visitors, int views, List<DayCount> days, List<Named> screens, List<Named> landings,
+            List<Named> referrers, List<Named> promotions, List<Named> devices, List<Named> countries) {
+    }
+
+    record Address(String address, int views, int browsers, Instant first, Instant last) {
+    }
+
+    record Addresses(List<Address> items, int total, int size) {
+    }
+
+    Visits visits(int days) {
+        List<DayCount> each = jdbc.sql("""
+                SELECT d::date AS day, count(v.at) AS views,
+                       count(DISTINCT (v.address, v.browser)) FILTER (WHERE v.at IS NOT NULL) AS visitors
+                FROM generate_series((now() AT TIME ZONE 'Asia/Seoul')::date - (:days - 1),
+                                     (now() AT TIME ZONE 'Asia/Seoul')::date, interval '1 day') d
+                LEFT JOIN visit v ON v.at >= d::timestamp AT TIME ZONE 'Asia/Seoul'
+                    AND v.at < (d::timestamp + interval '1 day') AT TIME ZONE 'Asia/Seoul'
+                GROUP BY d ORDER BY d
+                """).param("days", days).query(DayCount.class).list();
+        int visitors = jdbc.sql("SELECT count(DISTINCT (address, browser)) FROM visit WHERE " + SINCE)
+                .param("days", days).query(Integer.class).single();
+        return new Visits(visitors, each.stream().mapToInt(DayCount::views).sum(), each,
+                named("screen", "count(*)", days), landings(days), named("referrer", VISITORS, days),
+                named("concat_ws(' / ', coalesce(source, CASE WHEN coalesce(medium, campaign) IS NOT NULL"
+                        + " THEN '이름 없음' END), medium, campaign)", VISITORS, days),
+                named("CASE WHEN is_phone THEN '휴대폰' ELSE 'PC' END", VISITORS, days),
+                named("country", VISITORS, days));
+    }
+
+    /** value와 count는 위에 적은 것만 온다. */
+    private List<Named> named(String value, String count, int days) {
+        return jdbc.sql("SELECT * FROM (SELECT " + value + " AS name, " + count + " AS count FROM visit WHERE " + SINCE
+                + " GROUP BY 1) n WHERE name <> '' ORDER BY count DESC, name LIMIT 20")
+                .param("days", days).query(Named.class).list();
+    }
+
+    private List<Named> landings(int days) {
+        return jdbc.sql("SELECT screen AS name, count(*) AS count FROM (SELECT DISTINCT ON (address, browser) screen"
+                + " FROM visit WHERE " + SINCE + " ORDER BY address, browser, at) v"
+                + " GROUP BY 1 ORDER BY count DESC, name")
+                .param("days", days).query(Named.class).list();
+    }
+
+    /** 많이 연 주소부터. 개인정보를 본 것이라 기록을 남긴다. */
+    @Transactional
+    Addresses addresses(UUID operator, int days, int page) {
+        log.add(operator, Action.ADDRESSES_SEEN, null, "최근 " + days + "일, " + (page + 1) + "쪽");
+        List<Address> items = jdbc.sql("""
+                SELECT host(address) AS address, count(*) AS views, count(DISTINCT browser) AS browsers,
+                       min(at) AS first, max(at) AS last
+                FROM visit WHERE\s""" + SINCE + """
+                GROUP BY visit.address ORDER BY views DESC, last DESC LIMIT :size OFFSET :offset
+                """)
+                .param("days", days).param("size", PAGE).param("offset", (long) page * PAGE)
+                .query(Address.class).list();
+        int total = jdbc.sql("SELECT count(DISTINCT address) FROM visit WHERE " + SINCE)
+                .param("days", days).query(Integer.class).single();
+        return new Addresses(items, total, PAGE);
+    }
+}
