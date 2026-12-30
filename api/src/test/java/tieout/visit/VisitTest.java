@@ -74,6 +74,20 @@ class VisitTest {
     }
 
     @Test
+    void aVisitKeepsTheAccountUntilTheAccountIsDeleted() {
+        UUID account = UUID.randomUUID();
+        jdbc.sql("INSERT INTO account VALUES (:id, '2020-01-01', 0, 0)").param("id", account).update();
+        assertThat(visit("203.0.113.7", "/", null).with(authentication(new AccountAuthentication(account))))
+                .hasStatus(204);
+        assertThat(visit("203.0.113.8", "/", null)).hasStatus(204);
+        assertThat(jdbc.sql("SELECT host(address) FROM visit WHERE signed_in AND account_id = :id")
+                .param("id", account).query(String.class).list()).containsExactly("203.0.113.7");
+        jdbc.sql("DELETE FROM account WHERE id = :id").param("id", account).update();
+        assertThat(jdbc.sql("SELECT count(*) FROM visit WHERE account_id IS NULL").query(Integer.class).single())
+                .isEqualTo(2);
+    }
+
+    @Test
     void oneAddressCannotFillTheTable() {
         for (int i = 0; i < Visits.A_MINUTE + 5; i++) {
             assertThat(visit("203.0.113.99", "/", null)).hasStatus(204);

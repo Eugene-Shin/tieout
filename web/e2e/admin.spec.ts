@@ -127,13 +127,13 @@ test("접속 IP는 따로 열 때만 읽는다", async ({ page, api }) => {
   let read = 0;
   enter(api).on("GET /api/admin/addresses", () => {
     read += 1;
-    return { items: [{ address: "203.0.113.1", views: 4, browsers: 2, first: "2026-12-30T01:00:00Z", last: "2026-12-30T02:00:00Z" }], total: 1, size: 50 };
+    return { items: [{ address: "203.0.113.1", views: 4, browsers: 2, accounts: "1a2b3c4d", first: "2026-12-30T01:00:00Z", last: "2026-12-30T02:00:00Z" }], total: 1, size: 50 };
   });
   await page.goto("/admin");
   await expect(page.getByText("1,230")).toBeVisible();
   expect(read).toBe(0);
   await page.getByRole("link", { name: "접속 IP" }).click();
-  await expect(page.getByRole("cell", { name: "203.0.113.1" })).toBeVisible();
+  await expect(page.getByRole("row", { name: /203\.0\.113\.1/ })).toContainText("1a2b3c4d");
 });
 
 test("화면을 옮길 때마다 방문을 알리고, 들어온 곳은 처음 한 번만 적는다", async ({ page, api }) => {
@@ -249,8 +249,8 @@ test("신고를 확인하고 마쳤다고 적는다", async ({ page, api }) => {
 });
 
 test("실패한 작업을 이유별로 보고 다시 돌린다", async ({ page, api }) => {
-  const failure = { id: "f1", at: "2026-12-30T01:00:00Z", rceptNo: "20260318000001", company: "으라차차전자", title: "사업보고서 (2025.12)", year: null, report: null, ai: false, reason: "읽지 못했습니다." };
-  let left = [failure, { ...failure, id: "f2", rceptNo: null, title: null, year: 2025, report: "ANNUAL", ai: true, reason: "끝내지 못했습니다." }];
+  const failure = { id: "f1", at: "2026-12-30T01:00:00Z", account: "1a2b3c4d" as string | null, rceptNo: "20260318000001", company: "으라차차전자", title: "사업보고서 (2025.12)", year: null, report: null, ai: false, reason: "읽지 못했습니다." };
+  let left = [failure, { ...failure, id: "f2", account: null, rceptNo: null, title: null, year: 2025, report: "ANNUAL", ai: true, reason: "끝내지 못했습니다." }];
   enter(api)
     .on("GET /api/admin/failures", (request) => {
       const reason = new URL(request.url()).searchParams.get("reason");
@@ -263,6 +263,8 @@ test("실패한 작업을 이유별로 보고 다시 돌린다", async ({ page, 
     .on("POST /api/admin/failures/f2/retry", () => problem(409, "한도에 닿아 다시 돌릴 수 없습니다."));
   await page.goto("/admin/failures");
   await expect(page.getByRole("cell", { name: "으라차차전자 2025 사업보고서", exact: true })).toBeVisible();
+  await expect(page.getByRole("cell", { name: "1a2b3c4d" })).toBeVisible();
+  await expect(page.getByRole("cell", { name: "로그인 안 함" })).toBeVisible();
   await page.getByLabel("실패한 이유").selectOption("읽지 못했습니다.");
   await expect(page.getByRole("row")).toHaveCount(2);
   await page.getByLabel("실패한 이유").selectOption("");

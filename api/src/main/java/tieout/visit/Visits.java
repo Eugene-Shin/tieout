@@ -7,6 +7,7 @@ import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.util.Locale;
 import java.util.Set;
+import java.util.UUID;
 import java.util.regex.Pattern;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -41,15 +42,15 @@ class Visits {
     }
 
     /** 검색 로봇이나 한 주소에서 너무 많이 보낸 것은 적지 않는다. */
-    void add(String address, String browser, boolean signedIn, VisitController.Visit visit) {
+    void add(String address, String browser, UUID account, VisitController.Visit visit) {
         if (!isPerson(browser) || !limit.take(address)) {
             return;
         }
         jdbc.sql("""
                 INSERT INTO visit (address, browser, screen, referrer, source, medium, campaign, is_phone, country,
-                                   signed_in)
+                                   signed_in, account_id)
                 VALUES (CAST(:address AS inet), :browser, :screen, :referrer, :source, :medium, :campaign, :phone,
-                        :country, :signedIn)
+                        :country, CAST(:account AS uuid) IS NOT NULL, CAST(:account AS uuid))
                 """)
                 .param("address", address)
                 .param("browser", hash(browser))
@@ -60,11 +61,11 @@ class Visits {
                 .param("campaign", label(visit.campaign()))
                 .param("phone", PHONE.matcher(browser).find())
                 .param("country", countries.of(address))
-                .param("signedIn", signedIn)
+                .param("account", account)
                 .update();
     }
 
-    /** 방문이 이어진 일. 요청을 넣은 시각과 맞춰 계정을 알아내지 못하게 날까지만 적는다. */
+    /** 방문이 이어진 일. 비율만 세므로 계정과 시각 없이 날까지만 적는다. */
     void addStep(String address, String browser, String step) {
         if (isPerson(browser)) {
             jdbc.sql("""

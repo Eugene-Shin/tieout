@@ -44,8 +44,7 @@ class VisitController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void visit(@AuthenticationPrincipal UUID account, @Valid @RequestBody Visit visit, HttpServletRequest request) {
         if (account == null || !operators.has(account)) {
-            visits.add(request.getRemoteAddr(), request.getHeader(HttpHeaders.USER_AGENT), account != null,
-                    visit);
+            visits.add(request.getRemoteAddr(), request.getHeader(HttpHeaders.USER_AGENT), account, visit);
         }
     }
 

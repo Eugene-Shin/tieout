@@ -10,6 +10,7 @@ interface Address {
   address: string;
   views: number;
   browsers: number;
+  accounts: string | null;
   first: string;
   last: string;
 }
@@ -40,6 +41,7 @@ export function AddressTable() {
             <thead>
               <tr>
                 <th>IP 주소</th>
+                <th>로그인한 계정</th>
                 <th className="right">화면 조회</th>
                 <th className="right">브라우저</th>
                 <th>처음 접속</th>
@@ -50,6 +52,7 @@ export function AddressTable() {
               {shown.items.map((row) => (
                 <tr key={row.address} className="num">
                   <td>{row.address}</td>
+                  <td className="admin-long">{row.accounts}</td>
                   <td className="right">{countText(row.views)}</td>
                   <td className="right">{countText(row.browsers)}</td>
                   <td>{momentText(row.first)}</td>

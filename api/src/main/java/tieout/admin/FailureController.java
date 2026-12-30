@@ -21,7 +21,7 @@ import tieout.Problem;
 import tieout.admin.OperatorLog.Action;
 import tieout.usage.ModelBudget;
 
-/** 최근 30일에 실패한 검증과 AI 분석. 누가 맡겼는지는 보이지 않는다. */
+/** 최근 30일에 실패한 검증과 AI 분석. */
 @RestController
 @RequestMapping("/api/admin/failures")
 class FailureController {
@@ -30,7 +30,8 @@ class FailureController {
 
     /** 워커가 맡았다가 실패한 것만. 회사 이름을 찾지 못한 줄은 step이, 한도로 거절한 AI 분석은 model_used가 없다. */
     private static final String FAILED = """
-            FROM (SELECT id, finished_at AS at, rcept_no, r.company, year, report, stage = 'MODEL' AS ai, attempts,
+            FROM (SELECT id, left(account_id::text, 8) AS account, finished_at AS at, rcept_no, r.company, year,
+                         report, stage = 'MODEL' AS ai, attempts,
                          CASE stage WHEN 'MODEL' THEN model_failure ELSE failure END AS reason
                   FROM request r
                   WHERE finished_at > now() - interval '30 days'
@@ -51,23 +52,31 @@ class FailureController {
     record Reason(String reason, boolean ai, int count) {
     }
 
-    /** 접수번호로 맡겼으면 year와 report가, 공시를 찾기 전에 실패했으면 rceptNo와 title이 없다. */
-    record Failure(UUID id, Instant at, String rceptNo, String company, String title, Integer year, String report,
-            boolean ai, String reason) {
+    /**
+     * 접수번호로 맡겼으면 year와 report가, 공시를 찾기 전에 실패했으면 rceptNo와 title이 없다.
+     *
+     * @param account 맡긴 계정의 번호. 로그인하지 않고 맡겼으면 null이다
+     */
+    record Failure(UUID id, Instant at, String account, String rceptNo, String company, String title, Integer year,
+            String report, boolean ai, String reason) {
     }
 
     record Page(List<Reason> reasons, List<Failure> items, int total, int size) {
     }
 
+    /** 누가 어느 공시를 맡겼는지 본 것이라 기록을 남긴다. */
     @GetMapping
-    @Transactional(readOnly = true)
-    Page page(@RequestParam(defaultValue = "") @Size(max = 500) String reason,
+    @Transactional
+    Page page(@AuthenticationPrincipal UUID operator,
+            @RequestParam(defaultValue = "") @Size(max = 500) String reason,
             @RequestParam(defaultValue = "0") @Min(0) @Max(10_000) int page) {
+        log.add(operator, Action.FAILURES_SEEN, null,
+                (reason.isEmpty() ? "" : reason + " 이유, ") + (page + 1) + "쪽");
         List<Reason> reasons = jdbc.sql("SELECT reason, ai, count(*) " + FAILED
                 + "GROUP BY reason, ai ORDER BY count(*) DESC, reason").query(Reason.class).list();
         List<Failure> items = jdbc.sql("""
-                SELECT r.id, r.at, r.rcept_no, coalesce(f.company, r.company) AS company, f.title, r.year, r.report,
-                       r.ai, r.reason
+                SELECT r.id, r.at, r.account, r.rcept_no, coalesce(f.company, r.company) AS company, f.title, r.year,
+                       r.report, r.ai, r.reason
                 """ + FAILED + """
                 LEFT JOIN filing f USING (rcept_no)
                 WHERE :reason IN ('', r.reason) ORDER BY r.at DESC, r.id LIMIT :size OFFSET :offset

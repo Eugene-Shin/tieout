@@ -22,6 +22,7 @@ const ACTIONS: Record<string, string> = {
   CODE_FAILED: "인증번호 틀림",
   ADDRESSES_SEEN: "접속 IP 봄",
   ACCOUNTS_SEEN: "계정 목록 봄",
+  FAILURES_SEEN: "실패한 작업 봄",
   NOTICE_POSTED: "공지 올림",
   NOTICE_WITHDRAWN: "공지 내림",
   NOTICE_RESTORED: "공지 다시 올림",
