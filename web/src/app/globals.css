@@ -389,6 +389,7 @@ a.item:hover { background: #f3f6f6; }
 .asking div { padding: 12px 0; border-bottom: 1px solid var(--line); word-break: keep-all; overflow-wrap: anywhere; }
 .asking dt { color: var(--muted); font-size: 14px; }
 .asking dd { margin: 0; font-size: 17px; font-weight: 650; }
+.consent dd { font-size: 15px; font-weight: 400; }
 .asking-note { margin: 18px 0; font-size: 15px; word-break: keep-all; }
 .scopes { margin: 18px 0 0; padding: 0; border: 0; }
 .scopes legend { padding: 0; font-size: 16px; font-weight: 750; }
@@ -399,7 +400,7 @@ a.item:hover { background: #f3f6f6; }
 .login form .button { width: 100%; margin-top: 10px; }
 .app-address { padding: 16px 0; font-size: 15px; word-break: keep-all; }
 .app-address code { display: block; margin-top: 6px; font-weight: 600; overflow-wrap: anywhere; user-select: all; }
-.account { max-width: 640px; }
+.account { max-width: 640px; margin: 0 auto; }
 .setting-title { margin-top: 22px; padding-bottom: 10px; border-bottom: 1.5px solid var(--ink); font-size: 16px; font-weight: 750; }
 .setting-title ~ .setting-title { margin-top: 36px; }
 .setting { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 76px; padding: 12px 0; border-bottom: 1px solid var(--line); font-size: 16px; word-break: keep-all; }
@@ -544,3 +545,6 @@ a.item:hover { background: #f3f6f6; }
 .report-line { margin-top: 18px; }
 .report-note { margin-block: 16px; }
 .admin-report .button { margin-top: 6px; }
+/* 좁은 휴대폰에서도 위쪽 메뉴가 한 줄에 들어간다. */
+@media (max-width: 374px) { .top .wrap { gap: 10px; } .nav { font-size: 14px; } }
+@media (max-width: 340px) { .top .wrap { gap: 7px; padding-inline: 14px; } .nav { font-size: 13px; } .logo { font-size: 17px; } }

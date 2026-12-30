@@ -39,7 +39,7 @@ export default function Page() {
   };
 
   const why = connecting
-    ? "앱을 연결하려면 로그인이 필요합니다."
+    ? "외부 AI 서비스를 연결하려면 로그인이 필요합니다."
     : intent === "batch"
       ? "여러 건을 검증하려면 로그인이 필요합니다."
       : "로그인하면 검증 결과가 목록에 저장됩니다.";

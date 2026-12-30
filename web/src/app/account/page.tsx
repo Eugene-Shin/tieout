@@ -102,7 +102,7 @@ export default function Page() {
             );
           })}
           {logins.length > 1 && (
-            <p className="address-note">해제하면 다른 브라우저는 로그아웃되고, 연결된 앱도 모두 해제됩니다.</p>
+            <p className="address-note">해제하면 다른 브라우저는 로그아웃되고, 연결한 외부 AI 서비스도 모두 해제됩니다.</p>
           )}
           <h2 className="setting-title">오늘 남은 이용량</h2>
           {usage.map(
@@ -116,7 +116,7 @@ export default function Page() {
                 </div>
               ),
           )}
-          {(session.appsOpen || Boolean(apps.data?.length)) && <h2 className="setting-title">연결된 앱</h2>}
+          {(session.appsOpen || Boolean(apps.data?.length)) && <h2 className="setting-title">외부 AI 연결</h2>}
           {apps.error && <p className="problem">{apps.error.message}</p>}
           {apps.data?.map((app) => (
             <div key={app.id} className="setting">
@@ -133,7 +133,7 @@ export default function Page() {
           ))}
           {session.appsOpen && (
             <p className="app-address">
-              MCP를 지원하는 AI 앱에 아래 주소를 추가하면 대화에서 공시를 검증할 수 있습니다.
+              MCP를 지원하는 외부 AI 서비스(Claude, ChatGPT 등)에 아래 주소를 추가하면 대화에서 공시를 검증할 수 있습니다.
               <code>{location.origin}/mcp</code>
             </p>
           )}

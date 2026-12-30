@@ -58,7 +58,7 @@ class ConnectController {
     Asking asking(@AuthenticationPrincipal UUID account, @RequestParam String state) {
         OAuth2Authorization found = authorizations.findByToken(state, STATE);
         if (found == null || !found.getPrincipalName().equals(account.toString())) {
-            throw new Problem(HttpStatus.NOT_FOUND, "연결 요청이 끝났습니다. 앱에서 다시 연결해 주세요.");
+            throw new Problem(HttpStatus.NOT_FOUND, "연결 요청이 끝났습니다. 외부 AI 서비스에서 다시 연결해 주세요.");
         }
         App app = apps.find(found.getRegisteredClientId()).orElseThrow();
         OAuth2AuthorizationRequest request =

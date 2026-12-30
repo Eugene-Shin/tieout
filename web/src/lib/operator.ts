@@ -4,7 +4,7 @@ export const SITE = "https://tieout.kr";
 export const OPERATOR = "신유진";
 export const EMAIL = "tieout.help@gmail.com";
 /** 동의를 받는 문구의 버전. 서버(Consents.java)와 같아야 한다. 문구가 바뀌면 둘을 함께 바꾼다. */
-export const TERMS_VERSION = "2026-12-30.2";
+export const TERMS_VERSION = "2026-12-30.3";
 export const FILE_ANALYSIS_VERSION = "2026-12-30";
 /** 문의 전화번호. null이면 화면에 보이지 않는다. */
 export const PHONE: string | null = null;

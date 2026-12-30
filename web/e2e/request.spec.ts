@@ -20,6 +20,19 @@ test("회사 이름을 골라 검증을 요청한다", async ({ page, api }) => 
   expect(api.sent[0]!.body).toMatchObject({ company: "예시전자", corpCode: "00000001", report: "ANNUAL", withModel: false });
 });
 
+test("좁은 휴대폰에서도 위쪽 메뉴가 넘치지 않는다", async ({ page, api }) => {
+  await page.setViewportSize({ width: 320, height: 600 });
+  await page.goto("/");
+  const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  await expect(page.locator(".top").getByRole("link", { name: "로그인" })).toBeVisible();
+  expect(await overflow()).toBe(0);
+  api.session(MEMBER).on("GET /api/notices", () => []);
+  await page.reload();
+  await page.locator(".top").getByRole("link", { name: "공지사항" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "공지사항" })).toBeVisible();
+  expect(await overflow()).toBe(0);
+});
+
 test("비워 두고 누르면 예시를 연다", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "검증하기" }).click();

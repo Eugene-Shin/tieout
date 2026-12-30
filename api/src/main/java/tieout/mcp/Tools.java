@@ -350,7 +350,7 @@ class Tools {
                     return new Loaded(about, result);
                 }
                 about.setAll(copy(result, "counts", "kinds"));
-                about.put("note", "이용자가 이 앱에는 수와 종류만 보내기로 했습니다. 금액과 근거는 이용자의 Tieout 화면에 있습니다.");
+                about.put("note", "이용자가 이 서비스에는 수와 종류만 보내기로 했습니다. 금액과 근거는 이용자의 Tieout 화면에 있습니다.");
             }
         }
         return new Loaded(about, null);

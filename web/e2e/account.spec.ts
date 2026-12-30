@@ -124,11 +124,11 @@ test("앱을 연결할지 물을 때 앱의 주소와 돌아갈 곳을 보인다
   const response = await page.goto("/connect?client_id=x&scope=verify&state=a%2Bb%3D");
   // 다른 사이트가 이 화면을 끼워 넣고 누르게 할 수 없다.
   expect(response?.headers()["content-security-policy"]).toContain("frame-ancestors 'none'");
-  await expect(page.getByText("app.example.com의 앱이 내 계정에")).toBeVisible();
+  await expect(page.getByText("외부 AI 서비스 app.example.com에서 내 계정에")).toBeVisible();
   await expect(page.getByText("이 컴퓨터 (localhost)")).toBeVisible();
-  await expect(page.getByText("다른 프로그램이 이 앱인 척할 수 있습니다.")).toBeVisible();
+  await expect(page.getByText("다른 프로그램이 이 서비스인 척할 수 있습니다.")).toBeVisible();
   await page.getByRole("checkbox", { name: /검증 실행/ }).uncheck();
-  await page.getByRole("button", { name: "연결 허용" }).click();
+  await page.getByRole("button", { name: "동의하고 연결" }).click();
   await expect(page.getByText("돌아옴")).toBeVisible();
   expect([...new URLSearchParams(sent)]).toEqual([
     ["client_id", app.clientId],
@@ -154,14 +154,14 @@ test("앱 연결을 취소하면 권한 없이 답한다", async ({ page, api })
 
 test("연결할 수 없는 앱이면 이유를 보인다", async ({ page }) => {
   await page.goto("/connect?error=app");
-  await expect(page.getByText("앱의 정보를 확인할 수 없어 연결하지 않았습니다.")).toBeVisible();
+  await expect(page.getByText("외부 AI 서비스의 정보를 확인할 수 없어 연결하지 않았습니다.")).toBeVisible();
   await expect(page.getByRole("button")).toHaveCount(0);
 });
 
 test("앱을 연결하러 와서 로그인하면 연결로 돌아간다", async ({ page, api }) => {
   await page.route("**/oauth2/authorize?**", (route) => route.fulfill({ contentType: "text/html; charset=utf-8", body: "<p>이어서 연결" }));
   await page.goto("/login?next=%2Foauth2%2Fauthorize%3Fclient_id%3Dx");
-  await expect(page.getByText("앱을 연결하려면 로그인이 필요합니다.")).toBeVisible();
+  await expect(page.getByText("외부 AI 서비스를 연결하려면 로그인이 필요합니다.")).toBeVisible();
   api.session(MEMBER);
   await page.reload();
   await expect(page.getByText("이어서 연결")).toBeVisible();
@@ -186,7 +186,7 @@ test("계정에서 연결된 앱을 해제한다", async ({ page, api }) => {
 const DRAFT = "22222222-2222-4222-8222-222222222222";
 
 for (const detailed of [false, true]) {
-  test(`AI 앱이 준 링크로 파일을 올린다: 자세한 결과 ${detailed ? "보냄" : "보내지 않음"}`, async ({ page, api }) => {
+  test(`외부 AI 서비스가 준 링크로 파일을 올린다: 자세한 결과 ${detailed ? "보냄" : "보내지 않음"}`, async ({ page, api }) => {
     let asked = "";
     api
       .session(MEMBER)
@@ -196,11 +196,11 @@ for (const detailed of [false, true]) {
         return RESULT;
       });
     await page.goto(`/file/${DRAFT}`);
-    await expect(page.getByText("ai.example.com의 앱(예시 AI)이 요청한 검증입니다.")).toBeVisible();
+    await expect(page.getByText("외부 AI 서비스 ai.example.com(예시 AI)에서 요청한 검증입니다.")).toBeVisible();
     const box = page.getByRole("checkbox", { name: /자세한 결과도/ });
     // 미공개 정보라 직접 켜야 한다.
     await expect(box).not.toBeChecked();
-    await expect(page.getByText("그 앱을 만든 회사로 넘어갑니다.")).toBeVisible();
+    await expect(page.getByText("ai.example.com의 제공자에게 넘어갑니다.")).toBeVisible();
     if (detailed) await box.check();
     await page.locator("input[type=file]").setInputFiles({ name: "xbrl.zip", mimeType: "application/zip", buffer: Buffer.from("PK") });
   await page.getByLabel(/위 내용을 확인했습니다/).check();
@@ -228,7 +228,7 @@ test("앱 연결을 열지 않았으면 계정 화면에 보이지 않는다", a
   api.session({ ...MEMBER, appsOpen: false }).on("GET /api/account/apps", () => []);
   await page.goto("/account");
   await expect(page.getByText("오늘 남은 이용량")).toBeVisible();
-  await expect(page.getByText("연결된 앱", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("외부 AI 연결", { exact: true })).toHaveCount(0);
   await expect(page.getByText("/mcp")).toHaveCount(0);
 });
 

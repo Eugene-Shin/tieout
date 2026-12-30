@@ -251,11 +251,20 @@ class ConnectTest {
         assertThat(account(tokens.path("access_token").asString())).isEmpty();
     }
 
+    /** ChatGPT는 서명을 더 원한다고 적고, 비밀 값 없이도 된다고 함께 적는다. */
+    @Test
+    void anAppThatPrefersSigningButAllowsNoneIsConnected() throws Exception {
+        describe(APP, "\"token_endpoint_auth_method\": \"private_key_jwt\", "
+                + "\"token_endpoint_auth_methods_supported\": [\"none\", \"private_key_jwt\"]");
+        assertThat(account(tokens(code(allow(me, state(me, HOSTED)), HOSTED), HOSTED).path("access_token").asString()))
+                .contains(me);
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {
         "\"client_id\": \"https://other.example.com/x\"", "\"client_name\": \"\"", "\"redirect_uris\": []",
         "\"redirect_uris\": [\"app://callback\"]", "\"token_endpoint_auth_method\": \"private_key_jwt\"",
-        "\"client_secret\": \"x\""})
+        "\"token_endpoint_auth_methods_supported\": [\"private_key_jwt\"]", "\"client_secret\": \"x\""})
     void aWrongDescriptionIsRefused(String wrong) throws Exception {
         describe(APP, wrong);
         assertThat(location(ask(me, request(APP, HOSTED)))).isEqualTo("/connect?error=app");
