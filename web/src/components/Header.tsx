@@ -24,6 +24,7 @@ export function Header() {
         {item("/", "새 검증")}
         {item(signedIn ? "/list" : "/login?next=/list", "검증 목록", path === "/list")}
         {item("/rules", "규칙")}
+        {item("/notices", "공지사항")}
         {session && (signedIn ? item("/account", <Person />, path === "/account", "nav-end nav-icon") : item("/login", "로그인", path === "/login", "nav-end"))}
       </div>
     </header>
