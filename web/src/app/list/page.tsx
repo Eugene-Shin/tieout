@@ -7,6 +7,7 @@ import { Chevron } from "@/components/icons";
 import { useSession } from "@/components/SessionProvider";
 import { Tabs } from "@/components/Tabs";
 import { REPORT_NAMES, type Verification, type VerificationPage } from "@/lib/api";
+import { keepRegistered, registeredNow } from "@/lib/registered";
 import { useGet } from "@/lib/useGet";
 import { dateText, stepOf, VERIFY_STEPS } from "@/lib/view";
 
@@ -22,7 +23,9 @@ export default function Page() {
   const [text, setText] = useState("");
   const [wanted, setWanted] = useState("");
   const [page, setPage] = useState(0);
+  const [registered] = useState(registeredNow);
   const signedIn = Boolean(session?.logins);
+  useEffect(() => () => keepRegistered(null), []);
   useEffect(() => {
     if (session && !session.logins) router.replace("/login?next=/list");
   }, [session, router]);
@@ -48,6 +51,14 @@ export default function Page() {
           여러 건 등록
         </Link>
       </div>
+      {registered && (
+        <p role="status" className="registered">
+          {registered.left.length > 0 && `${registered.lines}건 중 `}
+          {registered.added}건을 등록했습니다.
+          {registered.added + registered.left.length < registered.lines && " 같은 회사를 적은 줄은 한 건으로 합쳤습니다."}
+          {registered.left.length > 0 && ` 등록하지 않은 ${registered.left.length}건: ${registered.left.join(", ")}`}
+        </p>
+      )}
       <Tabs
         tabs={[
           { key: "ALL", name: "전체" },

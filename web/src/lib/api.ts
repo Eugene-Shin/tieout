@@ -47,6 +47,14 @@ export interface Company {
   corpCode: string;
   name: string;
   stockCode: string;
+  /** 상장폐지된 회사. */
+  delisted: boolean;
+}
+
+/** 적은 이름이 어느 회사인지. 하나로 정하지 못했으면 company는 null이고 candidates에서 고른다. */
+export interface Match {
+  company: Company | null;
+  candidates: Company[];
 }
 
 export interface Verification {

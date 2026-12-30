@@ -1,7 +1,16 @@
-import type { Target } from "./api";
+import type { ReportType } from "./api";
+
+/** 여러 건에 적던 내용. */
+export interface Batch {
+  kind: "batch";
+  mode: "company" | "number";
+  text: string;
+  year: number;
+  report: ReportType;
+}
 
 /** 로그인하러 가기 전에 하려던 일. 로그인하고 돌아오면 이어서 한다. */
-export type Intent = { kind: "batch"; targets: Target[] } | { kind: "analyze"; rceptNo: string };
+export type Intent = Batch | { kind: "analyze"; rceptNo: string };
 
 const KEY = "tieout.intent";
 const KEPT_MS = 10 * 60 * 1000;
@@ -15,8 +24,10 @@ export function readIntent(): Intent | null {
   return intent && Date.now() < (expires ?? 0) ? intent : null;
 }
 
-export function takeIntent(): Intent | null {
+/** 이 일을 하려던 것이면 꺼낸다. */
+export function takeIntent<K extends Intent["kind"]>(kind: K): Extract<Intent, { kind: K }> | null {
   const intent = readIntent();
+  if (intent?.kind !== kind) return null;
   sessionStorage.removeItem(KEY);
-  return intent;
+  return intent as Extract<Intent, { kind: K }>;
 }

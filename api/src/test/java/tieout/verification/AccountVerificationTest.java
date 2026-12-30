@@ -145,6 +145,50 @@ class AccountVerificationTest {
     }
 
     @Test
+    void aBatchKeepsTheOrderItWasWrittenIn() {
+        jdbc.sql("INSERT INTO company VALUES ('00000002', '나무', '000002'), ('00000003', '가지', '000003')").update();
+        assertThat(post(me, "/batch", """
+                {"targets": [{"company": "나무", "year": 2025, "report": "ANNUAL"},
+                             {"company": "없는회사", "year": 2025, "report": "ANNUAL"},
+                             {"company": "예시전자", "year": 2025, "report": "ANNUAL"},
+                             {"company": "가지", "year": 2025, "report": "ANNUAL"}]}
+                """)).hasStatus(202);
+        assertThat(list(me, "")).bodyJson().extractingPath("$.items[*].company").asArray()
+                .containsExactly("나무", "없는회사", "예시전자", "가지");
+    }
+
+    @Test
+    void linesThatMeanTheSameFilingAreAddedOnce() {
+        assertThat(post(me, "/batch", """
+                {"targets": [{"company": "예시전자", "year": 2025, "report": "ANNUAL"},
+                             {"company": "(주) 예시 전자", "year": 2025, "report": "ANNUAL"},
+                             {"company": "000001", "year": 2025, "report": "ANNUAL"},
+                             {"company": "예시전자", "year": 2024, "report": "ANNUAL"},
+                             {"rceptNo": "20260399000001"}, {"rceptNo": "20260399000001"}]}
+                """)).hasStatus(202);
+        assertThat(list(me, "")).bodyJson().extractingPath("$.total").isEqualTo(3);
+    }
+
+    @Test
+    void failuresBeforeTheVerificationAreForgivenUpToTheDailyLimit() {
+        batch(me, 50);
+        assertThat(post(me, WITH_MODEL)).hasStatus(429);
+        // 없는 접수번호이거나 그 연도의 보고서가 없었다.
+        jdbc.sql("UPDATE request SET state = 'FAILED', step = 'FETCH', attempts = 1").update();
+        assertThat(batch(me, 49)).hasStatus(202);
+        jdbc.sql("UPDATE request SET state = 'FAILED', step = 'FETCH', attempts = 1").update();
+        // 50건까지만 봐준다. 99건 가운데 49건은 센다.
+        assertThat(batch(me, 2)).hasStatus(429).bodyText().contains("1건까지");
+    }
+
+    @Test
+    void aFailureDuringTheVerificationIsCounted() {
+        batch(me, 50);
+        jdbc.sql("UPDATE request SET state = 'FAILED', step = 'VERIFY', attempts = 1").update();
+        assertThat(post(me, WITH_MODEL)).hasStatus(429);
+    }
+
+    @Test
     void theListShowsOnlyMyRequests() {
         post(me, "{\"company\":\"예시전자\",\"year\":2025,\"report\":\"ANNUAL\"}");
         assertThat(list(me, "?q=예시")).bodyJson().extractingPath("$.total").isEqualTo(1);

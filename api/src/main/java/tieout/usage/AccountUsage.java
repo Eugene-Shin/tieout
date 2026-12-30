@@ -37,10 +37,24 @@ public class AccountUsage {
         return Usage.of(limits.accountModelDaily(), used(account).model(), Day.today(Clock.systemUTC()).end());
     }
 
-    /** 회사를 찾지 못해 워커까지 가지 않은 요청, 저장된 AI 분석을 다시 연 것, 우리 쪽 문제로 실패한 AI 분석은 세지 않는다. */
-    public Used used(UUID account) {
+    /**
+     * 회사나 공시를 찾지 못해 검증까지 가지 못한 요청, 저장된 AI 분석을 다시 연 것, 우리 쪽 문제로 실패한 AI 분석은 세지
+     * 않는다. 다만 검증까지 가지 못한 요청도 하루 한도를 넘는 것부터는 센다. 없는 번호를 끝없이 넣지 못하게 한다.
+     */
+    private Used used(UUID account) {
+        return used(account, limits.accountDaily());
+    }
+
+    /** 지우거나 해제하는 로그인에 남길 수. 다시 가입해 봐주는 건수를 새로 받지 못하게 실패도 모두 센다. */
+    public Used usedWithFailures(UUID account) {
+        return used(account, 0);
+    }
+
+    private Used used(UUID account, int forgiven) {
         return jdbc.sql("""
-                SELECT count(r.id) FILTER (WHERE r.state <> 'FAILED' OR r.attempts > 0)
+                SELECT count(r.id) FILTER (WHERE r.state <> 'FAILED' OR r.step <> 'FETCH')
+                           + greatest(count(r.id) FILTER (WHERE r.state = 'FAILED'
+                                               AND (r.step IS NULL OR r.step = 'FETCH')) - :forgiven, 0)
                            + coalesce(max(a.carried), 0) AS code,
                        count(r.id) FILTER (WHERE r.with_model AND r.state <> 'FAILED' AND r.model_failure IS NULL
                            AND (r.state <> 'DONE' OR r.model_used)) + coalesce(max(a.carried_model), 0) AS model
@@ -53,6 +67,7 @@ public class AccountUsage {
                     ON r.account_id = a.id AND r.created_at >= date_trunc('day', now(), 'Asia/Seoul')
                 """)
                 .param("account", account)
+                .param("forgiven", forgiven)
                 .query(Used.class)
                 .single();
     }

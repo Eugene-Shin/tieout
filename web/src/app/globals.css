@@ -135,6 +135,17 @@ h1, .ad-title { font-family: var(--title); font-weight: 700; }
 .field textarea { display: block; width: 100%; margin-top: 8px; padding: 12px 14px; border: 1.5px solid var(--ink); border-radius: 0; background: transparent; color: var(--ink); font-size: 18px; line-height: 1.6; resize: vertical; }
 .field .faded { color: #6a7680; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+fieldset.plain { display: contents; }
+.review { border-top: 1.5px solid var(--ink); }
+.review p, .review-none, .review fieldset { padding: 14px 0; border: 0; border-bottom: 1px solid var(--line); }
+.review p b, .review-none b { display: block; font-size: 17px; overflow-wrap: anywhere; }
+.review small { color: var(--muted); font-size: 14px; word-break: keep-all; }
+.review fieldset { min-width: 0; margin: 0; }
+.review legend { float: left; width: 100%; padding: 0 0 4px; font-size: 17px; font-weight: 700; overflow-wrap: anywhere; }
+.review legend + label { clear: both; }
+.review label { display: grid; grid-template-columns: 20px 1fr auto; align-items: center; gap: 10px; min-height: 44px; font-size: 16px; cursor: pointer; }
+.review input { width: 18px; height: 18px; margin: 0; accent-color: var(--ink); }
+.registered { margin-bottom: 18px; font-size: 16px; line-height: 1.6; word-break: keep-all; overflow-wrap: anywhere; }
 .modes { display: grid; grid-template-columns: 1fr 1fr; }
 .mode { height: 46px; border: 1.5px solid var(--ink); background: transparent; font-size: 16px; }
 .mode + .mode { border-left: 0; }

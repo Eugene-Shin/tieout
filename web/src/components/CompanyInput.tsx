@@ -26,7 +26,7 @@ export function CompanyInput({
     return () => clearTimeout(timer);
   }, [text]);
   const { data } = useGet<Company[]>(open && wanted ? `/api/companies?q=${encodeURIComponent(wanted)}` : null);
-  const found = open && text ? (data ?? []).slice(0, 6) : [];
+  const found = open && text ? (data ?? []) : [];
 
   const choose = (company: Company) => {
     onChange(company.name, company);
@@ -81,7 +81,10 @@ export function CompanyInput({
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => choose(company)}
             >
-              <span>{company.name}</span>
+              <span>
+                {company.name}
+                {company.delisted && <small> 상장폐지</small>}
+              </span>
               <span className="num">{company.stockCode}</span>
             </li>
           ))}

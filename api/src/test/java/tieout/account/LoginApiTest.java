@@ -215,10 +215,14 @@ class LoginApiTest {
                     .content("{\"rceptNo\":\"20260399000001\",\"withModel\":true}")).getStatus()).isEqualTo(202);
         }
         assertThat(sessionBody()).contains("\"left\":47", "\"left\":7");
+        // 공시를 찾지 못한 것은 빼 주지만, 지우고 다시 가입하면 빼 준 것까지 센다.
+        jdbc.sql("UPDATE request SET state = 'FAILED', step = 'FETCH' WHERE id = (SELECT id FROM request LIMIT 1)")
+                .update();
+        assertThat(sessionBody()).contains("\"left\":48", "\"left\":8");
         send(mvc.delete().uri("/api/account").with(csrf()));
         session = null;
         signUp("naver", user);
-        assertThat(sessionBody()).contains("\"left\":47", "\"left\":7");
+        assertThat(sessionBody()).contains("\"left\":47", "\"left\":8");
     }
 
     @Test

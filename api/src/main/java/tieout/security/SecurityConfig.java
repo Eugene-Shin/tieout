@@ -71,8 +71,8 @@ class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/verifications", "/api/connect", "/api/account/apps",
                                 "/api/drafts/{id}", "/api/analyses", "/api/analyses/{id}")
                         .hasRole(AccountAuthentication.ROLE)
-                        .requestMatchers(HttpMethod.POST, "/api/verifications/batch", "/api/drafts/{id}",
-                                "/api/analyses", "/api/analyses/{id}/again")
+                        .requestMatchers(HttpMethod.POST, "/api/verifications/batch", "/api/companies/check",
+                                "/api/drafts/{id}", "/api/analyses", "/api/analyses/{id}/again")
                         .hasRole(AccountAuthentication.ROLE)
                         .requestMatchers(HttpMethod.DELETE, "/api/account", "/api/account/logins/{provider}",
                                 "/api/account/apps", "/api/analyses/{id}")

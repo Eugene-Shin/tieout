@@ -39,13 +39,10 @@ function useIntent(signedIn: boolean, refresh: () => void): string {
   const [problem, setProblem] = useState("");
   const started = useRef(false);
   const resume = useCallback(async () => {
-    const intent = takeIntent();
+    // 여러 건은 첫 화면(BatchForm)이 이어서 한다.
+    const intent = takeIntent("analyze");
     try {
-      if (intent?.kind === "batch") {
-        await call("/api/verifications/batch", { method: "POST", body: { targets: intent.targets } });
-        router.replace("/list");
-        refresh();
-      } else if (intent?.kind === "analyze") {
+      if (intent) {
         const body = { rceptNo: intent.rceptNo, withModel: true };
         const { id } = await call<{ id: string }>("/api/verifications", { method: "POST", body });
         router.replace(`/results/${id}`);

@@ -6,6 +6,7 @@ spring:
 tieout:
   reports: ANNUAL,HALF
   apps: true
+  companies-kept: 0s
   anonymous-daily: 1000
   address-daily: 1000
   model:
