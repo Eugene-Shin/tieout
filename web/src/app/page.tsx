@@ -1,6 +1,9 @@
+import type { Metadata } from "next";
 import { Ad } from "@/components/Ad";
 import { HomeForm } from "@/components/HomeForm";
 import sample from "@/lib/sample.json";
+
+export const metadata: Metadata = { alternates: { canonical: "/" } };
 
 export default function Page() {
   const thisYear = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));

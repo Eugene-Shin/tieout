@@ -1,7 +1,11 @@
 import type { Metadata } from "next";
 import { EFFECTIVE, EMAIL, OPERATOR, PHONE } from "@/lib/operator";
 
-export const metadata: Metadata = { title: "개인정보 처리방침" };
+export const metadata: Metadata = {
+  title: "개인정보 처리방침",
+  description: "Tieout이 처리하는 개인정보의 항목과 목적, 보유 기간, 이용자의 권리를 알립니다.",
+  alternates: { canonical: "/privacy" },
+};
 
 export default function Page() {
   return (

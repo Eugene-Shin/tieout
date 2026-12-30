@@ -242,7 +242,7 @@ describe("unmatchedOf", () => {
 describe("modelProgress", () => {
   const item = { stage: "MODEL", state: "RUNNING", modelQuestions: null, modelAsked: null, ahead: null, secondsLeft: null } as const;
   it("물을 수를 알기 전에는 분석 중이라고만 한다", () => {
-    expect(modelProgress(item)).toBe("AI 분석 중. AI 서버가 붐비면 더 걸릴 수 있으며, 화면을 닫아도 계속됩니다.");
+    expect(modelProgress(item)).toBe("AI 분석 중. AI 서버가 붐비면 한 시간 넘게 걸릴 수 있으며, 화면을 닫아도 계속됩니다.");
   });
   it("남은 질문과 시간을 보인다", () => {
     expect(modelProgress({ ...item, modelQuestions: 40, modelAsked: 10, secondsLeft: 181 })).toContain("질문 40개 중 10개 완료, 약 4분 남음.");

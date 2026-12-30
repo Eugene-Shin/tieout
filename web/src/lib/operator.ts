@@ -1,3 +1,5 @@
+/** 검색에 알리는 서비스 주소. */
+export const SITE = "https://tieout.kr";
 /** 이용약관과 개인정보 처리방침, 화면 아래에 적는 운영자와 문의처. */
 export const OPERATOR = "신유진";
 export const EMAIL = "tieout.help@gmail.com";
