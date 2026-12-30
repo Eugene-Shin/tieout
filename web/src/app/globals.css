@@ -36,8 +36,14 @@ h1, .ad-title { font-family: var(--title); font-weight: 700; }
 .notice { padding-top: 14px; padding-bottom: 14px; font-size: 15px; font-weight: 650; word-break: keep-all; }
 .problem { font-size: 15px; font-weight: 650; word-break: keep-all; }
 .notices { border-bottom: 1px solid var(--line); background: var(--ai-pale); }
-.notices p { padding-block: 12px; font-size: 15px; line-height: 1.6; word-break: keep-all; white-space: pre-line; }
-.notices p + p { padding-top: 0; }
+.notices-line { display: flex; align-items: flex-start; gap: 8px; }
+.notices-line p { flex: 1; min-width: 0; padding-block: 12px; font-size: 15px; line-height: 1.6; word-break: keep-all; white-space: pre-line; }
+.notices-line + .notices-line p { padding-top: 0; }
+.notices-line .megaphone { flex: none; margin-top: 15px; }
+.notices-line + .notices-line .megaphone { margin-top: 3px; }
+.notices-line .step-button { flex: none; margin: 2px -14px 0 0; }
+.notices-line + .notices-line .step-button { margin-top: -10px; }
+.notices-more { display: inline-block; padding-bottom: 12px; font-size: 14px; }
 
 /* 머리 */
 .top { background: var(--ink); color: var(--paper); }
@@ -526,3 +532,15 @@ a.item:hover { background: #f3f6f6; }
 .name-list li { position: relative; display: flex; justify-content: space-between; gap: 14px; padding: 10px 0 13px; border-bottom: 1px solid var(--line); font-size: 15px; }
 .name-list i { position: absolute; bottom: -1px; left: 0; height: 3px; background: var(--ai); }
 .admin-search { margin-top: 0; }
+.admin-form { display: flex; flex-direction: column; gap: 20px; max-width: 640px; margin-bottom: 30px; }
+.admin-form .field :is(input, select) { height: 46px; font-size: 17px; }
+.admin-form .field textarea { font-size: 16px; }
+.admin-form > .button { align-self: flex-start; }
+.admin-dialog { max-width: 460px; }
+.admin-dialog .admin-form { margin-bottom: 22px; }
+.admin-act { line-height: 24px; }
+.notices-preview { margin-top: 6px; padding-inline: 16px; border: 1px solid var(--line); }
+.past-notice { padding: 20px 0; border-bottom: 1px solid var(--line); word-break: keep-all; }
+.past-notice h2 { font-size: 18px; font-weight: 700; }
+.past-notice small { color: var(--muted); font-size: 14px; }
+.past-notice p { margin: 8px 0; font-size: 16px; line-height: 1.6; white-space: pre-line; }

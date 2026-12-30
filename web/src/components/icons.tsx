@@ -38,3 +38,19 @@ export function Check({ className }: { className?: string }) {
     </svg>
   );
 }
+
+export function Close() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+      <path d="M2 2l12 12M14 2L2 14" />
+    </svg>
+  );
+}
+
+export function Megaphone() {
+  return (
+    <svg className="megaphone" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" strokeLinecap="round" aria-hidden="true">
+      <path d="M2 7v4h3l7 3.5v-11L5 7H2zM5.5 11.2l1 4.3h2l-.8-3.2M14.8 7a3 3 0 010 4" />
+    </svg>
+  );
+}

@@ -27,10 +27,11 @@ class AccountStats {
      * @param verifications 맡긴 검증. 공시 전 파일은 files에 따로 있다
      * @param analyses 모델을 부른 AI 분석. 저장된 결과를 다시 연 것은 뺀다
      * @param views 결과에서 대조표, 일치 목록, 검증 불가를 연 수
+     * @param suspendedUntil 정지가 끝나는 때. 정지하지 않았으면 null
      * @param limits 하루 한도에 닿아 거절된 수
      */
     record Account(UUID id, String number, Instant createdAt, Instant lastAt, int verifications, int analyses,
-            int files, int downloads, int views, int limits) {
+            int files, int downloads, int views, int limits, Instant suspendedUntil) {
     }
 
     record Page(List<Account> items, int total, int size) {
@@ -44,7 +45,8 @@ class AccountStats {
         List<Account> items = jdbc.sql("""
                 SELECT a.id, left(a.id::text, 8) AS number, a.created_at,
                        greatest(a.created_at, r.last_at, u.last_at) AS last_at,
-                       r.verifications, r.analyses, u.files, u.downloads, u.views, u.limits
+                       r.verifications, r.analyses, u.files, u.downloads, u.views, u.limits,
+                       CASE WHEN a.suspended_until > now() THEN a.suspended_until END AS suspended_until
                 FROM account a
                 CROSS JOIN LATERAL (
                     SELECT count(*) AS verifications, count(*) FILTER (WHERE model_used) AS analyses,

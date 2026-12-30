@@ -1,5 +1,6 @@
 package tieout.account;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -15,19 +16,37 @@ class Notices {
         this.jdbc = jdbc;
     }
 
-    record Notice(long id, String title, String body, String link) {
+    /** 닫을 수 있는 것은 보통 공지뿐이다. 약관 변경과 이용 제한은 닫지 못한다. */
+    record Notice(long id, String title, String body, String link, boolean closable) {
     }
 
-    /** account는 로그인하지 않았으면 null. */
+    /** kind는 GENERAL, TERMS, RESTRICTION. */
+    record Past(long id, String kind, String title, String body, String link, Instant shownFrom) {
+    }
+
+    /** 지금 띄울 것. 닫을 수 없는 것부터, 그다음은 새것부터. account는 로그인하지 않았으면 null. */
     List<Notice> shown(UUID account) {
         return jdbc.sql("""
-                SELECT id, title, body, link FROM notice
-                WHERE (account_id IS NULL OR account_id = CAST(:account AS uuid))
+                SELECT id, title, body, link, kind = 'GENERAL' AS closable FROM notice
+                WHERE (account_id IS NULL OR account_id = CAST(:account AS uuid)) AND withdrawn_at IS NULL
                     AND now() BETWEEN shown_from AND shown_until
-                ORDER BY id
+                ORDER BY closable, shown_from DESC, id DESC
                 """)
                 .param("account", account)
                 .query(Notice.class)
+                .list();
+    }
+
+    /** 지난 것까지 새것부터. 한 계정에 보낸 것은 그 계정에만 보인다. */
+    List<Past> all(UUID account) {
+        return jdbc.sql("""
+                SELECT id, kind, title, body, link, shown_from FROM notice
+                WHERE (account_id IS NULL OR account_id = CAST(:account AS uuid)) AND withdrawn_at IS NULL
+                    AND shown_from <= now()
+                ORDER BY shown_from DESC, id DESC LIMIT 100
+                """)
+                .param("account", account)
+                .query(Past.class)
                 .list();
     }
 }
