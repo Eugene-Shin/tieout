@@ -24,7 +24,7 @@ export interface Session {
   modelProvider: string | null;
   /** 공시 전 파일도 이용자가 동의하면 AI로 분석하는지. */
   draftAnalysis: boolean;
-  /** AI 앱을 계정에 연결할 수 있는지. */
+  /** 외부 AI 서비스를 계정에 연결할 수 있는지. */
   appsOpen: boolean;
   /** 올린 파일이 전송되는 서버가 있는 곳. */
   serverLocation: string | null;

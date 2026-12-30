@@ -31,7 +31,7 @@ const SCREENS: Record<string, string> = {
   "/notices": "공지사항",
   "/login": "로그인",
   "/account": "계정",
-  "/connect": "앱 연결",
+  "/connect": "외부 AI 연결",
   "/terms": "이용약관",
   "/privacy": "개인정보 처리방침",
 };

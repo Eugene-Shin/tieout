@@ -86,7 +86,7 @@ class AccountController {
      * @param modelProvider AI 분석을 하면 공시 내용을 받는 외부 회사. 없으면 null
      * @param draftAnalysis 공시 전 파일도 동의하면 AI로 분석하는지
      * @param serverLocation 올린 파일이 전송되는 서버가 있는 곳. 적지 않았으면 null
-     * @param appsOpen AI 앱을 계정에 연결할 수 있는지
+     * @param appsOpen 외부 AI 서비스를 계정에 연결할 수 있는지
      * @param notices 화면 위에 띄울 알림
      * @param reports 지금 받는 보고서
      * @param code 오늘 남은 검증

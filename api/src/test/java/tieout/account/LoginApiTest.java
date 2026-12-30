@@ -117,7 +117,7 @@ class LoginApiTest {
         }
         assertThat(count("account")).isZero();
         String before = session.getValue();
-        assertThat(send(mvc.post().uri("/api/account?terms=2026-12-30.2").with(csrf())).getStatus()).isEqualTo(204);
+        assertThat(send(mvc.post().uri("/api/account?terms=2026-12-30.3").with(csrf())).getStatus()).isEqualTo(204);
         assertThat(session.getValue()).isNotEqualTo(before);
         assertThat(sessionBody()).contains("\"logins\":[{\"provider\":\"NAVER\"", "\"pending\":null");
         assertThat(count("account")).isOne();
@@ -385,7 +385,7 @@ class LoginApiTest {
 
     @Test
     void anAccountNeedsALogin() throws Exception {
-        assertThat(send(mvc.post().uri("/api/account?terms=2026-12-30.2").with(csrf())).getStatus()).isEqualTo(409);
+        assertThat(send(mvc.post().uri("/api/account?terms=2026-12-30.3").with(csrf())).getStatus()).isEqualTo(409);
         assertThat(send(mvc.delete().uri("/api/account").with(csrf())).getStatus()).isEqualTo(401);
         assertThat(send(mvc.get().uri("/api/verifications")).getStatus()).isEqualTo(401);
     }
@@ -564,7 +564,7 @@ class LoginApiTest {
 
     private void signUp(String provider, String subject) throws Exception {
         login(provider, subject, "");
-        assertThat(send(mvc.post().uri("/api/account?terms=2026-12-30.2").with(csrf())).getStatus()).isEqualTo(204);
+        assertThat(send(mvc.post().uri("/api/account?terms=2026-12-30.3").with(csrf())).getStatus()).isEqualTo(204);
     }
 
     /** 다녀온 뒤 옮겨 가는 주소를 돌려준다. */

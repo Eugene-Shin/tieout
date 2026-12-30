@@ -101,7 +101,7 @@ public class Drafts {
     }
 
     static Problem ended() {
-        return new Problem(HttpStatus.NOT_FOUND, "이미 썼거나 시간이 지난 링크입니다. AI 앱에서 새 링크를 받아 주세요.");
+        return new Problem(HttpStatus.NOT_FOUND, "이미 썼거나 시간이 지난 링크입니다. 외부 AI 서비스에서 새 링크를 받아 주세요.");
     }
 
     /** 검증을 시작하지 못했다. 같은 링크로 다시 올릴 수 있다. */

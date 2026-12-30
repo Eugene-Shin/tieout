@@ -51,7 +51,7 @@ XBRL zip, 사업보고서와 감사보고서의 `.dsd`(또는 DART 원본 XML zi
 
 한 계정에 하나씩만 하고, `GET /api/analyses`가 맡긴 분석을 알려 준다. 파일이 같은지는 SHA-256으로 확인하므로, 탭이 닫혀도 같은 파일을 다시 올리면 새로 세지 않고 이어진다.
 
-## 앱 연결
+## 외부 AI 연결
 
 `TIEOUT_APPS=true`일 때만 열린다. 적지 않으면 이 절과 아래 MCP 절의 주소는 모두 404로 답하고 화면에도 보이지 않는다.
 
@@ -65,7 +65,7 @@ XBRL zip, 사업보고서와 감사보고서의 `.dsd`(또는 DART 원본 XML zi
 
 ## MCP
 
-`/mcp`가 AI 앱에 여는 [MCP](https://modelcontextprotocol.io) 서버다(`tieout.mcp`). 웹과 같은 계정, 한도, 저장된 결과를 쓰려고 백엔드 안에 두었다. 2026-07-28 규격과 그 앞의 규격을 함께 받는다.
+`/mcp`가 외부 AI 서비스(Claude, ChatGPT 등)에 여는 [MCP](https://modelcontextprotocol.io) 서버다(`tieout.mcp`). 웹과 같은 계정, 한도, 저장된 결과를 쓰려고 백엔드 안에 두었다. 2026-07-28 규격과 그 앞의 규격을 함께 받는다.
 
 | 도구 | 하는 일 | 권한 |
 | --- | --- | --- |

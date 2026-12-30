@@ -389,6 +389,7 @@ a.item:hover { background: #f3f6f6; }
 .asking div { padding: 12px 0; border-bottom: 1px solid var(--line); word-break: keep-all; overflow-wrap: anywhere; }
 .asking dt { color: var(--muted); font-size: 14px; }
 .asking dd { margin: 0; font-size: 17px; font-weight: 650; }
+.consent dd { font-size: 15px; font-weight: 400; }
 .asking-note { margin: 18px 0; font-size: 15px; word-break: keep-all; }
 .scopes { margin: 18px 0 0; padding: 0; border: 0; }
 .scopes legend { padding: 0; font-size: 16px; font-weight: 750; }
