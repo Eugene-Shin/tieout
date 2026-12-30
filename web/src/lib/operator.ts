@@ -8,5 +8,7 @@ export const TERMS_VERSION = "2026-12-30";
 export const FILE_ANALYSIS_VERSION = "2026-12-30";
 /** 문의 전화번호. null이면 화면에 보이지 않는다. */
 export const PHONE: string | null = null;
-/** 이용약관과 개인정보 처리방침의 시행일. */
+/** 이용약관의 시행일. */
 export const EFFECTIVE = "2026년 12월 29일";
+/** 개인정보 처리방침의 시행일. 내용이 바뀌면 함께 바꾼다. */
+export const PRIVACY_EFFECTIVE = "2026년 12월 30일";

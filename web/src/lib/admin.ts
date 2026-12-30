@@ -9,3 +9,25 @@ const MOMENT = new Intl.DateTimeFormat("sv-SE", {
 
 /** 한국 시각. 예: 2026-12-30 18:10 */
 export const momentText = (at: string) => MOMENT.format(new Date(at));
+
+/** 2026-12-30 → 12-30 */
+export const dayText = (day: string) => day.slice(5);
+
+export const countText = (count: number) => count.toLocaleString("en-US");
+
+const COUNTRIES = new Intl.DisplayNames("ko", { type: "region", fallback: "code" });
+
+export function countryName(code: string): string {
+  try {
+    return COUNTRIES.of(code) ?? code;
+  } catch {
+    return code;
+  }
+}
+
+/** 세로축의 끝. 반으로 나눠도 정수인 어림수. */
+export function axisTop(max: number): number {
+  if (max <= 4) return 4;
+  const unit = 10 ** Math.floor(Math.log10(max));
+  return [1, 2, 4, 6, 8, 10].map((step) => step * unit).find((top) => top >= max && top % 2 === 0)!;
+}

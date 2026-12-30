@@ -10,8 +10,31 @@ const LOG = {
   size: 50,
 };
 
+const DAYS = ["2026-12-24", "2026-12-25", "2026-12-26", "2026-12-27", "2026-12-28", "2026-12-29", "2026-12-30"];
+const VISITS = {
+  visitors: 41,
+  views: 1230,
+  days: DAYS.map((day, index) => ({ day, visitors: index * 3, views: index * 20 })),
+  screens: [
+    { name: "/", count: 800 },
+    { name: "/filings", count: 430 },
+  ],
+  landings: [{ name: "/", count: 41 }],
+  referrers: [{ name: "search.naver.com", count: 12 }],
+  promotions: [{ name: "blog / post", count: 3 }],
+  devices: [
+    { name: "PC", count: 30 },
+    { name: "휴대폰", count: 11 },
+  ],
+  countries: [{ name: "KR", count: 40 }],
+};
+
 function enter(api: FakeApi) {
-  return api.session(OPERATOR).on("GET /api/admin", () => ({ entered: true })).on("GET /api/admin/log", () => LOG);
+  return api
+    .session(OPERATOR)
+    .on("GET /api/admin", () => ({ entered: true }))
+    .on("GET /api/admin/log", () => LOG)
+    .on("GET /api/admin/visits", () => VISITS);
 }
 
 test("운영자가 아니면 운영 화면이 없는 것처럼 보인다", async ({ page, api }) => {
@@ -43,7 +66,7 @@ test("운영자는 인증번호를 넣고 들어간다", async ({ page, api }) =
 
 test("운영 기록은 한국 시각으로 보인다", async ({ page, api }) => {
   enter(api);
-  await page.goto("/admin");
+  await page.goto("/admin/log");
   const rows = page.getByRole("row");
   await expect(rows.nth(1)).toContainText("2026-12-30 18:20");
   await expect(rows.nth(1)).toContainText("운영 화면 들어감");
@@ -59,6 +82,43 @@ test("오래 쓰지 않아 막히면 인증번호를 다시 묻는다", async ({
       entered = false;
       return problem(403, "");
     });
-  await page.goto("/admin");
+  await page.goto("/admin/log");
   await expect(page.getByLabel("인증번호")).toBeVisible();
+});
+
+test("통계는 기간을 골라 보고, 날마다의 수를 표로도 읽는다", async ({ page, api }) => {
+  const asked: (string | null)[] = [];
+  enter(api).on("GET /api/admin/visits", (request) => {
+    asked.push(new URL(request.url()).searchParams.get("days"));
+    return VISITS;
+  });
+  await page.goto("/admin");
+  await expect(page.getByText("1,230")).toBeVisible();
+  await expect(page.getByText("search.naver.com")).toBeVisible();
+  await expect(page.getByText("대한민국")).toBeVisible();
+  await expect(page.getByText("공시별 결과")).toBeVisible();
+  await page.getByRole("button", { name: "30일" }).click();
+  await expect.poll(() => asked).toEqual(["7", "30"]);
+  await page.getByText("표로 보기").first().click();
+  await expect(page.getByRole("row", { name: "12-30 18 120" })).toBeVisible();
+});
+
+test("접속 IP는 따로 열 때만 읽는다", async ({ page, api }) => {
+  let read = 0;
+  enter(api).on("GET /api/admin/addresses", () => {
+    read += 1;
+    return { items: [{ address: "203.0.113.1", views: 4, browsers: 2, first: "2026-12-30T01:00:00Z", last: "2026-12-30T02:00:00Z" }], total: 1, size: 50 };
+  });
+  await page.goto("/admin");
+  await expect(page.getByText("1,230")).toBeVisible();
+  expect(read).toBe(0);
+  await page.getByRole("link", { name: "접속 IP" }).click();
+  await expect(page.getByRole("cell", { name: "203.0.113.1" })).toBeVisible();
+});
+
+test("화면을 옮길 때마다 방문을 알리고, 들어온 곳은 처음 한 번만 적는다", async ({ page, api }) => {
+  await page.goto("/rules?utm_source=blog&utm_campaign=open&q=secret", { referer: "https://search.example.com/?q=secret" });
+  await expect.poll(() => api.visits).toEqual([{ path: "/rules", referrer: "https://search.example.com", source: "blog", campaign: "open" }]);
+  await page.getByRole("link", { name: "이용약관" }).click();
+  await expect.poll(() => api.visits.slice(1)).toEqual([{ path: "/terms" }]);
 });

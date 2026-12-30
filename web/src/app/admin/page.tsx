@@ -1,5 +1,5 @@
-import { LogTable } from "@/components/admin/LogTable";
+import { Stats } from "@/components/admin/Stats";
 
 export default function Page() {
-  return <LogTable />;
+  return <Stats />;
 }

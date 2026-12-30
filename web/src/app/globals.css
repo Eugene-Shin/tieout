@@ -501,3 +501,27 @@ a.item:hover { background: #f3f6f6; }
 .admin-table thead th { border-bottom: 1.5px solid var(--ink); color: var(--muted); font-size: 14px; font-weight: 600; }
 .admin-table .right { text-align: right; }
 .admin-table .admin-long { min-width: 180px; white-space: normal; word-break: keep-all; }
+.admin-details { margin-top: 14px; }
+.admin-details summary { width: fit-content; font-size: 15px; line-height: 44px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.admin-details .admin-table { max-width: 420px; }
+.figures { display: flex; flex-wrap: wrap; gap: 18px 56px; }
+.figures dt { color: var(--muted); font-size: 15px; }
+.figures dd { font-size: 34px; font-weight: 600; letter-spacing: -.04em; line-height: 1.25; }
+.charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 30px 48px; margin-top: 26px; }
+.chart { min-width: 0; margin: 0; }
+.chart figcaption { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 14px; font-size: 15px; }
+.chart-plot { position: relative; padding-left: 52px; }
+.chart-line { position: absolute; right: 0; left: 0; display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; line-height: 16px; transform: translateY(50%); }
+.chart-line span { min-width: 36px; }
+.chart-line::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
+.chart-bars { position: relative; display: flex; align-items: stretch; }
+.chart-day { display: flex; flex: 1 1 0; align-items: flex-end; justify-content: center; }
+.chart-day i { width: calc(100% - 2px); max-width: 24px; border-radius: 3px 3px 0 0; background: var(--ai); }
+.chart-over i { background: var(--ink); }
+.chart-ends { display: flex; justify-content: space-between; margin-top: 6px; padding-left: 52px; color: var(--muted); font-size: 12px; }
+.name-lists { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 12px 48px; }
+.name-lists .setting-title small { margin-left: 4px; font-size: 13px; font-weight: 500; }
+.name-lists .setting-title ~ .setting-title { margin-top: 22px; }
+.name-list { margin: 0; padding: 0; list-style: none; }
+.name-list li { position: relative; display: flex; justify-content: space-between; gap: 14px; padding: 10px 0 13px; border-bottom: 1px solid var(--line); font-size: 15px; }
+.name-list i { position: absolute; bottom: -1px; left: 0; height: 3px; background: var(--ai); }

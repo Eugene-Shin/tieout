@@ -62,6 +62,8 @@ type Answer = (request: Request) => unknown;
 
 /** 답을 적지 않은 API를 부르면 404를 준다. */
 export class FakeApi {
+  /** 방문을 알린 것. 화면마다 보내므로 sent와 나눠 둔다. */
+  readonly visits: unknown[] = [];
   readonly sent: { method: string; path: string; body: unknown; csrf: string | null }[] = [];
   private readonly answers = new Map<string, Answer>();
 
@@ -78,6 +80,10 @@ export class FakeApi {
     await page.route("**/api/**", async (route) => {
       const request = route.request();
       const path = new URL(request.url()).pathname;
+      if (path === "/api/visits") {
+        this.visits.push(request.postDataJSON());
+        return route.fulfill({ status: 204 });
+      }
       if (request.method() !== "GET") {
         const json = request.headers()["content-type"]?.startsWith("application/json");
         this.sent.push({
