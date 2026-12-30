@@ -192,6 +192,7 @@ test("외부 모델을 쓰는 동안 공시 내용이 어디로 전송되는지 
   api.session({ ...MEMBER, modelProvider: "Google" });
   await page.goto("/");
   await expect(page.getByText("테스트 중인 서비스입니다.")).toBeVisible();
+  await expect(page.getByText(/코드 검증 결과를 먼저 보여 주며, AI 분석은 한 시간 넘게 걸릴 수 있습니다\./)).toBeVisible();
   await expect(page.getByText(/AI 분석 수행 시 .+외부\(Google\)로 전송.+공시 전 파일은 Google에 전송하지 않습니다\./)).toBeVisible();
   api.session({ ...MEMBER, modelProvider: "Google", draftAnalysis: true });
   await page.goto("/");
@@ -260,6 +261,7 @@ test.describe("공시 전 파일의 AI 분석", () => {
     await open(page);
     await page.getByRole("button", { name: "AI 분석하기" }).click();
     await expect(page.getByText("AI 분석을 시작하면 파일 내용의 일부가 Google로 전송됩니다.")).toBeVisible();
+    await expect(page.getByRole("dialog").getByText("AI 분석은 한 시간 넘게 걸릴 수 있습니다.")).toBeVisible();
     await expect(page.getByRole("button", { name: "동의하고 분석하기" })).toBeDisabled();
     await page.getByRole("button", { name: "취소" }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);

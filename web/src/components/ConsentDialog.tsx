@@ -40,6 +40,7 @@ export function ConsentDialog({ isExternal, replaces, onAgree, onClose }: { isEx
               </li>
             </>
           )}
+          {isExternal && <li>AI 분석은 한 시간 넘게 걸릴 수 있습니다.</li>}
           <li>
             화면을 닫아도 분석은 계속됩니다. 질문과 답은 결과를 받거나 로그아웃하면 바로 삭제합니다. 결과를 받지 않으면 분석이 끝나고 1시간 뒤, 끝나지
             않아도 24시간 뒤에 삭제합니다.
