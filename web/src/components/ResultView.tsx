@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { call, messageOf } from "@/lib/api";
 import { formatAmount } from "@/lib/amount";
+import { type DetailsState, useDetails } from "@/lib/useDetails";
 import { saveIntent } from "@/lib/intent";
 import type { Issue, Result } from "@/lib/result";
 import { ruleText } from "@/lib/rules";
@@ -22,6 +23,7 @@ import {
 import { resultWorkbook } from "@/lib/workbook";
 import { xlsx, XLSX_TYPE } from "@/lib/xlsx";
 import { ResultAd, useCanAdvise } from "./Ad";
+import { ConsistentList, ItemList, Loading } from "./Comparisons";
 import { Chevron } from "./icons";
 import { IssueDetail } from "./IssueDetail";
 import { LoginDialog } from "./LoginDialog";
@@ -32,6 +34,8 @@ import { useRules } from "./useRules";
 import { TestNotice } from "./TestNotice";
 
 type Tab = "issues" | "matrix" | "unverifiable";
+/** 일치한 비교의 목록. 탭이 아니라 대조표나 지적사항에서 들어간다. */
+const CONSISTENT = "consistent";
 
 const TAB_NAMES: Record<Tab, string> = { issues: "지적사항", matrix: "대조표", unverifiable: "검증 불가" };
 
@@ -42,6 +46,8 @@ export interface ResultInfo {
   tag: string | null;
   /** 결과 위에 알릴 일. */
   note: string | null;
+  /** 저장한 결과의 일치와 검증 불가 목록을 읽는 주소. */
+  details?: string;
   /** 이 공시의 AI 분석을 새로 맡길 수 있는지. */
   canAnalyze: boolean;
   /** 저장하지 않는 공시 전 파일의 AI 분석을 시작한다. */
@@ -65,6 +71,8 @@ export function ResultView({ result, info }: { result: Result; info: ResultInfo 
   const [problem, setProblem] = useState("");
 
   const tab = (["matrix", "unverifiable"] as const).find((key) => key === query.get("tab")) ?? "issues";
+  const listing = query.get("list") === CONSISTENT;
+  const details = useDetails(result, info.details, listing || tab === "unverifiable");
   const issue = result.issues.find((found) => String(found.id) === query.get("issue"));
   const address = (next: Tab, id?: number) => {
     const params = new URLSearchParams();
@@ -73,6 +81,16 @@ export function ResultView({ result, info }: { result: Result; info: ResultInfo 
     return params.size ? `${path}?${params}` : path;
   };
 
+  if (listing && details.has) {
+    return (
+      <Consistent
+        details={details}
+        count={result.counts.consistent}
+        place={[info.company, reportName(result)].filter(Boolean).join(" ")}
+        back={{ name: TAB_NAMES[tab], href: address(tab) }}
+      />
+    );
+  }
   if (issue) {
     return (
       <IssueDetail
@@ -104,6 +122,17 @@ export function ResultView({ result, info }: { result: Result; info: ResultInfo 
     }
   };
   const remember = () => info.rceptNo && saveIntent({ kind: "analyze", rceptNo: info.rceptNo });
+
+  const save = async () => {
+    setProblem("");
+    try {
+      const all = await details.load();
+      const name = ["Tieout", info.company, reportName(result)].filter(Boolean).join("_");
+      download(`${name}.xlsx`, xlsx(resultWorkbook(result, { ...info, rules, details: all })));
+    } catch (error) {
+      setProblem(messageOf(error));
+    }
+  };
 
   const counts = summary(result);
   const legend = [
@@ -150,7 +179,7 @@ export function ResultView({ result, info }: { result: Result; info: ResultInfo 
             <button
               type="button"
               className="button"
-              onClick={() => download(`${["Tieout", info.company, reportName(result)].filter(Boolean).join("_")}.xlsx`, xlsx(resultWorkbook(result, { ...info, rules })))}
+              onClick={save}
             >
               결과 내려받기
             </button>
@@ -206,8 +235,16 @@ export function ResultView({ result, info }: { result: Result; info: ResultInfo 
       </div>
       <main className="wrap result-body">
         {tab === "issues" && <Issues result={result} hrefOf={(id) => address(tab, id)} />}
-        {tab === "matrix" && <Matrix result={result} hrefOf={(id) => address(tab, id)} />}
-        {tab === "unverifiable" && <Unverifiable result={result} />}
+        {tab === "matrix" && <Matrix key={result.detailsKey} result={result} details={details} hrefOf={(id) => address(tab, id)} />}
+        {tab === "unverifiable" && <Unverifiable result={result} details={details} />}
+        {tab !== "unverifiable" && details.has && counts.consistent > 0 && (
+          <Link href={`${address(tab)}${tab === "issues" ? "?" : "&"}list=${CONSISTENT}`} className="list-link">
+            <span>
+              일치 <span className="num">{counts.consistent.toLocaleString("en-US")}</span>건 전체 보기
+            </span>
+            <Chevron />
+          </Link>
+        )}
       </main>
       {asking && <LoginDialog isFile={!info.rceptNo} onLogin={remember} onClose={() => setAsking(false)} />}
     </>
@@ -293,7 +330,28 @@ function IssueRow({ issue, href }: { issue: Issue; href: string }) {
   );
 }
 
-function Unverifiable({ result }: { result: Result }) {
+function Consistent({ details, count, place, back }: { details: DetailsState; count: number; place: string; back: { name: string; href: string } }) {
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, []);
+  return (
+    <main className="wrap" style={{ paddingTop: 12, paddingBottom: 48 }}>
+      <Link href={back.href} className="back">
+        <Chevron back />
+        {back.name}
+      </Link>
+      <h1 className="page-title">
+        일치 <span className="num">{count.toLocaleString("en-US")}</span>
+      </h1>
+      <p className="muted">{place}</p>
+      {details.data ? <ConsistentList details={details.data} /> : <Loading details={details} />}
+    </main>
+  );
+}
+
+const FIRST_UNVERIFIABLE = 20;
+
+function Unverifiable({ result, details }: { result: Result; details: DetailsState }) {
   const unused = unusedRules(result);
   return (
     <div className="tape sheet">
@@ -309,10 +367,21 @@ function Unverifiable({ result }: { result: Result }) {
             <b className="num">{formatAmount(String(row.count))}</b>
             <Chevron dim />
           </summary>
-          <p>
-            {row.items.join(", ")}
-            {row.count > row.items.length && ` 외 ${row.count - row.items.length}건`}
-          </p>
+          {details.has ? (
+            details.data ? (
+              <ItemList
+                first={FIRST_UNVERIFIABLE}
+                items={details.data.items.filter((item) => item.verdict === "검증 불가" && item.rule === row.rule && item.reason === row.reason)}
+              />
+            ) : (
+              <Loading details={details} />
+            )
+          ) : (
+            <p>
+              {row.items.join(", ")}
+              {row.count > row.items.length && ` 외 ${row.count - row.items.length}건`}
+            </p>
+          )}
         </details>
       ))}
       {unused.length > 0 && (

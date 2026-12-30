@@ -8,9 +8,12 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.Size;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -89,6 +92,24 @@ class VerificationController {
     @GetMapping(value = "/api/filings/{rceptNo:\\d{14}}/result", produces = MediaType.APPLICATION_JSON_VALUE)
     String savedResult(@PathVariable String rceptNo) {
         return requests.savedResult(rceptNo).orElseThrow(VerificationController::notFound);
+    }
+
+    /** 일치와 검증 불가를 한 건씩 적은 목록. 저장한 gzip을 그대로 보내고 브라우저가 푼다. */
+    @GetMapping("/api/verifications/{id}/details")
+    ResponseEntity<byte[]> details(@PathVariable UUID id) {
+        return packed(requests.details(id));
+    }
+
+    @GetMapping("/api/filings/{rceptNo:\\d{14}}/details")
+    ResponseEntity<byte[]> savedDetails(@PathVariable String rceptNo) {
+        return packed(requests.savedDetails(rceptNo));
+    }
+
+    private static ResponseEntity<byte[]> packed(Optional<byte[]> details) {
+        return ResponseEntity.ok()
+                .contentType(MediaType.APPLICATION_JSON)
+                .header(HttpHeaders.CONTENT_ENCODING, "gzip")
+                .body(details.orElseThrow(VerificationController::notFound));
     }
 
     private static Problem notFound() {

@@ -315,7 +315,7 @@ function stepsOf(
 }
 
 /** 열 이름 "투자현황_정보보호부문 투자액(B)"에서 묶음 이름을 뗀다. */
-function ratioLabel(line: Line | undefined): string {
+export function ratioLabel(line: Line | undefined): string {
   return line?.label.split("_").at(-1) ?? "";
 }
 

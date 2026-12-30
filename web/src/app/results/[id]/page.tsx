@@ -32,6 +32,8 @@ export default function Page() {
     company: item.company ?? "",
     rceptNo: item.rceptNo,
     tag: `${dateText(item.createdAt)} 검증`,
+    // AI 분석이 끝나면 목록도 바뀐다.
+    details: `${path}/details?${running ? "code" : "final"}`,
     note,
     canAnalyze: !running && !shown.model,
     analysisFailed: Boolean(item.modelFailure),

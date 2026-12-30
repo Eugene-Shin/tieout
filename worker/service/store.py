@@ -1,5 +1,7 @@
 """대기열과 결과가 있는 PostgreSQL. 표는 API(api/src/main/resources/db/migration)가 만든다."""
 
+import gzip
+import json
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -198,8 +200,8 @@ class Store:
         counts = result["counts"]
         self._db.execute(
             "INSERT INTO verification "
-            "(id, rcept_no, engine, model, issues, errors, unverifiable, result) "
-            "VALUES (%s, %s, %s, %s, %s, %s, %s, %s) ON CONFLICT DO NOTHING",
+            "(id, rcept_no, engine, model, issues, errors, unverifiable, result, details) "
+            "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s) ON CONFLICT DO NOTHING",
             (
                 verification,
                 rcept_no,
@@ -208,7 +210,8 @@ class Store:
                 counts["issues"],
                 counts["errors"],
                 counts["unverifiable"],
-                Jsonb(result),
+                Jsonb({name: value for name, value in result.items() if name != "details"}),
+                _packed(result["details"]),
             ),
         )
         saved = self.saved(rcept_no, engine, model)
@@ -240,3 +243,9 @@ class Store:
             with cursor.copy("COPY company (corp_code, name, stock_code) FROM STDIN") as copy:
                 for row in listed:
                     copy.write_row(row)
+
+
+def _packed(details: Mapping[str, Any]) -> bytes:
+    """브라우저가 받는 그대로 저장한다."""
+    text = json.dumps(details, ensure_ascii=False, separators=(",", ":"))
+    return gzip.compress(text.encode(), mtime=0)

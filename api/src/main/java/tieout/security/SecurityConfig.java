@@ -60,6 +60,7 @@ class SecurityConfig {
                 .authorizeHttpRequests(requests -> requests
                         .requestMatchers(HttpMethod.GET, "/actuator/health", "/api/session", "/api/companies",
                                 "/api/rules", "/api/verifications/{id}", "/api/verifications/{id}/result",
+                                "/api/verifications/{id}/details", "/api/filings/{rceptNo}/details",
                                 "/api/filings/{rceptNo}", "/api/filings/{rceptNo}/result",
                                 "/.well-known/oauth-protected-resource", "/.well-known/oauth-protected-resource/mcp",
                                 // 있는 로그인 서비스이면 여기까지 오지 않는다. 없으면 404로 답한다.

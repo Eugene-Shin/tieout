@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -203,6 +204,17 @@ public class Requests {
                 .optional();
     }
 
+    /** 일치와 검증 불가의 목록. gzip으로 줄인 JSON이다. 전에 저장한 결과에는 없다. */
+    public Optional<byte[]> details(UUID id) {
+        return jdbc.sql("""
+                SELECT v.details FROM request r JOIN verification v ON v.id = r.verification_id
+                WHERE r.id = :id AND v.details IS NOT NULL
+                """)
+                .param("id", id)
+                .query(byte[].class)
+                .optional();
+    }
+
     /** 요청과 관계없이 저장된 결과. */
     public record Saved(String rceptNo, String company, String title, int issues, int errors, int unverifiable,
             String model, Instant createdAt) {
@@ -218,6 +230,11 @@ public class Requests {
 
     public Optional<String> savedResult(String rceptNo) {
         return jdbc.sql("SELECT v.result " + LATEST).param("rceptNo", rceptNo).query(String.class).optional();
+    }
+
+    public Optional<byte[]> savedDetails(String rceptNo) {
+        return jdbc.sql("SELECT v.details " + LATEST).param("rceptNo", rceptNo).query(byte[].class).list().stream()
+                .filter(Objects::nonNull).findFirst();
     }
 
     @Scheduled(cron = "0 30 4 * * *", zone = "Asia/Seoul")

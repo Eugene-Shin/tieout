@@ -3,7 +3,11 @@ package tieout.verification;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 
+import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.UUID;
+import java.util.zip.GZIPOutputStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -165,6 +169,28 @@ class VerificationApiTest {
         assertThat(mvc.get().uri("/api/rules")).hasStatusOk().bodyJson().isEqualTo("[]");
         jdbc.sql("INSERT INTO rule_catalog (rules) VALUES ('[{\"id\":\"a\"}]')").update();
         assertThat(mvc.get().uri("/api/rules")).bodyJson().extractingPath("$[0].id").isEqualTo("a");
+    }
+
+    @Test
+    void theListOfComparisonsIsSentAsItWasPacked() throws Exception {
+        UUID id = created("{\"rceptNo\":\"" + RCEPT_NO + "\"}");
+        finish(id);
+        String mine = "/api/verifications/" + id + "/details";
+        String filing = "/api/filings/" + RCEPT_NO + "/details";
+        // 전에 저장한 결과에는 목록이 없다.
+        assertThat(mvc.get().uri(mine)).hasStatus(404);
+        assertThat(mvc.get().uri(filing)).hasStatus(404);
+        ByteArrayOutputStream packed = new ByteArrayOutputStream();
+        try (GZIPOutputStream gzip = new GZIPOutputStream(packed)) {
+            gzip.write("{\"items\":[]}".getBytes(StandardCharsets.UTF_8));
+        }
+        jdbc.sql("UPDATE verification SET details = :details").param("details", packed.toByteArray()).update();
+        for (String address : List.of(mine, filing)) {
+            MvcTestResult result = mvc.get().uri(address).exchange();
+            assertThat(result).hasStatusOk().hasHeader("Content-Encoding", "gzip")
+                    .hasContentTypeCompatibleWith(MediaType.APPLICATION_JSON);
+            assertThat(result.getMvcResult().getResponse().getContentAsByteArray()).isEqualTo(packed.toByteArray());
+        }
     }
 
     private void finish(UUID id) {

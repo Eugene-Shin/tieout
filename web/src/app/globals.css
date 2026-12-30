@@ -66,7 +66,7 @@ h1, .ad-title { font-family: var(--title); font-weight: 700; }
 .link { padding: 0; border: 0; background: none; font-size: 15px; line-height: 44px; text-decoration: underline; text-underline-offset: 3px; }
 .back { display: flex; align-items: center; gap: 10px; width: fit-content; height: 44px; padding: 0; border: 0; background: none; font-size: 15px; font-weight: 650; text-decoration: none; }
 .step-button { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; background: none; }
-.tabs { display: flex; gap: 26px; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--edge); }
+.tabs { display: flex; gap: 26px; overflow-x: auto; border-bottom: 1px solid var(--edge); }
 .tab { height: 48px; padding: 0 2px; border: 0; background: none; color: var(--muted); font-size: 16px; white-space: nowrap; }
 .tab-on { color: var(--ink); font-weight: 750; box-shadow: inset 0 -3px var(--ink); }
 .tab:focus-visible { outline-offset: -3px; }
@@ -219,7 +219,7 @@ summary::-webkit-details-marker { display: none; }
 details[open] > summary .chevron { transform: rotate(90deg); }
 
 /* 대조표 */
-.filters { display: flex; gap: 8px; overflow-x: auto; margin-bottom: 16px; scrollbar-width: none; }
+.filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
 .filter { height: 40px; padding: 0 14px; border: 1px solid var(--edge); background: none; font-size: 14px; white-space: nowrap; }
 .filter-on { border-color: var(--ink); background: var(--ink); color: var(--paper); font-weight: 700; }
 .filter:focus-visible { outline-offset: -4px; }
@@ -234,8 +234,14 @@ details[open] > summary .chevron { transform: rotate(90deg); }
 .matrix .not-verified { background: repeating-linear-gradient(135deg, var(--paper) 0 5px, #b4bdc0 5px 6px); }
 .matrix .not-applied { background: #eaeeef; }
 .matrix .found { padding: 0; }
-.cell { display: flex; flex-direction: column; align-items: flex-end; justify-content: center; width: 100%; height: 45px; padding: 0 12px; font-weight: 600; line-height: 1.25; text-decoration: none; white-space: nowrap; }
+.cell { display: flex; flex-direction: column; align-items: flex-end; justify-content: center; width: 100%; min-height: 45px; height: 100%; padding: 0 12px; font-weight: 600; line-height: 1.25; text-decoration: none; white-space: nowrap; }
 .cell:hover { text-decoration: underline; }
+button.cell { border: 0; background: none; }
+button.cell-e { background: var(--error); }
+button.cell-plain:hover { box-shadow: inset 0 0 0 2px var(--edge); }
+.cell .others { font-size: 12px; font-weight: 650; }
+.not-verified .others { padding: 0 4px; background: var(--paper); }
+.under { display: none; }
 .cell small { font-size: 12px; font-weight: 650; }
 .cell-e { background: var(--error); color: #fff; }
 .cell-p { box-shadow: inset 0 0 0 2px var(--ink); }
@@ -246,6 +252,29 @@ details[open] > summary .chevron { transform: rotate(90deg); }
 .key { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin-top: 14px; color: var(--muted); font-size: 13px; }
 .key-box { display: inline-flex; align-items: center; gap: 6px; }
 .key-box i { width: 20px; height: 14px; border: 1px solid var(--muted); background: #eaeeef; }
+
+.list-link { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 22px; padding: 14px 18px; border: 1.5px solid var(--ink); font-size: 16px; font-weight: 650; text-decoration: none; }
+.list-link:hover { background: #f3f6f6; }
+
+/* 일치하거나 검증하지 못한 비교 */
+.item-detail summary, .cell-issue { display: grid; grid-template-columns: minmax(0, 1fr) auto 14px; gap: 4px 14px; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--line); font-size: 15px; list-style: none; text-decoration: none; word-break: keep-all; overflow-wrap: anywhere; cursor: pointer; }
+.item-detail summary:hover, .cell-issue:hover { background: #f3f6f6; }
+.item-detail summary small, .cell-issue small { display: block; color: var(--muted); font-size: 13px; }
+.reason .item-detail { padding-left: 16px; }
+.cell-issue { grid-template-columns: auto minmax(0, 1fr) 14px; }
+.reason .item-body p, .item-body p { padding: 10px 0 2px; border: 0; color: inherit; font-size: 14px; word-break: keep-all; }
+.reason .item-body .item-note, .item-body .item-note { padding: 6px 0 0; color: var(--muted); font-size: 13px; }
+.item-body { padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+.item-body .lines { font-size: 14px; }
+.item-body .lines small { display: block; color: var(--muted); font-size: 13px; font-weight: 400; }
+.item-body .lines .marked td:first-of-type { text-decoration: none; }
+.more { display: block; width: 100%; height: 48px; margin-top: 12px; border: 1px solid var(--edge); background: none; font-size: 15px; font-weight: 650; }
+.cell-dialog { max-width: 640px; max-height: min(80dvh, 720px); padding: 20px 24px 24px; overflow-y: auto; }
+.cell-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.cell-head h2 { padding-top: 6px; }
+.cell-head h2 span { margin-left: 6px; color: var(--muted); font-size: 16px; font-weight: 500; }
+.cell-head .step-button { flex: none; margin-right: -12px; }
+.dialog .cell-body p { margin: 0; }
 
 /* 지적 상세 */
 .detail-nav { display: flex; align-items: center; gap: 6px; }
@@ -365,7 +394,7 @@ a.item:hover { background: #f3f6f6; }
 .confirm div { display: flex; gap: 10px; }
 
 @media (max-width: 940px) {
-  .long, .cell small, .cell .num { display: none; }
+  .long, .cell small:not(.others, .ai-cell), .cell .num { display: none; }
   .short { display: inline; font-size: 13px; }
   .cell { align-items: center; padding: 0; }
   .matrix :is(th, td):not(:first-child, .amount) { text-align: center; }
@@ -382,8 +411,11 @@ a.item:hover { background: #f3f6f6; }
   .matrix :is(th, td) { height: 44px; padding: 0 6px; }
   .matrix thead th { font-size: 13px; }
   .matrix .amount { display: none; }
+  .matrix tr > :first-child { width: 96px; }
+  .matrix .under { display: block; color: var(--muted); font-size: 12px; line-height: 16px; white-space: nowrap; }
+  .matrix tbody th { padding-block: 5px; }
   .matrix .found { padding: 0; }
-  .cell { height: 43px; }
+  .cell { min-height: 43px; }
   .result-actions { width: 100%; }
   .result-actions > * { flex: 1; }
   .calc-row .num { font-size: 20px; }
