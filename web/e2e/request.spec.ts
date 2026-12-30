@@ -125,23 +125,31 @@ test("외부 모델을 쓰는 동안 공시 내용이 어디로 전송되는지 
   api.session({ ...MEMBER, modelProvider: "Google" });
   await page.goto("/");
   await expect(page.getByText("테스트 중인 서비스입니다.")).toBeVisible();
-  await expect(page.getByText(/외부\(Google\)로 전송/)).toBeVisible();
+  await expect(page.getByText(/AI 분석 수행 시 .+외부\(Google\)로 전송.+공시 전 파일은 Google에 전송하지 않습니다\./)).toBeVisible();
+  api.session({ ...MEMBER, modelProvider: "Google", draftAnalysis: true });
+  await page.goto("/");
   await page.getByRole("button", { name: "여러 건" }).click();
-  await expect(page.getByText(/외부\(Google\)로 전송/)).toBeVisible();
+  await expect(page.getByText(/공시 전 파일은 따로 동의할 때만 Google에 전송합니다\./)).toBeVisible();
   api.session(MEMBER);
   await page.goto("/");
   await expect(page.getByRole("button", { name: "검증하기" })).toBeVisible();
   await expect(page.getByText("테스트 중인 서비스입니다.")).toHaveCount(0);
 });
 
+/** 약관과 처리방침에서 제목이 아닌데 굵게 보이는 글. */
+const boldBody = (page: Page) =>
+  page.locator(".terms :not(h1, h2, h3)").evaluateAll((all) => all.filter((one) => Number(getComputedStyle(one).fontWeight) > 400).map((one) => one.textContent));
+
 test("화면 아래에서 이용약관과 개인정보 처리방침을 연다", async ({ page, api }) => {
   api.session({ ...ANONYMOUS, modelProvider: "Google" });
   await page.goto("/");
   await page.getByRole("link", { name: "이용약관" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("이용약관");
-  await expect(page.getByText("서비스는 만 18세 이상만 이용할 수 있습니다. 유럽경제지역")).toBeVisible();
+  await expect(page.getByText("서비스는 만 18세 이상인 자만 이용할 수 있습니다. 유럽경제지역")).toBeVisible();
+  expect(await boldBody(page)).toEqual([]);
   await page.getByRole("link", { name: "개인정보 처리방침" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("개인정보 처리방침");
+  expect(await boldBody(page)).toEqual([]);
   await expect(page.getByRole("contentinfo").getByRole("link", { name: "tieout.help@gmail.com" })).toHaveAttribute("href", "mailto:tieout.help@gmail.com");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });

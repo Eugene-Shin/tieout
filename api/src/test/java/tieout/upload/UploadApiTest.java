@@ -75,7 +75,7 @@ class UploadApiTest {
     @Test
     void theAnalysisIsClosedUnlessItIsTurnedOn() {
         assertThat(mvc.post().uri("/api/analyses").multipart().with(csrf())
-                .file(new MockMultipartFile("file", "a.zip", null, new byte[] {1})).param("consent", "2026-12-29")
+                .file(new MockMultipartFile("file", "a.zip", null, new byte[] {1})).param("consent", "2026-12-30")
                 .with(authentication(new AccountAuthentication(UUID.randomUUID())))).hasStatus(404);
     }
 

@@ -401,11 +401,16 @@ a.item:hover { background: #f3f6f6; }
 .terms h3 { margin: 24px 0 0; font-size: 17px; }
 .terms :is(ol, ul) { margin: 8px 0 0; padding-left: 22px; line-height: 1.7; word-break: keep-all; }
 .terms li + li { margin-top: 6px; }
-.terms ol ol { list-style: hangul; }
+/* 항은 ①, 호는 1.로 적는다. */
+@counter-style clause { system: fixed; symbols: ① ② ③ ④ ⑤ ⑥ ⑦ ⑧ ⑨ ⑩ ⑪ ⑫ ⑬ ⑭ ⑮; suffix: " "; }
+.terms ol { list-style: clause; }
+.terms ol ol { list-style: decimal; }
 .legal-table { margin-top: 12px; overflow-x: auto; }
 .legal-table table { width: 100%; border-collapse: collapse; font-size: 14px; line-height: 1.55; word-break: keep-all; }
 .legal-table :is(th, td) { min-width: 96px; padding: 9px 10px; border: 1px solid var(--line); text-align: left; vertical-align: top; }
 .legal-table thead th { background: var(--ai-pale); }
+/* 약관과 처리방침의 본문에는 굵은 글씨를 쓰지 않는다. 제목만 굵다. */
+.terms th { font-weight: 400; }
 .bottom { margin-top: 24px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }
 .bottom .wrap { display: flex; flex-wrap: wrap; gap: 6px 18px; padding-block: 18px 28px; }
 .test-notice { margin: 4px 0 0; padding: 12px 14px; border: 1.5px dashed var(--ink); font-size: 14px; line-height: 1.6; word-break: keep-all; }
