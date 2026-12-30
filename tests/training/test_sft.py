@@ -14,7 +14,7 @@ from tests.training.test_sample import answer, task
 from training.problem import save_problems
 from training.roles import Role, Task
 from training.sample import record
-from training.sft import balance, choose, load_config
+from training.sft import balance, choose, fit, keep_checkpoints, load_config
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -89,6 +89,34 @@ def test_balance_none_is_read_from_the_config(tmp_path: Path) -> None:
     config = tmp_path / "sft.yaml"
     config.write_text("model: m\noutput_dir: o\nlora: {}\nsft: {}\nbalance_none: true\n", "utf-8")
     assert load_config(config).balance_none
+
+
+def test_examples_longer_than_the_limit_are_left_out_not_cut() -> None:
+    """끝을 자르면 답이 빠진 생각만 배운다. 넘치는 예시는 통째로 빼고 수를 센다."""
+    data = [
+        {"input_ids": [1, 2, 3], "completion_mask": [0, 1, 1]},
+        {"input_ids": [1, 2, 3, 4, 5, 6], "completion_mask": [0, 1, 1, 1, 1, 1]},
+        {"input_ids": [1, 2, 3, 4, 5], "completion_mask": [0, 1, 1, 1, 1]},
+    ]
+    kept, dropped = fit(data, 5)
+    assert kept == [data[0], data[2]]
+    assert dropped == 1
+    assert fit(data, None) == (data, 0)
+
+
+def test_checkpoints_of_other_examples_are_set_aside(tmp_path: Path) -> None:
+    """예시 묶음이 바뀌면 이어 하지 않는다. 순서가 달라 이미 본 예시를 다시 보거나 건너뛴다."""
+    picked = {"examples": 3, "problems": 3, "tokens": 30, "too_long": 0}
+    (tmp_path / "checkpoint-20").mkdir()
+    assert keep_checkpoints(tmp_path, picked)
+    (tmp_path / "examples.json").write_text(json.dumps(picked), encoding="utf-8")
+    assert keep_checkpoints(tmp_path, picked)
+    assert (tmp_path / "checkpoint-20").is_dir()
+    old = {"examples": 4, "problems": 4, "tokens": 40}
+    (tmp_path / "examples.json").write_text(json.dumps(old), encoding="utf-8")
+    assert not keep_checkpoints(tmp_path, picked)
+    assert not (tmp_path / "checkpoint-20").exists()
+    assert (tmp_path / "stale-checkpoint-20").is_dir()
 
 
 needs_trl = pytest.mark.skipif(find_spec("trl") is None, reason="학습 도구가 없다")
