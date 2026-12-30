@@ -3,6 +3,7 @@ package tieout.account;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
@@ -29,6 +30,8 @@ import tieout.usage.AccountUsage;
 import tieout.usage.ModelBudget;
 import tieout.usage.Usage;
 import tieout.usage.VisitorUsage;
+import tieout.visit.Uses;
+import tieout.visit.Uses.Use;
 
 @RestController
 class AccountController {
@@ -50,6 +53,7 @@ class AccountController {
     private final Consents consents;
     private final Notices notices;
     private final Operators operators;
+    private final Uses uses;
     private final FindByIndexNameSessionRepository<? extends Session> sessions;
 
     AccountController(Accounts accounts, LoginSettings settings, LoginHandler handler, Unlinker unlinker,
@@ -57,7 +61,8 @@ class AccountController {
             @Value("${tieout.draft-analysis}") boolean draftAnalysis,
             @Value("${tieout.apps}") boolean appsOpen, @Value("${tieout.server-location}") String location,
             Connections connections, Drafts drafts, Asker asker, Consents consents,
-            Notices notices, Operators operators, FindByIndexNameSessionRepository<? extends Session> sessions) {
+            Notices notices, Operators operators, Uses uses,
+            FindByIndexNameSessionRepository<? extends Session> sessions) {
         this.accounts = accounts;
         this.settings = settings;
         this.handler = handler;
@@ -75,6 +80,7 @@ class AccountController {
         this.consents = consents;
         this.notices = notices;
         this.operators = operators;
+        this.uses = uses;
         this.sessions = sessions;
     }
 
@@ -128,7 +134,9 @@ class AccountController {
         consents.check(Consents.Kind.TERMS, terms);
         Identity identity = LoginAttempt.pending(request).orElseThrow(() -> new Problem(HttpStatus.CONFLICT,
                 "로그인한 지 오래되어 계정을 만들지 못했습니다. 다시 로그인해 주세요."));
-        UUID account = accounts.create(identity).or(() -> accounts.find(identity)).orElseThrow();
+        Optional<UUID> made = accounts.create(identity);
+        made.ifPresent(account -> uses.add(account, Use.SIGN_UP, 1));
+        UUID account = made.or(() -> accounts.find(identity)).orElseThrow();
         LoginAttempt.clearPending(request);
         request.changeSessionId();
         handler.signIn(request, response, account);

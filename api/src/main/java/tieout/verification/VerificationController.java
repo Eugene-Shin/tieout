@@ -28,6 +28,8 @@ import tieout.verification.Requests.Page;
 import tieout.verification.Requests.Request;
 import tieout.verification.Requests.Saved;
 import tieout.verification.Requests.Status;
+import tieout.visit.Uses;
+import tieout.visit.Uses.Use;
 
 @RestController
 class VerificationController {
@@ -35,11 +37,14 @@ class VerificationController {
     private final VerificationService service;
     private final Requests requests;
     private final VisitorUsage usage;
+    private final Uses uses;
 
-    VerificationController(VerificationService service, Requests requests, VisitorUsage usage) {
+    VerificationController(VerificationService service, Requests requests, VisitorUsage usage,
+            Uses uses) {
         this.service = service;
         this.requests = requests;
         this.usage = usage;
+        this.uses = uses;
     }
 
     record Created(UUID id) {
@@ -52,16 +57,21 @@ class VerificationController {
     @ResponseStatus(HttpStatus.ACCEPTED)
     Created request(@AuthenticationPrincipal UUID account, @Valid @RequestBody Target target,
             HttpServletRequest request, HttpServletResponse response) {
-        return new Created(account == null
+        UUID id = account == null
                 ? service.requestAsVisitor(target, () -> usage.take(request, response))
-                : service.request(account, target));
+                : service.request(account, target);
+        uses.verified(request, account, Use.VERIFY, 1, target.wantsModel());
+        return new Created(id);
     }
 
     /** 여러 건을 한 번에 넣는다. 회사를 찾지 못한 줄도 까닭과 함께 목록에 남는다. */
     @PostMapping("/api/verifications/batch")
     @ResponseStatus(HttpStatus.ACCEPTED)
-    void requestAll(@AuthenticationPrincipal UUID account, @Valid @RequestBody Batch batch) {
+    void requestAll(@AuthenticationPrincipal UUID account, @Valid @RequestBody Batch batch,
+            HttpServletRequest request) {
         service.requestAll(account, batch.targets());
+        uses.verified(request, account, Use.BATCH, batch.targets().size(),
+                batch.targets().stream().anyMatch(Target::wantsModel));
     }
 
     /** 내가 요청한 검증. 새것부터. */

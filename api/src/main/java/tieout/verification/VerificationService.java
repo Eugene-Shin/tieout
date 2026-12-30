@@ -17,6 +17,8 @@ import tieout.company.Companies.Match;
 import tieout.usage.AccountUsage;
 import tieout.usage.ModelBudget;
 import tieout.usage.Usage;
+import tieout.visit.Uses;
+import tieout.visit.Uses.Use;
 
 @Service
 public class VerificationService {
@@ -26,14 +28,16 @@ public class VerificationService {
     private final AccountUsage usage;
     private final ModelBudget budget;
     private final Limits limits;
+    private final Uses uses;
 
     VerificationService(Requests requests, Companies companies, AccountUsage usage, ModelBudget budget,
-            Limits limits) {
+            Limits limits, Uses uses) {
         this.requests = requests;
         this.companies = companies;
         this.usage = usage;
         this.budget = budget;
         this.limits = limits;
+        this.uses = uses;
     }
 
     /** take는 하루 한도에서 하나를 쓴다. 받을 수 없는 요청은 세지 않으려고 마지막에 부른다. */
@@ -92,8 +96,12 @@ public class VerificationService {
             return "지금은 AI 분석을 이용할 수 없습니다. 현재는 규칙과 계산으로 검증한 결과만 표시됩니다.";
         }
         Usage left = usage.model(account);
-        return left.left() > 0 ? null
-                : "오늘 이용할 수 있는 AI 분석 " + left.limit() + "건을 모두 썼습니다. 현재는 규칙과 계산으로 검증한 결과만 표시됩니다.";
+        if (left.left() > 0) {
+            return null;
+        }
+        // 검증은 받으므로 거절한 요청(LimitWatch)에는 들어가지 않는다.
+        uses.add(account, Use.LIMIT, 1);
+        return "오늘 이용할 수 있는 AI 분석 " + left.limit() + "건을 모두 썼습니다. 현재는 규칙과 계산으로 검증한 결과만 표시됩니다.";
     }
 
     private void checkCapacity(int adding) {

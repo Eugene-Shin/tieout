@@ -5,6 +5,7 @@ import { type ClipboardEvent, type FormEvent, useEffect, useId, useRef, useState
 import { call, type Company, type Match, messageOf, type Target } from "@/lib/api";
 import { saveIntent, takeIntent } from "@/lib/intent";
 import { keepRegistered } from "@/lib/registered";
+import { reportUse } from "@/lib/uses";
 import { CompanyInput } from "./CompanyInput";
 import { Cross, Plus } from "./icons";
 import { type Mode, Modes, usePeriod } from "./RequestFields";
@@ -253,6 +254,7 @@ export function RequestForm({ thisYear }: { thisYear: number }) {
                               type="button"
                               onClick={() => {
                                 write(line, company.name, company);
+                                reportUse("SUGGESTION");
                                 wanted.current = line.key;
                               }}
                             >

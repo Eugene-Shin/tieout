@@ -1,5 +1,6 @@
 package tieout.upload;
 
+import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -28,6 +29,8 @@ import tieout.Problem;
 import tieout.account.Consents;
 import tieout.usage.AccountUsage;
 import tieout.usage.ModelBudget;
+import tieout.visit.Uses;
+import tieout.visit.Uses.Use;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -46,16 +49,18 @@ class AnalysisController {
     private final AccountUsage accounts;
     private final ModelBudget budget;
     private final Consents consents;
+    private final Uses uses;
     private final JsonMapper json;
     private final boolean isOpen;
 
     AnalysisController(Reader reader, Asker asker, AccountUsage accounts, ModelBudget budget,
-            Consents consents, JsonMapper json, @Value("${tieout.draft-analysis}") boolean isOpen) {
+            Consents consents, Uses uses, JsonMapper json, @Value("${tieout.draft-analysis}") boolean isOpen) {
         this.reader = reader;
         this.asker = asker;
         this.accounts = accounts;
         this.budget = budget;
         this.consents = consents;
+        this.uses = uses;
         this.json = json;
         this.isOpen = isOpen;
     }
@@ -70,14 +75,16 @@ class AnalysisController {
      */
     @PostMapping(value = "/api/analyses", produces = MediaType.APPLICATION_JSON_VALUE)
     String analyze(@AuthenticationPrincipal UUID account, @RequestParam("file") List<MultipartFile> files,
-            @RequestParam(required = false) String consent) {
+            @RequestParam(required = false) String consent, HttpServletRequest request) {
         checkOpen();
         consents.check(Consents.Kind.FILE_ANALYSIS, consent);
         UploadController.check(files);
         String file = digest(files);
         JsonNode current = asker.current(account).orElse(null);
         if (current == null) {
-            return begin(account, files, file);
+            String begun = begin(account, files, file);
+            uses.analyzed(request, account, Use.FILE_AI, 1);
+            return begun;
         }
         if (!isSame(current, file)) {
             throw new Problem(HttpStatus.CONFLICT, "다른 파일을 AI로 분석하고 있습니다. 그만둔 뒤에 다시 시도해 주세요.");
