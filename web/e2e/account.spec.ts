@@ -232,7 +232,7 @@ test("앱 연결을 열지 않았으면 계정 화면에 보이지 않는다", a
   api.session({ ...MEMBER, appsOpen: false }).on("GET /api/account/apps", () => []);
   await page.goto("/account");
   await expect(page.getByText("오늘 남은 이용량")).toBeVisible();
-  await expect(page.getByText("외부 AI 연결", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("main").getByText("외부 AI 연결", { exact: true })).toHaveCount(0);
   await expect(page.getByText("/mcp")).toHaveCount(0);
 });
 

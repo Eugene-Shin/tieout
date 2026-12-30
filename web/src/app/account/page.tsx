@@ -135,6 +135,7 @@ export default function Page() {
             <p className="app-address">
               MCP를 지원하는 외부 AI 서비스(Claude, ChatGPT 등)에 아래 주소를 추가하면 대화에서 공시를 검증할 수 있습니다.
               <code>{location.origin}/mcp</code>
+              <Link href="/external-ai">연결 방법 보기</Link>
             </p>
           )}
           <h2 className="setting-title">계정 번호</h2>

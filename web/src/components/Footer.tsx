@@ -6,6 +6,7 @@ export function Footer() {
     <footer className="bottom">
       <div className="wrap">
         <Link href="/notices">공지사항</Link>
+        <Link href="/external-ai">외부 AI 연결</Link>
         <Link href="/terms">이용약관</Link>
         <Link href="/privacy">
           <b>개인정보 처리방침</b>

@@ -471,6 +471,8 @@ a.item:hover { background: #f3f6f6; }
 @counter-style clause { system: fixed; symbols: ① ② ③ ④ ⑤ ⑥ ⑦ ⑧ ⑨ ⑩ ⑪ ⑫ ⑬ ⑭ ⑮; suffix: " "; }
 .terms ol { list-style: clause; }
 .terms ol ol { list-style: decimal; }
+.guide ol { list-style: decimal; }
+.guide code { font-weight: 600; overflow-wrap: anywhere; user-select: all; }
 .legal-table { margin-top: 12px; overflow-x: auto; }
 .legal-table table { width: 100%; border-collapse: collapse; font-size: 14px; line-height: 1.55; word-break: keep-all; }
 .legal-table :is(th, td) { min-width: 96px; padding: 9px 10px; border: 1px solid var(--line); text-align: left; vertical-align: top; }

@@ -23,7 +23,7 @@ class Visits {
 
     private static final String OTHER = "그 밖";
     private static final Set<String> SCREENS = Set.of("/", "/example", "/list", "/results", "/filings", "/file",
-            "/rules", "/notices", "/login", "/account", "/connect", "/terms", "/privacy");
+            "/rules", "/external-ai", "/notices", "/login", "/account", "/connect", "/terms", "/privacy");
     private static final Pattern PROGRAM = Pattern.compile("bot|crawl|spider|headless|lighthouse",
             Pattern.CASE_INSENSITIVE);
     private static final Pattern PHONE = Pattern.compile("Mobi|Android|iPhone|iPad");
