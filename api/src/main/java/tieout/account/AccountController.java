@@ -134,6 +134,9 @@ class AccountController {
 
     @DeleteMapping("/api/account")
     Unlinked delete(@AuthenticationPrincipal UUID account) {
+        if (ReviewLogin.ACCOUNT.equals(account)) {
+            throw new Problem(HttpStatus.FORBIDDEN, "심사용 계정은 삭제할 수 없습니다.");
+        }
         List<Accounts.Removed> removed = exits.delete(account);
         asker.forgetAll(account);
         return new Unlinked(unlinker.unlink(removed));

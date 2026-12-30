@@ -37,12 +37,21 @@ record LoginAttempt(String next, boolean connect, UUID account) implements Seria
 
     static void start(HttpServletRequest request) {
         String next = request.getParameter("next");
-        UUID account = SecurityContextHolder.getContext().getAuthentication() instanceof AccountAuthentication current
-                ? current.getPrincipal()
-                : null;
+        UUID account = signedIn();
         request.getSession().setAttribute(KEY, new LoginAttempt(
                 next != null && PATH.matcher(next).matches() ? next : HOME,
                 request.getParameterMap().containsKey("connect"), account));
+    }
+
+    /** 지금 심사용 계정으로 들어와 있는지. */
+    static boolean isReviewer() {
+        return ReviewLogin.ACCOUNT.equals(signedIn());
+    }
+
+    private static UUID signedIn() {
+        return SecurityContextHolder.getContext().getAuthentication() instanceof AccountAuthentication current
+                ? current.getPrincipal()
+                : null;
     }
 
     static LoginAttempt finish(HttpServletRequest request) {

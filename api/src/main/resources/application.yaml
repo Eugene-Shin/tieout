@@ -65,6 +65,8 @@ tieout:
   countries: ${TIEOUT_COUNTRIES:}
   # 운영 화면의 인증번호를 만드는 열쇠(base32). 비어 있으면 운영 화면을 열지 않는다.
   operator-key: ${TIEOUT_OPERATOR_KEY:}
+  # 커넥터 심사용 비밀번호의 SHA-256(16진수). 비어 있으면 심사용 로그인을 열지 않는다. 심사할 때만 넣는다.
+  review-hash: ${TIEOUT_REVIEW_HASH:}
   # 상장사 목록을 메모리에 두는 시간. 워커는 하루에 한 번 목록을 새로 받는다.
   companies-kept: 10m
   # 하루 한도. 하루는 한국 시각 0시에 바뀐다.

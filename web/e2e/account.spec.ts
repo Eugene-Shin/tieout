@@ -251,3 +251,25 @@ test("로그인하면 머리글의 사람 아이콘으로 계정 화면을 연�
   await expect(page).toHaveURL(/\/account$/);
   await expect(link).toHaveAttribute("aria-current", "page");
 });
+
+test("심사용 로그인은 닫혀 있으면 없는 화면이고, 열려 있으면 비밀번호로 들어간다", async ({ page, api }) => {
+  api.session(ANONYMOUS).on("GET /api/review", () => problem(404, "화면을 찾을 수 없습니다."));
+  await page.goto("/login/review");
+  await expect(page.getByText("화면을 찾을 수 없습니다.")).toBeVisible();
+  await expect(page.getByLabel("Password")).toHaveCount(0);
+
+  api
+    .on("GET /api/review", () => undefined)
+    .on("POST /api/review", (request) => {
+      if (request.postDataJSON().password !== "right") return problem(401, "The password is not correct.");
+      api.session({ ...MEMBER, logins: [] });
+    })
+    .on("GET /api/verifications", () => ({ items: [], total: 0, size: 20 }));
+  await page.reload();
+  await page.getByLabel("Password").fill("wrong");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "not correct" })).toBeVisible();
+  await page.getByLabel("Password").fill("right");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page).toHaveURL(/\/list/);
+});

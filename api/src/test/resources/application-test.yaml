@@ -8,6 +8,8 @@ tieout:
   apps: true
   # RFC 6238의 예시 열쇠.
   operator-key: GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ
+  # ReviewLoginTest의 비밀번호.
+  review-hash: c4bbcb1fbec99d65bf59d85c8cb62ee2db963f0fe106f483d9afa73bd4e39a8a
   companies-kept: 0s
   anonymous-daily: 1000
   address-daily: 1000

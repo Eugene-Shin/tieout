@@ -52,7 +52,8 @@ if [ "${2:-}" != all ]; then
     # 로그인을 바꿔 연결한 계정은 남기고 새 로그인을 이어 준다.
     echo 'INSERT INTO login (provider, subject, account_id) SELECT * FROM kept WHERE account_id IN (SELECT id FROM account)'
     echo 'ON CONFLICT DO NOTHING;'
-    echo 'WITH gone AS (DELETE FROM account WHERE id NOT IN (SELECT account_id FROM kept) RETURNING 1)'
+    # 심사용 계정(ReviewLogin.java)은 연결된 로그인이 없어 목록에 없다. 지우지 않는다.
+    echo "WITH gone AS (DELETE FROM account WHERE id NOT IN (SELECT account_id FROM kept) AND id <> '5e71e700-0000-4000-8000-000000000001' RETURNING 1)"
     echo "SELECT '지금 DB에 없어 지운 계정: ' || count(*) FROM gone;"
   } | sql -At -d tieout_restore
 fi
