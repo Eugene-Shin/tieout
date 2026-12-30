@@ -113,7 +113,7 @@ public class Drafts {
     synchronized void finish(UUID id, String result) {
         // 그사이 연결을 해제했거나 계정을 지웠으면 남기지 않는다.
         drafts.computeIfPresent(id, (key, draft) -> draft.with(clock.instant().plus(RESULT_KEPT), State.DONE,
-                draft.detailed(), draft.detailed() ? result : brief(result), null));
+                draft.detailed(), draft.detailed() ? withoutDetails(result) : brief(result), null));
         while (kept() > MAX_KEPT) {
             drafts.values().stream().filter(draft -> draft.result() != null)
                     .min(Comparator.comparing(Draft::expires))
@@ -143,6 +143,13 @@ public class Drafts {
     private long kept() {
         return drafts.values().stream().filter(draft -> draft.result() != null)
                 .mapToLong(draft -> draft.result().length()).sum();
+    }
+
+    /** 일치와 검증 불가의 목록은 앱에 넘기지 않는 큰 값이라 보관하지 않는다. */
+    private String withoutDetails(String result) {
+        ObjectNode kept = (ObjectNode) json.readTree(result);
+        kept.remove("details");
+        return kept.toString();
     }
 
     /** 지적사항과 검증 불가의 수, 지적사항의 종류. 회사, 계정 이름, 금액, 위치는 넣지 않는다. */

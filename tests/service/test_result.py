@@ -124,11 +124,25 @@ def test_a_match_made_by_the_model_is_told(tmp_path: Path) -> None:
     assert asked["counts"]["issues"] == plain["counts"]["issues"]
     assert asked["counts"]["consistent"] > plain["counts"]["consistent"]
     assert plain["matched"] == []
+    # 짝을 찾지 못했어도 다른 비교에서 읽은 금액과 위치를 적는다.
+    (unmatched,) = [
+        i for i in plain["details"]["items"] if i["reason"].startswith("감사보고서에서 같은")
+    ]
+    (amount,) = unmatched["amounts"]
+    assert (amount["period"], amount["value"]) == ("2025-12-31", "3000")
+    assert amount["file"].endswith(".xbrl")
+    (item,) = [i for i in asked["details"]["items"] if "link" in i and i["period"] == "2025-12-31"]
+    assert (item["link"], item["verdict"]) == (TRADE[0], "일치")
     (matched,) = asked["matched"]
     assert (matched["account"], matched["target"]) == (RECEIVABLE[0], TRADE[0])
     assert (matched["rule"], matched["scope"]) == ("audited-statement-amount", "별도")
     (shown,) = asked["matrix"]["rows"]
-    assert shown["cells"]["audited"] == {"verdict": "일치", "issue": None, "linked": True}
+    assert shown["cells"]["audited"] == {
+        "verdict": "일치",
+        "issue": None,
+        "linked": True,
+        "others": 0,
+    }
 
 
 def test_an_account_linked_to_a_note_is_shown_with_the_name_in_the_note(tmp_path: Path) -> None:
@@ -192,7 +206,12 @@ def test_the_matrix_shows_main_accounts_and_every_account_with_an_issue(tmp_path
     rows = {row["account"]: row for row in matrix["rows"]}
     assert set(rows) == {"자산총계", "기타"}
     assert rows["자산총계"]["amount"] == "30000000"
-    assert rows["자산총계"]["cells"]["sum"] == {"verdict": "일치", "issue": None, "linked": False}
+    assert rows["자산총계"]["cells"]["sum"] == {
+        "verdict": "일치",
+        "issue": None,
+        "linked": False,
+        "others": 0,
+    }
     assert rows["기타"]["cells"]["sum"]["issue"] == 1
 
 
@@ -204,3 +223,55 @@ def test_labels_lose_only_note_numbers_and_units() -> None:
     assert clean_label("매출채권 (주4,5,7) ") == "매출채권"
     assert clean_label("계속영업주당이익(손실) (단위 : 원)") == "계속영업주당이익(손실)"
     assert clean_label("영업이익(손실)") == "영업이익(손실)"
+
+
+def test_every_comparison_that_is_not_an_issue_is_listed(tmp_path: Path) -> None:
+    result = export(filing(tmp_path))
+    items = result["details"]["items"]
+    assert len(items) == result["counts"]["consistent"] + result["counts"]["unverifiable"]
+    assert result["detailsKey"] == result["details"]["key"]
+    matched = next(item for item in items if item["verdict"] == "일치")
+    assert (matched["reported"], matched["period"]) == (matched["computed"], "2024-12-31")
+    assert all(line["file"] and line["line"] for line in matched["lines"])
+    # 비어 있는 값은 적지 않는다. 수천 건이라 크기가 크게 준다.
+    assert "noteTable" not in matched
+
+
+def test_a_cell_of_the_matrix_leads_to_everything_compared_there(tmp_path: Path) -> None:
+    source = body(tmp_path, [CASH, RECEIVABLE], [CASH, TRADE])
+    result = to_json(verify_filing(filing(tmp_path), source, Trace()), RULES)
+    details = result["details"]
+    rows = result["matrix"]["rows"]
+    assert len(rows) == len(details["cells"])
+    for row, cells in zip(rows, details["cells"], strict=True):
+        assert row["cells"].keys() == cells.keys()
+        for column, cell in row["cells"].items():
+            verdicts = {details["items"][place]["verdict"] for place in cells[column]["items"]}
+            assert cell["issue"] in (cells[column]["issues"] or [None])
+            assert cell["issue"] or cell["verdict"] in verdicts
+
+
+def test_a_cell_counts_the_other_reasons(tmp_path: Path) -> None:
+    # 자산은 세 계산식의 합계다. 어긋난 둘은 한 지적으로 모이고, 하나는 세부 항목이 없다.
+    assets = "ifrs-full_Assets"
+    roles = [f"http://example.com/role/D21000{n}" for n in (0, 1, 2)]
+    spec = ReportSpec(
+        [
+            FactSpec(assets, "1000", "0"),
+            FactSpec("entity00000001_A", "700", "0"),
+            FactSpec("entity00000001_C", "600", "0"),
+        ],
+        [
+            RelationSpec(assets, {"entity00000001_A": "1"}, roles[0]),
+            RelationSpec(assets, {"entity00000001_B": "1"}, roles[1]),
+            RelationSpec(assets, {"entity00000001_C": "1"}, roles[2]),
+        ],
+        roles={role: "[D210000] 재무상태표 - 연결 | Statement" for role in roles},
+    )
+    result = export(build(tmp_path / "r.zip", spec))
+    (row,) = result["matrix"]["rows"]
+    assert row["cells"]["sum"]["verdict"] in ("오류", "불일치 가능성")
+    assert row["cells"]["sum"]["others"] == 1
+    cell = result["details"]["cells"][0]["sum"]
+    assert (len(cell["issues"]), len(cell["items"])) == (1, 1)
+    assert result["details"]["items"][cell["items"][0]]["missing"] == ["entity00000001_B"]

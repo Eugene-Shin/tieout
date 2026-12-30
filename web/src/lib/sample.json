@@ -791,19 +791,23 @@
     "cells": {
      "cross": {
       "verdict": "불일치 가능성",
-      "issue": 6
+      "issue": 6,
+      "others": 0
      },
      "audited": {
       "verdict": "일치",
-      "issue": null
+      "issue": null,
+      "others": 0
      },
      "note": {
       "verdict": "검증 불가",
-      "issue": null
+      "issue": null,
+      "others": 0
      },
      "xbrl": {
       "verdict": "일치",
-      "issue": null
+      "issue": null,
+      "others": 0
      }
     }
    },
@@ -813,15 +817,18 @@
     "cells": {
      "audited": {
       "verdict": "일치",
-      "issue": null
+      "issue": null,
+      "others": 0
      },
      "note": {
       "verdict": "일치",
-      "issue": null
+      "issue": null,
+      "others": 0
      },
      "xbrl": {
       "verdict": "일치",
-      "issue": null
+      "issue": null,
+      "others": 0
      }
     }
    },
@@ -831,15 +838,18 @@
     "cells": {
      "audited": {
       "verdict": "일치",
-      "issue": null
+      "issue": null,
+      "others": 0
      },
      "note": {
       "verdict": "일치",
-      "issue": null
+      "issue": null,
+      "others": 0
      },
      "xbrl": {
       "verdict": "일치",
-      "issue": null
+      "issue": null,
+      "others": 0
      }
     }
    },
@@ -849,15 +859,18 @@
     "cells": {
      "audited": {
       "verdict": "검토 필요",
-      "issue": 7
+      "issue": 7,
+      "others": 0
      },
      "note": {
       "verdict": "검증 불가",
-      "issue": null
+      "issue": null,
+      "others": 0
      },
      "xbrl": {
       "verdict": "일치",
-      "issue": null
+      "issue": null,
+      "others": 0
      }
     }
    },
@@ -867,15 +880,18 @@
     "cells": {
      "sum": {
       "verdict": "일치",
-      "issue": null
+      "issue": null,
+      "others": 0
      },
      "audited": {
       "verdict": "일치",
-      "issue": null
+      "issue": null,
+      "others": 0
      },
      "xbrl": {
       "verdict": "일치",
-      "issue": null
+      "issue": null,
+      "others": 0
      }
     }
    },
@@ -885,15 +901,18 @@
     "cells": {
      "audited": {
       "verdict": "일치",
-      "issue": null
+      "issue": null,
+      "others": 0
      },
      "note": {
       "verdict": "일치",
-      "issue": null
+      "issue": null,
+      "others": 0
      },
      "xbrl": {
       "verdict": "일치",
-      "issue": null
+      "issue": null,
+      "others": 0
      }
     }
    },
@@ -903,15 +922,18 @@
     "cells": {
      "audited": {
       "verdict": "불일치 가능성",
-      "issue": 3
+      "issue": 3,
+      "others": 0
      },
      "note": {
       "verdict": "검증 불가",
-      "issue": null
+      "issue": null,
+      "others": 0
      },
      "xbrl": {
       "verdict": "일치",
-      "issue": null
+      "issue": null,
+      "others": 0
      }
     }
    },
@@ -921,19 +943,18 @@
     "cells": {
      "sum": {
       "verdict": "일치",
-      "issue": null
-     },
-     "cross": {
-      "verdict": "일치",
-      "issue": null
+      "issue": null,
+      "others": 0
      },
      "audited": {
       "verdict": "일치",
-      "issue": null
+      "issue": null,
+      "others": 0
      },
      "xbrl": {
       "verdict": "일치",
-      "issue": null
+      "issue": null,
+      "others": 0
      }
     }
    },
@@ -943,15 +964,18 @@
     "cells": {
      "sum": {
       "verdict": "일치",
-      "issue": null
+      "issue": null,
+      "others": 0
      },
      "audited": {
       "verdict": "일치",
-      "issue": null
+      "issue": null,
+      "others": 0
      },
      "xbrl": {
       "verdict": "일치",
-      "issue": null
+      "issue": null,
+      "others": 0
      }
     }
    },
@@ -961,19 +985,23 @@
     "cells": {
      "cross": {
       "verdict": "오류",
-      "issue": 1
+      "issue": 1,
+      "others": 0
      },
      "audited": {
       "verdict": "일치",
-      "issue": null
+      "issue": null,
+      "others": 0
      },
      "note": {
       "verdict": "검증 불가",
-      "issue": null
+      "issue": null,
+      "others": 0
      },
      "xbrl": {
       "verdict": "일치",
-      "issue": null
+      "issue": null,
+      "others": 0
      }
     }
    },
@@ -983,19 +1011,23 @@
     "cells": {
      "sum": {
       "verdict": "일치",
-      "issue": null
+      "issue": null,
+      "others": 0
      },
      "cross": {
       "verdict": "일치",
-      "issue": null
+      "issue": null,
+      "others": 0
      },
      "audited": {
       "verdict": "일치",
-      "issue": null
+      "issue": null,
+      "others": 0
      },
      "xbrl": {
       "verdict": "일치",
-      "issue": null
+      "issue": null,
+      "others": 0
      }
     }
    },
@@ -1005,15 +1037,18 @@
     "cells": {
      "sum": {
       "verdict": "불일치 가능성",
-      "issue": 5
+      "issue": 5,
+      "others": 0
      },
      "audited": {
       "verdict": "일치",
-      "issue": null
+      "issue": null,
+      "others": 0
      },
      "xbrl": {
       "verdict": "일치",
-      "issue": null
+      "issue": null,
+      "others": 0
      }
     }
    },
@@ -1023,19 +1058,18 @@
     "cells": {
      "sum": {
       "verdict": "일치",
-      "issue": null
-     },
-     "cross": {
-      "verdict": "일치",
-      "issue": null
+      "issue": null,
+      "others": 0
      },
      "audited": {
       "verdict": "일치",
-      "issue": null
+      "issue": null,
+      "others": 0
      },
      "xbrl": {
       "verdict": "일치",
-      "issue": null
+      "issue": null,
+      "others": 0
      }
     }
    },
@@ -1045,15 +1079,18 @@
     "cells": {
      "sum": {
       "verdict": "불일치 가능성",
-      "issue": 4
+      "issue": 4,
+      "others": 0
      },
      "audited": {
       "verdict": "일치",
-      "issue": null
+      "issue": null,
+      "others": 0
      },
      "xbrl": {
       "verdict": "일치",
-      "issue": null
+      "issue": null,
+      "others": 0
      }
     }
    },
@@ -1063,15 +1100,18 @@
     "cells": {
      "sum": {
       "verdict": "일치",
-      "issue": null
+      "issue": null,
+      "others": 0
      },
      "audited": {
       "verdict": "일치",
-      "issue": null
+      "issue": null,
+      "others": 0
      },
      "xbrl": {
       "verdict": "일치",
-      "issue": null
+      "issue": null,
+      "others": 0
      }
     }
    }
@@ -1118,7 +1158,21 @@
     "이익잉여금 (연결)",
     "판매비와관리비 (별도)",
     "미지급금 (연결)",
-    "선수금 (연결)"
+    "선수금 (연결)",
+    "무형자산 (연결)",
+    "기타비유동자산 (연결)",
+    "자본잉여금 (연결)",
+    "매출원가 (연결)",
+    "법인세비용 (연결)",
+    "투자활동현금흐름 (연결)",
+    "재무활동현금흐름 (연결)",
+    "현금및현금성자산 (별도)",
+    "기타유동자산 (별도)",
+    "무형자산 (별도)",
+    "기타비유동자산 (별도)",
+    "자본잉여금 (별도)",
+    "이익잉여금 (별도)",
+    "매출원가 (별도)"
    ]
   },
   {
@@ -1154,5 +1208,235 @@
     "기초 현금및현금성자산 (별도)"
    ]
   }
- ]
+ ],
+ "detailsKey": "sample",
+ "details": {
+  "key": "sample",
+  "items": [
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "현금및현금성자산", "statement": "XBRL과 재무상태표 - 연결", "scope": "연결", "period": "2025-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "18420000000", "computed": "18420000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "현금및현금성자산", "weight": "1", "value": "18420000000", "file": "entity00000001_2025-12-31.xbrl", "line": 302}, {"label": "재무상태표 현금및현금성자산", "weight": "1", "value": "18420000000", "file": "20260399000001.xml", "line": 1800}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "매출채권", "statement": "XBRL과 재무상태표 - 연결", "scope": "연결", "period": "2025-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "31745000000", "computed": "31745000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "매출채권", "weight": "1", "value": "31745000000", "file": "entity00000001_2025-12-31.xbrl", "line": 308}, {"label": "재무상태표 매출채권", "weight": "1", "value": "31745000000", "file": "20260399000001.xml", "line": 1801}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "재고자산", "statement": "XBRL과 재무상태표 - 연결", "scope": "연결", "period": "2025-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "28435000000", "computed": "28435000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "재고자산", "weight": "1", "value": "28435000000", "file": "entity00000001_2025-12-31.xbrl", "line": 316}, {"label": "재무상태표 재고자산", "weight": "1", "value": "28435000000", "file": "20260399000001.xml", "line": 1802}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "기타유동자산", "statement": "XBRL과 재무상태표 - 연결", "scope": "연결", "period": "2025-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "5610000000", "computed": "5610000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "기타유동자산", "weight": "1", "value": "5610000000", "file": "entity00000001_2025-12-31.xbrl", "line": 324}, {"label": "재무상태표 기타유동자산", "weight": "1", "value": "5610000000", "file": "20260399000001.xml", "line": 1805}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "유동자산", "statement": "XBRL과 재무상태표 - 연결", "scope": "연결", "period": "2025-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "84210000000", "computed": "84210000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "유동자산", "weight": "1", "value": "84210000000", "file": "entity00000001_2025-12-31.xbrl", "line": 332}, {"label": "재무상태표 유동자산", "weight": "1", "value": "84210000000", "file": "20260399000001.xml", "line": 1804}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "유형자산", "statement": "XBRL과 재무상태표 - 연결", "scope": "연결", "period": "2025-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "98350000000", "computed": "98350000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "유형자산", "weight": "1", "value": "98350000000", "file": "entity00000001_2025-12-31.xbrl", "line": 340}, {"label": "재무상태표 유형자산", "weight": "1", "value": "98350000000", "file": "20260399000001.xml", "line": 1805}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "무형자산", "statement": "XBRL과 재무상태표 - 연결", "scope": "연결", "period": "2025-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "12480000000", "computed": "12480000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "무형자산", "weight": "1", "value": "12480000000", "file": "entity00000001_2025-12-31.xbrl", "line": 348}, {"label": "재무상태표 무형자산", "weight": "1", "value": "12480000000", "file": "20260399000001.xml", "line": 1811}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "비유동자산", "statement": "XBRL과 재무상태표 - 연결", "scope": "연결", "period": "2025-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "126980000000", "computed": "126980000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "비유동자산", "weight": "1", "value": "126980000000", "file": "entity00000001_2025-12-31.xbrl", "line": 356}, {"label": "재무상태표 비유동자산", "weight": "1", "value": "126980000000", "file": "20260399000001.xml", "line": 1807}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "자산총계", "statement": "XBRL과 재무상태표 - 연결", "scope": "연결", "period": "2025-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "211190000000", "computed": "211190000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "자산총계", "weight": "1", "value": "211190000000", "file": "entity00000001_2025-12-31.xbrl", "line": 364}, {"label": "재무상태표 자산총계", "weight": "1", "value": "211190000000", "file": "20260399000001.xml", "line": 1808}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "유동부채", "statement": "XBRL과 재무상태표 - 연결", "scope": "연결", "period": "2025-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "41200000000", "computed": "41200000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "유동부채", "weight": "1", "value": "41200000000", "file": "entity00000001_2025-12-31.xbrl", "line": 372}, {"label": "재무상태표 유동부채", "weight": "1", "value": "41200000000", "file": "20260399000001.xml", "line": 1809}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "비유동부채", "statement": "XBRL과 재무상태표 - 연결", "scope": "연결", "period": "2025-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "50355000000", "computed": "50355000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "비유동부채", "weight": "1", "value": "50355000000", "file": "entity00000001_2025-12-31.xbrl", "line": 380}, {"label": "재무상태표 비유동부채", "weight": "1", "value": "50355000000", "file": "20260399000001.xml", "line": 1810}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "부채총계", "statement": "XBRL과 재무상태표 - 연결", "scope": "연결", "period": "2025-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "91555000000", "computed": "91555000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "부채총계", "weight": "1", "value": "91555000000", "file": "entity00000001_2025-12-31.xbrl", "line": 388}, {"label": "재무상태표 부채총계", "weight": "1", "value": "91555000000", "file": "20260399000001.xml", "line": 1811}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "자본금", "statement": "XBRL과 재무상태표 - 연결", "scope": "연결", "period": "2025-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "10000000000", "computed": "10000000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "자본금", "weight": "1", "value": "10000000000", "file": "entity00000001_2025-12-31.xbrl", "line": 396}, {"label": "재무상태표 자본금", "weight": "1", "value": "10000000000", "file": "20260399000001.xml", "line": 1812}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "이익잉여금", "statement": "XBRL과 재무상태표 - 연결", "scope": "연결", "period": "2025-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "79835000000", "computed": "79835000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "이익잉여금", "weight": "1", "value": "79835000000", "file": "entity00000001_2025-12-31.xbrl", "line": 412}, {"label": "재무상태표 이익잉여금", "weight": "1", "value": "79835000000", "file": "20260399000001.xml", "line": 1813}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "자본총계", "statement": "XBRL과 재무상태표 - 연결", "scope": "연결", "period": "2025-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "119635000000", "computed": "119635000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "자본총계", "weight": "1", "value": "119635000000", "file": "entity00000001_2025-12-31.xbrl", "line": 412}, {"label": "재무상태표 자본총계", "weight": "1", "value": "119635000000", "file": "20260399000001.xml", "line": 1814}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "매출액", "statement": "XBRL과 손익계산서 - 연결", "scope": "연결", "period": "2025-01-01~2025-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "152430000000", "computed": "152430000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "매출액", "weight": "1", "value": "152430000000", "file": "entity00000001_2025-12-31.xbrl", "line": 420}, {"label": "손익계산서 매출액", "weight": "1", "value": "152430000000", "file": "20260399000001.xml", "line": 1824}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "매출원가", "statement": "XBRL과 손익계산서 - 연결", "scope": "연결", "period": "2025-01-01~2025-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "119455000000", "computed": "119455000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "매출원가", "weight": "1", "value": "119455000000", "file": "entity00000001_2025-12-31.xbrl", "line": 428}, {"label": "손익계산서 매출원가", "weight": "1", "value": "119455000000", "file": "20260399000001.xml", "line": 1825}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "판매비와관리비", "statement": "XBRL과 손익계산서 - 연결", "scope": "연결", "period": "2025-01-01~2025-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "17615000000", "computed": "17615000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "판매비와관리비", "weight": "1", "value": "17615000000", "file": "entity00000001_2025-12-31.xbrl", "line": 905}, {"label": "손익계산서 판매비와관리비", "weight": "1", "value": "17615000000", "file": "20260399000001.xml", "line": 1826}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "영업이익", "statement": "XBRL과 손익계산서 - 연결", "scope": "연결", "period": "2025-01-01~2025-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "15360000000", "computed": "15360000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "영업이익", "weight": "1", "value": "15360000000", "file": "entity00000001_2025-12-31.xbrl", "line": 720}, {"label": "손익계산서 영업이익", "weight": "1", "value": "15360000000", "file": "20260399000001.xml", "line": 1827}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "법인세비용차감전순이익", "statement": "XBRL과 손익계산서 - 연결", "scope": "연결", "period": "2025-01-01~2025-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "14905000000", "computed": "14905000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "법인세비용차감전순이익", "weight": "1", "value": "14905000000", "file": "entity00000001_2025-12-31.xbrl", "line": 760}, {"label": "손익계산서 법인세비용차감전순이익", "weight": "1", "value": "14905000000", "file": "20260399000001.xml", "line": 1828}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "법인세비용", "statement": "XBRL과 손익계산서 - 연결", "scope": "연결", "period": "2025-01-01~2025-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "3080000000", "computed": "3080000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "법인세비용", "weight": "1", "value": "3080000000", "file": "entity00000001_2025-12-31.xbrl", "line": 460}, {"label": "손익계산서 법인세비용", "weight": "1", "value": "3080000000", "file": "20260399000001.xml", "line": 1829}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "당기순이익", "statement": "XBRL과 손익계산서 - 연결", "scope": "연결", "period": "2025-01-01~2025-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "11825000000", "computed": "11825000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "당기순이익", "weight": "1", "value": "11825000000", "file": "entity00000001_2025-12-31.xbrl", "line": 780}, {"label": "손익계산서 당기순이익", "weight": "1", "value": "11825000000", "file": "20260399000001.xml", "line": 1830}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "영업활동현금흐름", "statement": "XBRL과 현금흐름표 - 연결", "scope": "연결", "period": "2025-01-01~2025-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "11010000000", "computed": "11010000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "영업활동현금흐름", "weight": "1", "value": "11010000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1240}, {"label": "현금흐름표 영업활동현금흐름", "weight": "1", "value": "11010000000", "file": "20260399000001.xml", "line": 1831}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "재무활동현금흐름", "statement": "XBRL과 현금흐름표 - 연결", "scope": "연결", "period": "2025-01-01~2025-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "1413000000", "computed": "1413000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "재무활동현금흐름", "weight": "1", "value": "1413000000", "file": "entity00000001_2025-12-31.xbrl", "line": 484}, {"label": "현금흐름표 재무활동현금흐름", "weight": "1", "value": "1413000000", "file": "20260399000001.xml", "line": 1832}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "현금및현금성자산", "statement": "XBRL과 재무상태표 - 연결", "scope": "연결", "period": "2024-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "15237000000", "computed": "15237000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "현금및현금성자산", "weight": "1", "value": "15237000000", "file": "entity00000001_2025-12-31.xbrl", "line": 303}, {"label": "재무상태표 현금및현금성자산", "weight": "1", "value": "15237000000", "file": "20260399000001.xml", "line": 1800}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "매출채권", "statement": "XBRL과 재무상태표 - 연결", "scope": "연결", "period": "2024-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "29860000000", "computed": "29860000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "매출채권", "weight": "1", "value": "29860000000", "file": "entity00000001_2025-12-31.xbrl", "line": 309}, {"label": "재무상태표 매출채권", "weight": "1", "value": "29860000000", "file": "20260399000001.xml", "line": 1801}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "재고자산", "statement": "XBRL과 재무상태표 - 연결", "scope": "연결", "period": "2024-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "27190000000", "computed": "27190000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "재고자산", "weight": "1", "value": "27190000000", "file": "entity00000001_2025-12-31.xbrl", "line": 317}, {"label": "재무상태표 재고자산", "weight": "1", "value": "27190000000", "file": "20260399000001.xml", "line": 1802}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "기타유동자산", "statement": "XBRL과 재무상태표 - 연결", "scope": "연결", "period": "2024-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "5920000000", "computed": "5920000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "기타유동자산", "weight": "1", "value": "5920000000", "file": "entity00000001_2025-12-31.xbrl", "line": 325}, {"label": "재무상태표 기타유동자산", "weight": "1", "value": "5920000000", "file": "20260399000001.xml", "line": 1805}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "유동자산", "statement": "XBRL과 재무상태표 - 연결", "scope": "연결", "period": "2024-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "78207000000", "computed": "78207000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "유동자산", "weight": "1", "value": "78207000000", "file": "entity00000001_2025-12-31.xbrl", "line": 333}, {"label": "재무상태표 유동자산", "weight": "1", "value": "78207000000", "file": "20260399000001.xml", "line": 1804}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "유형자산", "statement": "XBRL과 재무상태표 - 연결", "scope": "연결", "period": "2024-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "95140000000", "computed": "95140000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "유형자산", "weight": "1", "value": "95140000000", "file": "entity00000001_2025-12-31.xbrl", "line": 341}, {"label": "재무상태표 유형자산", "weight": "1", "value": "95140000000", "file": "20260399000001.xml", "line": 1805}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "무형자산", "statement": "XBRL과 재무상태표 - 연결", "scope": "연결", "period": "2024-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "11960000000", "computed": "11960000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "무형자산", "weight": "1", "value": "11960000000", "file": "entity00000001_2025-12-31.xbrl", "line": 349}, {"label": "재무상태표 무형자산", "weight": "1", "value": "11960000000", "file": "20260399000001.xml", "line": 1811}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "비유동자산", "statement": "XBRL과 재무상태표 - 연결", "scope": "연결", "period": "2024-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "122393000000", "computed": "122393000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "비유동자산", "weight": "1", "value": "122393000000", "file": "entity00000001_2025-12-31.xbrl", "line": 357}, {"label": "재무상태표 비유동자산", "weight": "1", "value": "122393000000", "file": "20260399000001.xml", "line": 1807}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "자산총계", "statement": "XBRL과 재무상태표 - 연결", "scope": "연결", "period": "2024-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "200600000000", "computed": "200600000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "자산총계", "weight": "1", "value": "200600000000", "file": "entity00000001_2025-12-31.xbrl", "line": 365}, {"label": "재무상태표 자산총계", "weight": "1", "value": "200600000000", "file": "20260399000001.xml", "line": 1808}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "유동부채", "statement": "XBRL과 재무상태표 - 연결", "scope": "연결", "period": "2024-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "40110000000", "computed": "40110000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "유동부채", "weight": "1", "value": "40110000000", "file": "entity00000001_2025-12-31.xbrl", "line": 373}, {"label": "재무상태표 유동부채", "weight": "1", "value": "40110000000", "file": "20260399000001.xml", "line": 1809}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "비유동부채", "statement": "XBRL과 재무상태표 - 연결", "scope": "연결", "period": "2024-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "50180000000", "computed": "50180000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "비유동부채", "weight": "1", "value": "50180000000", "file": "entity00000001_2025-12-31.xbrl", "line": 381}, {"label": "재무상태표 비유동부채", "weight": "1", "value": "50180000000", "file": "20260399000001.xml", "line": 1810}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "부채총계", "statement": "XBRL과 재무상태표 - 연결", "scope": "연결", "period": "2024-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "90290000000", "computed": "90290000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "부채총계", "weight": "1", "value": "90290000000", "file": "entity00000001_2025-12-31.xbrl", "line": 389}, {"label": "재무상태표 부채총계", "weight": "1", "value": "90290000000", "file": "20260399000001.xml", "line": 1811}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "자본금", "statement": "XBRL과 재무상태표 - 연결", "scope": "연결", "period": "2024-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "10000000000", "computed": "10000000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "자본금", "weight": "1", "value": "10000000000", "file": "entity00000001_2025-12-31.xbrl", "line": 397}, {"label": "재무상태표 자본금", "weight": "1", "value": "10000000000", "file": "20260399000001.xml", "line": 1812}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "이익잉여금", "statement": "XBRL과 재무상태표 - 연결", "scope": "연결", "period": "2024-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "70510000000", "computed": "70510000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "이익잉여금", "weight": "1", "value": "70510000000", "file": "entity00000001_2025-12-31.xbrl", "line": 413}, {"label": "재무상태표 이익잉여금", "weight": "1", "value": "70510000000", "file": "20260399000001.xml", "line": 1813}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "자본총계", "statement": "XBRL과 재무상태표 - 연결", "scope": "연결", "period": "2024-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "110310000000", "computed": "110310000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "자본총계", "weight": "1", "value": "110310000000", "file": "entity00000001_2025-12-31.xbrl", "line": 413}, {"label": "재무상태표 자본총계", "weight": "1", "value": "110310000000", "file": "20260399000001.xml", "line": 1814}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "매출액", "statement": "XBRL과 손익계산서 - 연결", "scope": "연결", "period": "2024-01-01~2024-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "146820000000", "computed": "146820000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "매출액", "weight": "1", "value": "146820000000", "file": "entity00000001_2025-12-31.xbrl", "line": 421}, {"label": "손익계산서 매출액", "weight": "1", "value": "146820000000", "file": "20260399000001.xml", "line": 1824}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "매출원가", "statement": "XBRL과 손익계산서 - 연결", "scope": "연결", "period": "2024-01-01~2024-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "115650000000", "computed": "115650000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "매출원가", "weight": "1", "value": "115650000000", "file": "entity00000001_2025-12-31.xbrl", "line": 429}, {"label": "손익계산서 매출원가", "weight": "1", "value": "115650000000", "file": "20260399000001.xml", "line": 1825}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "판매비와관리비", "statement": "XBRL과 손익계산서 - 연결", "scope": "연결", "period": "2024-01-01~2024-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "16660000000", "computed": "16660000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "판매비와관리비", "weight": "1", "value": "16660000000", "file": "entity00000001_2025-12-31.xbrl", "line": 906}, {"label": "손익계산서 판매비와관리비", "weight": "1", "value": "16660000000", "file": "20260399000001.xml", "line": 1826}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "영업이익", "statement": "XBRL과 손익계산서 - 연결", "scope": "연결", "period": "2024-01-01~2024-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "14510000000", "computed": "14510000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "영업이익", "weight": "1", "value": "14510000000", "file": "entity00000001_2025-12-31.xbrl", "line": 721}, {"label": "손익계산서 영업이익", "weight": "1", "value": "14510000000", "file": "20260399000001.xml", "line": 1827}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "법인세비용차감전순이익", "statement": "XBRL과 손익계산서 - 연결", "scope": "연결", "period": "2024-01-01~2024-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "13960000000", "computed": "13960000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "법인세비용차감전순이익", "weight": "1", "value": "13960000000", "file": "entity00000001_2025-12-31.xbrl", "line": 761}, {"label": "손익계산서 법인세비용차감전순이익", "weight": "1", "value": "13960000000", "file": "20260399000001.xml", "line": 1828}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "법인세비용", "statement": "XBRL과 손익계산서 - 연결", "scope": "연결", "period": "2024-01-01~2024-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "2890000000", "computed": "2890000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "법인세비용", "weight": "1", "value": "2890000000", "file": "entity00000001_2025-12-31.xbrl", "line": 461}, {"label": "손익계산서 법인세비용", "weight": "1", "value": "2890000000", "file": "20260399000001.xml", "line": 1829}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "당기순이익", "statement": "XBRL과 손익계산서 - 연결", "scope": "연결", "period": "2024-01-01~2024-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "11070000000", "computed": "11070000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "당기순이익", "weight": "1", "value": "11070000000", "file": "entity00000001_2025-12-31.xbrl", "line": 781}, {"label": "손익계산서 당기순이익", "weight": "1", "value": "11070000000", "file": "20260399000001.xml", "line": 1830}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "영업활동현금흐름", "statement": "XBRL과 현금흐름표 - 연결", "scope": "연결", "period": "2024-01-01~2024-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "9950000000", "computed": "9950000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "영업활동현금흐름", "weight": "1", "value": "9950000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1241}, {"label": "현금흐름표 영업활동현금흐름", "weight": "1", "value": "9950000000", "file": "20260399000001.xml", "line": 1831}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "재무활동현금흐름", "statement": "XBRL과 현금흐름표 - 연결", "scope": "연결", "period": "2024-01-01~2024-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "-905000000", "computed": "-905000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "재무활동현금흐름", "weight": "1", "value": "-905000000", "file": "entity00000001_2025-12-31.xbrl", "line": 485}, {"label": "현금흐름표 재무활동현금흐름", "weight": "1", "value": "-905000000", "file": "20260399000001.xml", "line": 1832}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "현금및현금성자산", "statement": "XBRL과 재무상태표 - 별도", "scope": "별도", "period": "2025-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "11260000000", "computed": "11260000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "현금및현금성자산", "weight": "1", "value": "11260000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1700}, {"label": "재무상태표 현금및현금성자산", "weight": "1", "value": "11260000000", "file": "20260399000001.xml", "line": 2440}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "매출채권", "statement": "XBRL과 재무상태표 - 별도", "scope": "별도", "period": "2025-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "24180000000", "computed": "24180000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "매출채권", "weight": "1", "value": "24180000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1708}, {"label": "재무상태표 매출채권", "weight": "1", "value": "24180000000", "file": "20260399000001.xml", "line": 2441}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "재고자산", "statement": "XBRL과 재무상태표 - 별도", "scope": "별도", "period": "2025-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "21940000000", "computed": "21940000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "재고자산", "weight": "1", "value": "21940000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1716}, {"label": "재무상태표 재고자산", "weight": "1", "value": "21940000000", "file": "20260399000001.xml", "line": 2442}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "기타유동자산", "statement": "XBRL과 재무상태표 - 별도", "scope": "별도", "period": "2025-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "3870000000", "computed": "3870000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "기타유동자산", "weight": "1", "value": "3870000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1724}, {"label": "재무상태표 기타유동자산", "weight": "1", "value": "3870000000", "file": "20260399000001.xml", "line": 2443}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "유동자산", "statement": "XBRL과 재무상태표 - 별도", "scope": "별도", "period": "2025-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "61250000000", "computed": "61250000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "유동자산", "weight": "1", "value": "61250000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1732}, {"label": "재무상태표 유동자산", "weight": "1", "value": "61250000000", "file": "20260399000001.xml", "line": 2444}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "유형자산", "statement": "XBRL과 재무상태표 - 별도", "scope": "별도", "period": "2025-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "71230000000", "computed": "71230000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "유형자산", "weight": "1", "value": "71230000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1740}, {"label": "재무상태표 유형자산", "weight": "1", "value": "71230000000", "file": "20260399000001.xml", "line": 2445}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "무형자산", "statement": "XBRL과 재무상태표 - 별도", "scope": "별도", "period": "2025-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "6410000000", "computed": "6410000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "무형자산", "weight": "1", "value": "6410000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1748}, {"label": "재무상태표 무형자산", "weight": "1", "value": "6410000000", "file": "20260399000001.xml", "line": 2446}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "비유동자산", "statement": "XBRL과 재무상태표 - 별도", "scope": "별도", "period": "2025-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "110200000000", "computed": "110200000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "비유동자산", "weight": "1", "value": "110200000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1756}, {"label": "재무상태표 비유동자산", "weight": "1", "value": "110200000000", "file": "20260399000001.xml", "line": 2447}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "자산총계", "statement": "XBRL과 재무상태표 - 별도", "scope": "별도", "period": "2025-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "171450000000", "computed": "171450000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "자산총계", "weight": "1", "value": "171450000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1764}, {"label": "재무상태표 자산총계", "weight": "1", "value": "171450000000", "file": "20260399000001.xml", "line": 2448}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "유동부채", "statement": "XBRL과 재무상태표 - 별도", "scope": "별도", "period": "2025-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "30820000000", "computed": "30820000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "유동부채", "weight": "1", "value": "30820000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1772}, {"label": "재무상태표 유동부채", "weight": "1", "value": "30820000000", "file": "20260399000001.xml", "line": 2449}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "비유동부채", "statement": "XBRL과 재무상태표 - 별도", "scope": "별도", "period": "2025-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "36940000000", "computed": "36940000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "비유동부채", "weight": "1", "value": "36940000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1780}, {"label": "재무상태표 비유동부채", "weight": "1", "value": "36940000000", "file": "20260399000001.xml", "line": 2450}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "부채총계", "statement": "XBRL과 재무상태표 - 별도", "scope": "별도", "period": "2025-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "67760000000", "computed": "67760000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "부채총계", "weight": "1", "value": "67760000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1788}, {"label": "재무상태표 부채총계", "weight": "1", "value": "67760000000", "file": "20260399000001.xml", "line": 2451}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "자본금", "statement": "XBRL과 재무상태표 - 별도", "scope": "별도", "period": "2025-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "10000000000", "computed": "10000000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "자본금", "weight": "1", "value": "10000000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1796}, {"label": "재무상태표 자본금", "weight": "1", "value": "10000000000", "file": "20260399000001.xml", "line": 2452}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "이익잉여금", "statement": "XBRL과 재무상태표 - 별도", "scope": "별도", "period": "2025-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "63890000000", "computed": "63890000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "이익잉여금", "weight": "1", "value": "63890000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1804}, {"label": "재무상태표 이익잉여금", "weight": "1", "value": "63890000000", "file": "20260399000001.xml", "line": 2453}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "자본총계", "statement": "XBRL과 재무상태표 - 별도", "scope": "별도", "period": "2025-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "103690000000", "computed": "103690000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "자본총계", "weight": "1", "value": "103690000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1812}, {"label": "재무상태표 자본총계", "weight": "1", "value": "103690000000", "file": "20260399000001.xml", "line": 2454}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "매출액", "statement": "XBRL과 손익계산서 - 별도", "scope": "별도", "period": "2025-01-01~2025-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "118640000000", "computed": "118640000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "매출액", "weight": "1", "value": "118640000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1820}, {"label": "손익계산서 매출액", "weight": "1", "value": "118640000000", "file": "20260399000001.xml", "line": 2464}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "매출원가", "statement": "XBRL과 손익계산서 - 별도", "scope": "별도", "period": "2025-01-01~2025-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "93480000000", "computed": "93480000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "매출원가", "weight": "1", "value": "93480000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1828}, {"label": "손익계산서 매출원가", "weight": "1", "value": "93480000000", "file": "20260399000001.xml", "line": 2465}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "판매비와관리비", "statement": "XBRL과 손익계산서 - 별도", "scope": "별도", "period": "2025-01-01~2025-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "12910000000", "computed": "12910000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "판매비와관리비", "weight": "1", "value": "12910000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1836}, {"label": "손익계산서 판매비와관리비", "weight": "1", "value": "12910000000", "file": "20260399000001.xml", "line": 2466}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "영업이익", "statement": "XBRL과 손익계산서 - 별도", "scope": "별도", "period": "2025-01-01~2025-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "12250000000", "computed": "12250000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "영업이익", "weight": "1", "value": "12250000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1844}, {"label": "손익계산서 영업이익", "weight": "1", "value": "12250000000", "file": "20260399000001.xml", "line": 2467}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "법인세비용차감전순이익", "statement": "XBRL과 손익계산서 - 별도", "scope": "별도", "period": "2025-01-01~2025-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "12880000000", "computed": "12880000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "법인세비용차감전순이익", "weight": "1", "value": "12880000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1852}, {"label": "손익계산서 법인세비용차감전순이익", "weight": "1", "value": "12880000000", "file": "20260399000001.xml", "line": 2468}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "법인세비용", "statement": "XBRL과 손익계산서 - 별도", "scope": "별도", "period": "2025-01-01~2025-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "2470000000", "computed": "2470000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "법인세비용", "weight": "1", "value": "2470000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1860}, {"label": "손익계산서 법인세비용", "weight": "1", "value": "2470000000", "file": "20260399000001.xml", "line": 2469}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "당기순이익", "statement": "XBRL과 손익계산서 - 별도", "scope": "별도", "period": "2025-01-01~2025-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "10410000000", "computed": "10410000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "당기순이익", "weight": "1", "value": "10410000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1868}, {"label": "손익계산서 당기순이익", "weight": "1", "value": "10410000000", "file": "20260399000001.xml", "line": 2470}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "영업활동현금흐름", "statement": "XBRL과 현금흐름표 - 별도", "scope": "별도", "period": "2025-01-01~2025-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "8730000000", "computed": "8730000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "영업활동현금흐름", "weight": "1", "value": "8730000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1876}, {"label": "현금흐름표 영업활동현금흐름", "weight": "1", "value": "8730000000", "file": "20260399000001.xml", "line": 2471}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "재무활동현금흐름", "statement": "XBRL과 현금흐름표 - 별도", "scope": "별도", "period": "2025-01-01~2025-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "480000000", "computed": "480000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "재무활동현금흐름", "weight": "1", "value": "480000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1884}, {"label": "현금흐름표 재무활동현금흐름", "weight": "1", "value": "480000000", "file": "20260399000001.xml", "line": 2472}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "현금및현금성자산", "statement": "XBRL과 재무상태표 - 별도", "scope": "별도", "period": "2024-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "9030000000", "computed": "9030000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "현금및현금성자산", "weight": "1", "value": "9030000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1701}, {"label": "재무상태표 현금및현금성자산", "weight": "1", "value": "9030000000", "file": "20260399000001.xml", "line": 2440}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "매출채권", "statement": "XBRL과 재무상태표 - 별도", "scope": "별도", "period": "2024-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "22950000000", "computed": "22950000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "매출채권", "weight": "1", "value": "22950000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1709}, {"label": "재무상태표 매출채권", "weight": "1", "value": "22950000000", "file": "20260399000001.xml", "line": 2441}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "재고자산", "statement": "XBRL과 재무상태표 - 별도", "scope": "별도", "period": "2024-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "20870000000", "computed": "20870000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "재고자산", "weight": "1", "value": "20870000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1717}, {"label": "재무상태표 재고자산", "weight": "1", "value": "20870000000", "file": "20260399000001.xml", "line": 2442}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "기타유동자산", "statement": "XBRL과 재무상태표 - 별도", "scope": "별도", "period": "2024-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "3640000000", "computed": "3640000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "기타유동자산", "weight": "1", "value": "3640000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1725}, {"label": "재무상태표 기타유동자산", "weight": "1", "value": "3640000000", "file": "20260399000001.xml", "line": 2443}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "유동자산", "statement": "XBRL과 재무상태표 - 별도", "scope": "별도", "period": "2024-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "56490000000", "computed": "56490000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "유동자산", "weight": "1", "value": "56490000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1733}, {"label": "재무상태표 유동자산", "weight": "1", "value": "56490000000", "file": "20260399000001.xml", "line": 2444}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "유형자산", "statement": "XBRL과 재무상태표 - 별도", "scope": "별도", "period": "2024-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "69480000000", "computed": "69480000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "유형자산", "weight": "1", "value": "69480000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1741}, {"label": "재무상태표 유형자산", "weight": "1", "value": "69480000000", "file": "20260399000001.xml", "line": 2445}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "무형자산", "statement": "XBRL과 재무상태표 - 별도", "scope": "별도", "period": "2024-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "6120000000", "computed": "6120000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "무형자산", "weight": "1", "value": "6120000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1749}, {"label": "재무상태표 무형자산", "weight": "1", "value": "6120000000", "file": "20260399000001.xml", "line": 2446}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "비유동자산", "statement": "XBRL과 재무상태표 - 별도", "scope": "별도", "period": "2024-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "106850000000", "computed": "106850000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "비유동자산", "weight": "1", "value": "106850000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1757}, {"label": "재무상태표 비유동자산", "weight": "1", "value": "106850000000", "file": "20260399000001.xml", "line": 2447}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "자산총계", "statement": "XBRL과 재무상태표 - 별도", "scope": "별도", "period": "2024-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "163340000000", "computed": "163340000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "자산총계", "weight": "1", "value": "163340000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1765}, {"label": "재무상태표 자산총계", "weight": "1", "value": "163340000000", "file": "20260399000001.xml", "line": 2448}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "유동부채", "statement": "XBRL과 재무상태표 - 별도", "scope": "별도", "period": "2024-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "30460000000", "computed": "30460000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "유동부채", "weight": "1", "value": "30460000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1773}, {"label": "재무상태표 유동부채", "weight": "1", "value": "30460000000", "file": "20260399000001.xml", "line": 2449}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "비유동부채", "statement": "XBRL과 재무상태표 - 별도", "scope": "별도", "period": "2024-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "37610000000", "computed": "37610000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "비유동부채", "weight": "1", "value": "37610000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1781}, {"label": "재무상태표 비유동부채", "weight": "1", "value": "37610000000", "file": "20260399000001.xml", "line": 2450}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "부채총계", "statement": "XBRL과 재무상태표 - 별도", "scope": "별도", "period": "2024-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "68070000000", "computed": "68070000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "부채총계", "weight": "1", "value": "68070000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1789}, {"label": "재무상태표 부채총계", "weight": "1", "value": "68070000000", "file": "20260399000001.xml", "line": 2451}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "자본금", "statement": "XBRL과 재무상태표 - 별도", "scope": "별도", "period": "2024-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "10000000000", "computed": "10000000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "자본금", "weight": "1", "value": "10000000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1797}, {"label": "재무상태표 자본금", "weight": "1", "value": "10000000000", "file": "20260399000001.xml", "line": 2452}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "이익잉여금", "statement": "XBRL과 재무상태표 - 별도", "scope": "별도", "period": "2024-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "55470000000", "computed": "55470000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "이익잉여금", "weight": "1", "value": "55470000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1805}, {"label": "재무상태표 이익잉여금", "weight": "1", "value": "55470000000", "file": "20260399000001.xml", "line": 2453}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "자본총계", "statement": "XBRL과 재무상태표 - 별도", "scope": "별도", "period": "2024-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "95270000000", "computed": "95270000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "자본총계", "weight": "1", "value": "95270000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1813}, {"label": "재무상태표 자본총계", "weight": "1", "value": "95270000000", "file": "20260399000001.xml", "line": 2454}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "매출액", "statement": "XBRL과 손익계산서 - 별도", "scope": "별도", "period": "2024-01-01~2024-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "113970000000", "computed": "113970000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "매출액", "weight": "1", "value": "113970000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1821}, {"label": "손익계산서 매출액", "weight": "1", "value": "113970000000", "file": "20260399000001.xml", "line": 2464}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "매출원가", "statement": "XBRL과 손익계산서 - 별도", "scope": "별도", "period": "2024-01-01~2024-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "90150000000", "computed": "90150000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "매출원가", "weight": "1", "value": "90150000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1829}, {"label": "손익계산서 매출원가", "weight": "1", "value": "90150000000", "file": "20260399000001.xml", "line": 2465}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "판매비와관리비", "statement": "XBRL과 손익계산서 - 별도", "scope": "별도", "period": "2024-01-01~2024-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "12570000000", "computed": "12570000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "판매비와관리비", "weight": "1", "value": "12570000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1837}, {"label": "손익계산서 판매비와관리비", "weight": "1", "value": "12570000000", "file": "20260399000001.xml", "line": 2466}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "영업이익", "statement": "XBRL과 손익계산서 - 별도", "scope": "별도", "period": "2024-01-01~2024-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "11250000000", "computed": "11250000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "영업이익", "weight": "1", "value": "11250000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1845}, {"label": "손익계산서 영업이익", "weight": "1", "value": "11250000000", "file": "20260399000001.xml", "line": 2467}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "법인세비용차감전순이익", "statement": "XBRL과 손익계산서 - 별도", "scope": "별도", "period": "2024-01-01~2024-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "11690000000", "computed": "11690000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "법인세비용차감전순이익", "weight": "1", "value": "11690000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1853}, {"label": "손익계산서 법인세비용차감전순이익", "weight": "1", "value": "11690000000", "file": "20260399000001.xml", "line": 2468}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "법인세비용", "statement": "XBRL과 손익계산서 - 별도", "scope": "별도", "period": "2024-01-01~2024-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "2310000000", "computed": "2310000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "법인세비용", "weight": "1", "value": "2310000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1861}, {"label": "손익계산서 법인세비용", "weight": "1", "value": "2310000000", "file": "20260399000001.xml", "line": 2469}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "당기순이익", "statement": "XBRL과 손익계산서 - 별도", "scope": "별도", "period": "2024-01-01~2024-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "9380000000", "computed": "9380000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "당기순이익", "weight": "1", "value": "9380000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1869}, {"label": "손익계산서 당기순이익", "weight": "1", "value": "9380000000", "file": "20260399000001.xml", "line": 2470}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "영업활동현금흐름", "statement": "XBRL과 현금흐름표 - 별도", "scope": "별도", "period": "2024-01-01~2024-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "7960000000", "computed": "7960000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "영업활동현금흐름", "weight": "1", "value": "7960000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1877}, {"label": "현금흐름표 영업활동현금흐름", "weight": "1", "value": "7960000000", "file": "20260399000001.xml", "line": 2471}]},
+   {"rule": "xbrl-source-amount", "kind": "pair", "verdict": "일치", "account": "재무활동현금흐름", "statement": "XBRL과 현금흐름표 - 별도", "scope": "별도", "period": "2024-01-01~2024-12-31", "reason": "XBRL 금액과 재무제표에 적힌 금액이 같음", "reported": "-370000000", "computed": "-370000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "재무활동현금흐름", "weight": "1", "value": "-370000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1885}, {"label": "현금흐름표 재무활동현금흐름", "weight": "1", "value": "-370000000", "file": "20260399000001.xml", "line": 2472}]},
+   {"rule": "audited-statement-amount", "kind": "pair", "verdict": "일치", "account": "현금및현금성자산", "statement": "보고서와 감사보고서의 재무상태표 - 연결", "scope": "연결", "period": "2025-12-31", "reason": "감사보고서의 금액과 같음", "reported": "18420000000", "computed": "18420000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "현금및현금성자산", "weight": "1", "value": "18420000000", "file": "20260399000001.xml", "line": 1800}, {"label": "감사보고서 현금및현금성자산", "weight": "1", "value": "18420000000", "file": "20260399000001_00761.xml", "line": 303}]},
+   {"rule": "audited-statement-amount", "kind": "pair", "verdict": "일치", "account": "매출채권", "statement": "보고서와 감사보고서의 재무상태표 - 연결", "scope": "연결", "period": "2025-12-31", "reason": "감사보고서의 금액과 같음", "reported": "31745000000", "computed": "31745000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "매출채권", "weight": "1", "value": "31745000000", "file": "20260399000001.xml", "line": 1801}, {"label": "감사보고서 매출채권", "weight": "1", "value": "31745000000", "file": "20260399000001_00761.xml", "line": 304}]},
+   {"rule": "audited-statement-amount", "kind": "pair", "verdict": "일치", "account": "재고자산", "statement": "보고서와 감사보고서의 재무상태표 - 연결", "scope": "연결", "period": "2025-12-31", "reason": "감사보고서의 금액과 같음", "reported": "28435000000", "computed": "28435000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "재고자산", "weight": "1", "value": "28435000000", "file": "20260399000001.xml", "line": 1802}, {"label": "감사보고서 재고자산", "weight": "1", "value": "28435000000", "file": "20260399000001_00761.xml", "line": 305}]},
+   {"rule": "audited-statement-amount", "kind": "pair", "verdict": "일치", "account": "유동자산", "statement": "보고서와 감사보고서의 재무상태표 - 연결", "scope": "연결", "period": "2025-12-31", "reason": "감사보고서의 금액과 같음", "reported": "84210000000", "computed": "84210000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "유동자산", "weight": "1", "value": "84210000000", "file": "20260399000001.xml", "line": 1804}, {"label": "감사보고서 유동자산", "weight": "1", "value": "84210000000", "file": "20260399000001_00761.xml", "line": 307}]},
+   {"rule": "audited-statement-amount", "kind": "pair", "verdict": "일치", "account": "유형자산", "statement": "보고서와 감사보고서의 재무상태표 - 연결", "scope": "연결", "period": "2025-12-31", "reason": "감사보고서의 금액과 같음", "reported": "98350000000", "computed": "98350000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "유형자산", "weight": "1", "value": "98350000000", "file": "20260399000001.xml", "line": 1805}, {"label": "감사보고서 유형자산", "weight": "1", "value": "98350000000", "file": "20260399000001_00761.xml", "line": 308}]},
+   {"rule": "audited-statement-amount", "kind": "pair", "verdict": "일치", "account": "비유동자산", "statement": "보고서와 감사보고서의 재무상태표 - 연결", "scope": "연결", "period": "2025-12-31", "reason": "감사보고서의 금액과 같음", "reported": "126980000000", "computed": "126980000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "비유동자산", "weight": "1", "value": "126980000000", "file": "20260399000001.xml", "line": 1807}, {"label": "감사보고서 비유동자산", "weight": "1", "value": "126980000000", "file": "20260399000001_00761.xml", "line": 310}]},
+   {"rule": "audited-statement-amount", "kind": "pair", "verdict": "일치", "account": "자산총계", "statement": "보고서와 감사보고서의 재무상태표 - 연결", "scope": "연결", "period": "2025-12-31", "reason": "감사보고서의 금액과 같음", "reported": "211190000000", "computed": "211190000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "자산총계", "weight": "1", "value": "211190000000", "file": "20260399000001.xml", "line": 1808}, {"label": "감사보고서 자산총계", "weight": "1", "value": "211190000000", "file": "20260399000001_00761.xml", "line": 311}]},
+   {"rule": "audited-statement-amount", "kind": "pair", "verdict": "일치", "account": "유동부채", "statement": "보고서와 감사보고서의 재무상태표 - 연결", "scope": "연결", "period": "2025-12-31", "reason": "감사보고서의 금액과 같음", "reported": "41200000000", "computed": "41200000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "유동부채", "weight": "1", "value": "41200000000", "file": "20260399000001.xml", "line": 1809}, {"label": "감사보고서 유동부채", "weight": "1", "value": "41200000000", "file": "20260399000001_00761.xml", "line": 312}]},
+   {"rule": "audited-statement-amount", "kind": "pair", "verdict": "일치", "account": "비유동부채", "statement": "보고서와 감사보고서의 재무상태표 - 연결", "scope": "연결", "period": "2025-12-31", "reason": "감사보고서의 금액과 같음", "reported": "50355000000", "computed": "50355000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "비유동부채", "weight": "1", "value": "50355000000", "file": "20260399000001.xml", "line": 1810}, {"label": "감사보고서 비유동부채", "weight": "1", "value": "50355000000", "file": "20260399000001_00761.xml", "line": 313}]},
+   {"rule": "audited-statement-amount", "kind": "pair", "verdict": "일치", "account": "부채총계", "statement": "보고서와 감사보고서의 재무상태표 - 연결", "scope": "연결", "period": "2025-12-31", "reason": "감사보고서의 금액과 같음", "reported": "91555000000", "computed": "91555000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "부채총계", "weight": "1", "value": "91555000000", "file": "20260399000001.xml", "line": 1811}, {"label": "감사보고서 부채총계", "weight": "1", "value": "91555000000", "file": "20260399000001_00761.xml", "line": 314}]},
+   {"rule": "audited-statement-amount", "kind": "pair", "verdict": "일치", "account": "자본금", "statement": "보고서와 감사보고서의 재무상태표 - 연결", "scope": "연결", "period": "2025-12-31", "reason": "감사보고서의 금액과 같음", "reported": "10000000000", "computed": "10000000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "자본금", "weight": "1", "value": "10000000000", "file": "20260399000001.xml", "line": 1812}, {"label": "감사보고서 자본금", "weight": "1", "value": "10000000000", "file": "20260399000001_00761.xml", "line": 315}]},
+   {"rule": "audited-statement-amount", "kind": "pair", "verdict": "일치", "account": "이익잉여금", "statement": "보고서와 감사보고서의 재무상태표 - 연결", "scope": "연결", "period": "2025-12-31", "reason": "감사보고서의 금액과 같음", "reported": "79835000000", "computed": "79835000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "이익잉여금", "weight": "1", "value": "79835000000", "file": "20260399000001.xml", "line": 1813}, {"label": "감사보고서 이익잉여금", "weight": "1", "value": "79835000000", "file": "20260399000001_00761.xml", "line": 316}]},
+   {"rule": "audited-statement-amount", "kind": "pair", "verdict": "일치", "account": "자본총계", "statement": "보고서와 감사보고서의 재무상태표 - 연결", "scope": "연결", "period": "2025-12-31", "reason": "감사보고서의 금액과 같음", "reported": "119635000000", "computed": "119635000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "자본총계", "weight": "1", "value": "119635000000", "file": "20260399000001.xml", "line": 1814}, {"label": "감사보고서 자본총계", "weight": "1", "value": "119635000000", "file": "20260399000001_00761.xml", "line": 317}]},
+   {"rule": "audited-statement-amount", "kind": "pair", "verdict": "일치", "account": "매출액", "statement": "보고서와 감사보고서의 손익계산서 - 연결", "scope": "연결", "period": "2025-01-01~2025-12-31", "reason": "감사보고서의 금액과 같음", "reported": "152430000000", "computed": "152430000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "매출액", "weight": "1", "value": "152430000000", "file": "20260399000001.xml", "line": 1824}, {"label": "감사보고서 매출액", "weight": "1", "value": "152430000000", "file": "20260399000001_00761.xml", "line": 327}]},
+   {"rule": "audited-statement-amount", "kind": "pair", "verdict": "일치", "account": "매출원가", "statement": "보고서와 감사보고서의 손익계산서 - 연결", "scope": "연결", "period": "2025-01-01~2025-12-31", "reason": "감사보고서의 금액과 같음", "reported": "119455000000", "computed": "119455000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "매출원가", "weight": "1", "value": "119455000000", "file": "20260399000001.xml", "line": 1825}, {"label": "감사보고서 매출원가", "weight": "1", "value": "119455000000", "file": "20260399000001_00761.xml", "line": 328}]},
+   {"rule": "audited-statement-amount", "kind": "pair", "verdict": "일치", "account": "판매비와관리비", "statement": "보고서와 감사보고서의 손익계산서 - 연결", "scope": "연결", "period": "2025-01-01~2025-12-31", "reason": "감사보고서의 금액과 같음", "reported": "17615000000", "computed": "17615000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "판매비와관리비", "weight": "1", "value": "17615000000", "file": "20260399000001.xml", "line": 1826}, {"label": "감사보고서 판매비와관리비", "weight": "1", "value": "17615000000", "file": "20260399000001_00761.xml", "line": 329}]},
+   {"rule": "audited-statement-amount", "kind": "pair", "verdict": "일치", "account": "영업이익", "statement": "보고서와 감사보고서의 손익계산서 - 연결", "scope": "연결", "period": "2025-01-01~2025-12-31", "reason": "감사보고서의 금액과 같음", "reported": "15360000000", "computed": "15360000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "영업이익", "weight": "1", "value": "15360000000", "file": "20260399000001.xml", "line": 1827}, {"label": "감사보고서 영업이익", "weight": "1", "value": "15360000000", "file": "20260399000001_00761.xml", "line": 330}]},
+   {"rule": "audited-statement-amount", "kind": "pair", "verdict": "일치", "account": "법인세비용차감전순이익", "statement": "보고서와 감사보고서의 손익계산서 - 연결", "scope": "연결", "period": "2025-01-01~2025-12-31", "reason": "감사보고서의 금액과 같음", "reported": "14905000000", "computed": "14905000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "법인세비용차감전순이익", "weight": "1", "value": "14905000000", "file": "20260399000001.xml", "line": 1828}, {"label": "감사보고서 법인세비용차감전순이익", "weight": "1", "value": "14905000000", "file": "20260399000001_00761.xml", "line": 331}]},
+   {"rule": "audited-statement-amount", "kind": "pair", "verdict": "일치", "account": "법인세비용", "statement": "보고서와 감사보고서의 손익계산서 - 연결", "scope": "연결", "period": "2025-01-01~2025-12-31", "reason": "감사보고서의 금액과 같음", "reported": "3080000000", "computed": "3080000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "법인세비용", "weight": "1", "value": "3080000000", "file": "20260399000001.xml", "line": 1829}, {"label": "감사보고서 법인세비용", "weight": "1", "value": "3080000000", "file": "20260399000001_00761.xml", "line": 332}]},
+   {"rule": "audited-statement-amount", "kind": "pair", "verdict": "일치", "account": "당기순이익", "statement": "보고서와 감사보고서의 손익계산서 - 연결", "scope": "연결", "period": "2025-01-01~2025-12-31", "reason": "감사보고서의 금액과 같음", "reported": "11825000000", "computed": "11825000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "당기순이익", "weight": "1", "value": "11825000000", "file": "20260399000001.xml", "line": 1830}, {"label": "감사보고서 당기순이익", "weight": "1", "value": "11825000000", "file": "20260399000001_00761.xml", "line": 333}]},
+   {"rule": "audited-statement-amount", "kind": "pair", "verdict": "일치", "account": "영업활동현금흐름", "statement": "보고서와 감사보고서의 현금흐름표 - 연결", "scope": "연결", "period": "2025-01-01~2025-12-31", "reason": "감사보고서의 금액과 같음", "reported": "11010000000", "computed": "11010000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "영업활동현금흐름", "weight": "1", "value": "11010000000", "file": "20260399000001.xml", "line": 1831}, {"label": "감사보고서 영업활동현금흐름", "weight": "1", "value": "11010000000", "file": "20260399000001_00761.xml", "line": 334}]},
+   {"rule": "audited-statement-amount", "kind": "pair", "verdict": "일치", "account": "재무활동현금흐름", "statement": "보고서와 감사보고서의 현금흐름표 - 연결", "scope": "연결", "period": "2025-01-01~2025-12-31", "reason": "감사보고서의 금액과 같음", "reported": "1413000000", "computed": "1413000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "재무활동현금흐름", "weight": "1", "value": "1413000000", "file": "20260399000001.xml", "line": 1832}, {"label": "감사보고서 재무활동현금흐름", "weight": "1", "value": "1413000000", "file": "20260399000001_00761.xml", "line": 335}]},
+   {"rule": "audited-statement-amount", "kind": "pair", "verdict": "일치", "account": "무형자산", "statement": "보고서와 감사보고서의 재무상태표 - 연결", "scope": "연결", "period": "2024-12-31", "reason": "감사보고서의 금액과 같음", "reported": "11960000000", "computed": "11960000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "무형자산", "weight": "1", "value": "11960000000", "file": "20260399000001.xml", "line": 1811}, {"label": "감사보고서 영업권 및 기타의 무형자산", "weight": "1", "value": "11960000000", "file": "20260399000001_00761.xml", "line": 309}], "link": "영업권 및 기타의 무형자산"},
+   {"rule": "audited-statement-amount", "kind": "pair", "verdict": "일치", "account": "현금및현금성자산", "statement": "보고서와 감사보고서의 재무상태표 - 연결", "scope": "연결", "period": "2024-12-31", "reason": "감사보고서의 금액과 같음", "reported": "15237000000", "computed": "15237000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "현금및현금성자산", "weight": "1", "value": "15237000000", "file": "20260399000001.xml", "line": 1800}, {"label": "감사보고서 현금및현금성자산", "weight": "1", "value": "15237000000", "file": "20260399000001_00761.xml", "line": 303}]},
+   {"rule": "audited-statement-amount", "kind": "pair", "verdict": "일치", "account": "매출채권", "statement": "보고서와 감사보고서의 재무상태표 - 연결", "scope": "연결", "period": "2024-12-31", "reason": "감사보고서의 금액과 같음", "reported": "29860000000", "computed": "29860000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "매출채권", "weight": "1", "value": "29860000000", "file": "20260399000001.xml", "line": 1801}, {"label": "감사보고서 매출채권", "weight": "1", "value": "29860000000", "file": "20260399000001_00761.xml", "line": 304}]},
+   {"rule": "audited-statement-amount", "kind": "pair", "verdict": "일치", "account": "재고자산", "statement": "보고서와 감사보고서의 재무상태표 - 연결", "scope": "연결", "period": "2024-12-31", "reason": "감사보고서의 금액과 같음", "reported": "27190000000", "computed": "27190000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "재고자산", "weight": "1", "value": "27190000000", "file": "20260399000001.xml", "line": 1802}, {"label": "감사보고서 재고자산", "weight": "1", "value": "27190000000", "file": "20260399000001_00761.xml", "line": 305}]},
+   {"rule": "audited-statement-amount", "kind": "pair", "verdict": "일치", "account": "유동자산", "statement": "보고서와 감사보고서의 재무상태표 - 연결", "scope": "연결", "period": "2024-12-31", "reason": "감사보고서의 금액과 같음", "reported": "78207000000", "computed": "78207000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "유동자산", "weight": "1", "value": "78207000000", "file": "20260399000001.xml", "line": 1804}, {"label": "감사보고서 유동자산", "weight": "1", "value": "78207000000", "file": "20260399000001_00761.xml", "line": 307}]},
+   {"rule": "audited-statement-amount", "kind": "pair", "verdict": "일치", "account": "유형자산", "statement": "보고서와 감사보고서의 재무상태표 - 연결", "scope": "연결", "period": "2024-12-31", "reason": "감사보고서의 금액과 같음", "reported": "95140000000", "computed": "95140000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "유형자산", "weight": "1", "value": "95140000000", "file": "20260399000001.xml", "line": 1805}, {"label": "감사보고서 유형자산", "weight": "1", "value": "95140000000", "file": "20260399000001_00761.xml", "line": 308}]},
+   {"rule": "audited-statement-amount", "kind": "pair", "verdict": "일치", "account": "비유동자산", "statement": "보고서와 감사보고서의 재무상태표 - 연결", "scope": "연결", "period": "2024-12-31", "reason": "감사보고서의 금액과 같음", "reported": "122393000000", "computed": "122393000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "비유동자산", "weight": "1", "value": "122393000000", "file": "20260399000001.xml", "line": 1807}, {"label": "감사보고서 비유동자산", "weight": "1", "value": "122393000000", "file": "20260399000001_00761.xml", "line": 310}]},
+   {"rule": "audited-statement-amount", "kind": "pair", "verdict": "일치", "account": "자산총계", "statement": "보고서와 감사보고서의 재무상태표 - 연결", "scope": "연결", "period": "2024-12-31", "reason": "감사보고서의 금액과 같음", "reported": "200600000000", "computed": "200600000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "자산총계", "weight": "1", "value": "200600000000", "file": "20260399000001.xml", "line": 1808}, {"label": "감사보고서 자산총계", "weight": "1", "value": "200600000000", "file": "20260399000001_00761.xml", "line": 311}]},
+   {"rule": "audited-statement-amount", "kind": "pair", "verdict": "일치", "account": "유동부채", "statement": "보고서와 감사보고서의 재무상태표 - 연결", "scope": "연결", "period": "2024-12-31", "reason": "감사보고서의 금액과 같음", "reported": "40110000000", "computed": "40110000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "유동부채", "weight": "1", "value": "40110000000", "file": "20260399000001.xml", "line": 1809}, {"label": "감사보고서 유동부채", "weight": "1", "value": "40110000000", "file": "20260399000001_00761.xml", "line": 312}]},
+   {"rule": "audited-statement-amount", "kind": "pair", "verdict": "일치", "account": "비유동부채", "statement": "보고서와 감사보고서의 재무상태표 - 연결", "scope": "연결", "period": "2024-12-31", "reason": "감사보고서의 금액과 같음", "reported": "50180000000", "computed": "50180000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "비유동부채", "weight": "1", "value": "50180000000", "file": "20260399000001.xml", "line": 1810}, {"label": "감사보고서 비유동부채", "weight": "1", "value": "50180000000", "file": "20260399000001_00761.xml", "line": 313}]},
+   {"rule": "audited-statement-amount", "kind": "pair", "verdict": "일치", "account": "부채총계", "statement": "보고서와 감사보고서의 재무상태표 - 연결", "scope": "연결", "period": "2024-12-31", "reason": "감사보고서의 금액과 같음", "reported": "90290000000", "computed": "90290000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "부채총계", "weight": "1", "value": "90290000000", "file": "20260399000001.xml", "line": 1811}, {"label": "감사보고서 부채총계", "weight": "1", "value": "90290000000", "file": "20260399000001_00761.xml", "line": 314}]},
+   {"rule": "audited-statement-amount", "kind": "pair", "verdict": "일치", "account": "자본금", "statement": "보고서와 감사보고서의 재무상태표 - 연결", "scope": "연결", "period": "2024-12-31", "reason": "감사보고서의 금액과 같음", "reported": "10000000000", "computed": "10000000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "자본금", "weight": "1", "value": "10000000000", "file": "20260399000001.xml", "line": 1812}, {"label": "감사보고서 자본금", "weight": "1", "value": "10000000000", "file": "20260399000001_00761.xml", "line": 315}]},
+   {"rule": "audited-statement-amount", "kind": "pair", "verdict": "일치", "account": "이익잉여금", "statement": "보고서와 감사보고서의 재무상태표 - 연결", "scope": "연결", "period": "2024-12-31", "reason": "감사보고서의 금액과 같음", "reported": "70510000000", "computed": "70510000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "이익잉여금", "weight": "1", "value": "70510000000", "file": "20260399000001.xml", "line": 1813}, {"label": "감사보고서 이익잉여금", "weight": "1", "value": "70510000000", "file": "20260399000001_00761.xml", "line": 316}]},
+   {"rule": "audited-statement-amount", "kind": "pair", "verdict": "일치", "account": "자본총계", "statement": "보고서와 감사보고서의 재무상태표 - 연결", "scope": "연결", "period": "2024-12-31", "reason": "감사보고서의 금액과 같음", "reported": "110310000000", "computed": "110310000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "자본총계", "weight": "1", "value": "110310000000", "file": "20260399000001.xml", "line": 1814}, {"label": "감사보고서 자본총계", "weight": "1", "value": "110310000000", "file": "20260399000001_00761.xml", "line": 317}]},
+   {"rule": "audited-statement-amount", "kind": "pair", "verdict": "일치", "account": "매출액", "statement": "보고서와 감사보고서의 손익계산서 - 연결", "scope": "연결", "period": "2024-01-01~2024-12-31", "reason": "감사보고서의 금액과 같음", "reported": "146820000000", "computed": "146820000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "매출액", "weight": "1", "value": "146820000000", "file": "20260399000001.xml", "line": 1824}, {"label": "감사보고서 매출액", "weight": "1", "value": "146820000000", "file": "20260399000001_00761.xml", "line": 327}]},
+   {"rule": "audited-statement-amount", "kind": "pair", "verdict": "일치", "account": "매출원가", "statement": "보고서와 감사보고서의 손익계산서 - 연결", "scope": "연결", "period": "2024-01-01~2024-12-31", "reason": "감사보고서의 금액과 같음", "reported": "115650000000", "computed": "115650000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "매출원가", "weight": "1", "value": "115650000000", "file": "20260399000001.xml", "line": 1825}, {"label": "감사보고서 매출원가", "weight": "1", "value": "115650000000", "file": "20260399000001_00761.xml", "line": 328}]},
+   {"rule": "audited-statement-amount", "kind": "pair", "verdict": "일치", "account": "판매비와관리비", "statement": "보고서와 감사보고서의 손익계산서 - 연결", "scope": "연결", "period": "2024-01-01~2024-12-31", "reason": "감사보고서의 금액과 같음", "reported": "16660000000", "computed": "16660000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "판매비와관리비", "weight": "1", "value": "16660000000", "file": "20260399000001.xml", "line": 1826}, {"label": "감사보고서 판매비와관리비", "weight": "1", "value": "16660000000", "file": "20260399000001_00761.xml", "line": 329}]},
+   {"rule": "audited-statement-amount", "kind": "pair", "verdict": "일치", "account": "영업이익", "statement": "보고서와 감사보고서의 손익계산서 - 연결", "scope": "연결", "period": "2024-01-01~2024-12-31", "reason": "감사보고서의 금액과 같음", "reported": "14510000000", "computed": "14510000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "영업이익", "weight": "1", "value": "14510000000", "file": "20260399000001.xml", "line": 1827}, {"label": "감사보고서 영업이익", "weight": "1", "value": "14510000000", "file": "20260399000001_00761.xml", "line": 330}]},
+   {"rule": "audited-statement-amount", "kind": "pair", "verdict": "일치", "account": "법인세비용차감전순이익", "statement": "보고서와 감사보고서의 손익계산서 - 연결", "scope": "연결", "period": "2024-01-01~2024-12-31", "reason": "감사보고서의 금액과 같음", "reported": "13960000000", "computed": "13960000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "법인세비용차감전순이익", "weight": "1", "value": "13960000000", "file": "20260399000001.xml", "line": 1828}, {"label": "감사보고서 법인세비용차감전순이익", "weight": "1", "value": "13960000000", "file": "20260399000001_00761.xml", "line": 331}]},
+   {"rule": "xbrl-calculation-linkbase", "kind": "sum", "verdict": "일치", "account": "유동자산", "statement": "재무상태표 - 연결", "scope": "연결", "period": "2025-12-31", "reason": "합계가 허용 오차 안에서 맞음", "reported": "84210000000", "computed": "84210000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "유동자산", "weight": "1", "value": "84210000000", "file": "entity00000001_2025-12-31.xbrl", "line": 332}, {"label": "현금및현금성자산", "weight": "1", "value": "18420000000", "file": "entity00000001_2025-12-31.xbrl", "line": 302}, {"label": "매출채권", "weight": "1", "value": "31745000000", "file": "entity00000001_2025-12-31.xbrl", "line": 308}, {"label": "재고자산", "weight": "1", "value": "28435000000", "file": "entity00000001_2025-12-31.xbrl", "line": 316}, {"label": "기타유동자산", "weight": "1", "value": "5610000000", "file": "entity00000001_2025-12-31.xbrl", "line": 324}]},
+   {"rule": "xbrl-calculation-linkbase", "kind": "sum", "verdict": "일치", "account": "자산총계", "statement": "재무상태표 - 연결", "scope": "연결", "period": "2025-12-31", "reason": "합계가 허용 오차 안에서 맞음", "reported": "211190000000", "computed": "211190000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "자산총계", "weight": "1", "value": "211190000000", "file": "entity00000001_2025-12-31.xbrl", "line": 364}, {"label": "유동자산", "weight": "1", "value": "84210000000", "file": "entity00000001_2025-12-31.xbrl", "line": 332}, {"label": "비유동자산", "weight": "1", "value": "126980000000", "file": "entity00000001_2025-12-31.xbrl", "line": 356}]},
+   {"rule": "xbrl-calculation-linkbase", "kind": "sum", "verdict": "일치", "account": "부채총계", "statement": "재무상태표 - 연결", "scope": "연결", "period": "2025-12-31", "reason": "합계가 허용 오차 안에서 맞음", "reported": "91555000000", "computed": "91555000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "부채총계", "weight": "1", "value": "91555000000", "file": "entity00000001_2025-12-31.xbrl", "line": 388}, {"label": "유동부채", "weight": "1", "value": "41200000000", "file": "entity00000001_2025-12-31.xbrl", "line": 372}, {"label": "비유동부채", "weight": "1", "value": "50355000000", "file": "entity00000001_2025-12-31.xbrl", "line": 380}]},
+   {"rule": "xbrl-calculation-linkbase", "kind": "sum", "verdict": "일치", "account": "자본총계", "statement": "재무상태표 - 연결", "scope": "연결", "period": "2025-12-31", "reason": "합계가 허용 오차 안에서 맞음", "reported": "119635000000", "computed": "119635000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "자본총계", "weight": "1", "value": "119635000000", "file": "entity00000001_2025-12-31.xbrl", "line": 412}, {"label": "자본금", "weight": "1", "value": "10000000000", "file": "entity00000001_2025-12-31.xbrl", "line": 396}, {"label": "자본잉여금", "weight": "1", "value": "29800000000", "file": "entity00000001_2025-12-31.xbrl", "line": 500}, {"label": "이익잉여금", "weight": "1", "value": "79835000000", "file": "entity00000001_2025-12-31.xbrl", "line": 412}]},
+   {"rule": "xbrl-calculation-linkbase", "kind": "sum", "verdict": "일치", "account": "당기순이익", "statement": "손익계산서 - 연결", "scope": "연결", "period": "2025-01-01~2025-12-31", "reason": "합계가 허용 오차 안에서 맞음", "reported": "11825000000", "computed": "11825000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "당기순이익", "weight": "1", "value": "11825000000", "file": "entity00000001_2025-12-31.xbrl", "line": 780}, {"label": "법인세비용차감전순이익", "weight": "1", "value": "14905000000", "file": "entity00000001_2025-12-31.xbrl", "line": 760}, {"label": "법인세비용", "weight": "-1", "value": "3080000000", "file": "entity00000001_2025-12-31.xbrl", "line": 460}]},
+   {"rule": "xbrl-calculation-linkbase", "kind": "sum", "verdict": "일치", "account": "영업이익", "statement": "손익계산서 - 연결", "scope": "연결", "period": "2025-01-01~2025-12-31", "reason": "합계가 허용 오차 안에서 맞음", "reported": "15360000000", "computed": "15360000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "영업이익", "weight": "1", "value": "15360000000", "file": "entity00000001_2025-12-31.xbrl", "line": 720}, {"label": "매출총이익", "weight": "1", "value": "32975000000", "file": "entity00000001_2025-12-31.xbrl", "line": 508}, {"label": "판매비와관리비", "weight": "-1", "value": "17615000000", "file": "entity00000001_2025-12-31.xbrl", "line": 905}]},
+   {"rule": "xbrl-calculation-linkbase", "kind": "sum", "verdict": "일치", "account": "유동자산", "statement": "재무상태표 - 연결", "scope": "연결", "period": "2024-12-31", "reason": "합계가 허용 오차 안에서 맞음", "reported": "78207000000", "computed": "78207000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "유동자산", "weight": "1", "value": "78207000000", "file": "entity00000001_2025-12-31.xbrl", "line": 333}, {"label": "현금및현금성자산", "weight": "1", "value": "15237000000", "file": "entity00000001_2025-12-31.xbrl", "line": 303}, {"label": "매출채권", "weight": "1", "value": "29860000000", "file": "entity00000001_2025-12-31.xbrl", "line": 309}, {"label": "재고자산", "weight": "1", "value": "27190000000", "file": "entity00000001_2025-12-31.xbrl", "line": 317}, {"label": "기타유동자산", "weight": "1", "value": "5920000000", "file": "entity00000001_2025-12-31.xbrl", "line": 325}]},
+   {"rule": "xbrl-calculation-linkbase", "kind": "sum", "verdict": "일치", "account": "자산총계", "statement": "재무상태표 - 연결", "scope": "연결", "period": "2024-12-31", "reason": "합계가 허용 오차 안에서 맞음", "reported": "200600000000", "computed": "200600000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "자산총계", "weight": "1", "value": "200600000000", "file": "entity00000001_2025-12-31.xbrl", "line": 365}, {"label": "유동자산", "weight": "1", "value": "78207000000", "file": "entity00000001_2025-12-31.xbrl", "line": 333}, {"label": "비유동자산", "weight": "1", "value": "122393000000", "file": "entity00000001_2025-12-31.xbrl", "line": 357}]},
+   {"rule": "xbrl-calculation-linkbase", "kind": "sum", "verdict": "일치", "account": "부채총계", "statement": "재무상태표 - 연결", "scope": "연결", "period": "2024-12-31", "reason": "합계가 허용 오차 안에서 맞음", "reported": "90290000000", "computed": "90290000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "부채총계", "weight": "1", "value": "90290000000", "file": "entity00000001_2025-12-31.xbrl", "line": 389}, {"label": "유동부채", "weight": "1", "value": "40110000000", "file": "entity00000001_2025-12-31.xbrl", "line": 373}, {"label": "비유동부채", "weight": "1", "value": "50180000000", "file": "entity00000001_2025-12-31.xbrl", "line": 381}]},
+   {"rule": "xbrl-calculation-linkbase", "kind": "sum", "verdict": "일치", "account": "자본총계", "statement": "재무상태표 - 연결", "scope": "연결", "period": "2024-12-31", "reason": "합계가 허용 오차 안에서 맞음", "reported": "110310000000", "computed": "110310000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "자본총계", "weight": "1", "value": "110310000000", "file": "entity00000001_2025-12-31.xbrl", "line": 413}, {"label": "자본금", "weight": "1", "value": "10000000000", "file": "entity00000001_2025-12-31.xbrl", "line": 397}, {"label": "자본잉여금", "weight": "1", "value": "29800000000", "file": "entity00000001_2025-12-31.xbrl", "line": 501}, {"label": "이익잉여금", "weight": "1", "value": "70510000000", "file": "entity00000001_2025-12-31.xbrl", "line": 413}]},
+   {"rule": "xbrl-calculation-linkbase", "kind": "sum", "verdict": "일치", "account": "당기순이익", "statement": "손익계산서 - 연결", "scope": "연결", "period": "2024-01-01~2024-12-31", "reason": "합계가 허용 오차 안에서 맞음", "reported": "11070000000", "computed": "11070000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "당기순이익", "weight": "1", "value": "11070000000", "file": "entity00000001_2025-12-31.xbrl", "line": 781}, {"label": "법인세비용차감전순이익", "weight": "1", "value": "13960000000", "file": "entity00000001_2025-12-31.xbrl", "line": 761}, {"label": "법인세비용", "weight": "-1", "value": "2890000000", "file": "entity00000001_2025-12-31.xbrl", "line": 461}]},
+   {"rule": "xbrl-calculation-linkbase", "kind": "sum", "verdict": "일치", "account": "영업이익", "statement": "손익계산서 - 연결", "scope": "연결", "period": "2024-01-01~2024-12-31", "reason": "합계가 허용 오차 안에서 맞음", "reported": "14510000000", "computed": "14510000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "영업이익", "weight": "1", "value": "14510000000", "file": "entity00000001_2025-12-31.xbrl", "line": 721}, {"label": "매출총이익", "weight": "1", "value": "31170000000", "file": "entity00000001_2025-12-31.xbrl", "line": 509}, {"label": "판매비와관리비", "weight": "-1", "value": "16660000000", "file": "entity00000001_2025-12-31.xbrl", "line": 906}]},
+   {"rule": "xbrl-calculation-linkbase", "kind": "sum", "verdict": "일치", "account": "유동자산", "statement": "재무상태표 - 별도", "scope": "별도", "period": "2025-12-31", "reason": "합계가 허용 오차 안에서 맞음", "reported": "61250000000", "computed": "61250000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "유동자산", "weight": "1", "value": "61250000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1732}, {"label": "현금및현금성자산", "weight": "1", "value": "11260000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1700}, {"label": "매출채권", "weight": "1", "value": "24180000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1708}, {"label": "재고자산", "weight": "1", "value": "21940000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1716}, {"label": "기타유동자산", "weight": "1", "value": "3870000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1724}]},
+   {"rule": "xbrl-calculation-linkbase", "kind": "sum", "verdict": "일치", "account": "자산총계", "statement": "재무상태표 - 별도", "scope": "별도", "period": "2025-12-31", "reason": "합계가 허용 오차 안에서 맞음", "reported": "171450000000", "computed": "171450000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "자산총계", "weight": "1", "value": "171450000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1764}, {"label": "유동자산", "weight": "1", "value": "61250000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1732}, {"label": "비유동자산", "weight": "1", "value": "110200000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1756}]},
+   {"rule": "xbrl-calculation-linkbase", "kind": "sum", "verdict": "일치", "account": "부채총계", "statement": "재무상태표 - 별도", "scope": "별도", "period": "2025-12-31", "reason": "합계가 허용 오차 안에서 맞음", "reported": "67760000000", "computed": "67760000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "부채총계", "weight": "1", "value": "67760000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1788}, {"label": "유동부채", "weight": "1", "value": "30820000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1772}, {"label": "비유동부채", "weight": "1", "value": "36940000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1780}]},
+   {"rule": "xbrl-calculation-linkbase", "kind": "sum", "verdict": "일치", "account": "자본총계", "statement": "재무상태표 - 별도", "scope": "별도", "period": "2025-12-31", "reason": "합계가 허용 오차 안에서 맞음", "reported": "103690000000", "computed": "103690000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "자본총계", "weight": "1", "value": "103690000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1812}, {"label": "자본금", "weight": "1", "value": "10000000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1796}, {"label": "자본잉여금", "weight": "1", "value": "29800000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1900}, {"label": "이익잉여금", "weight": "1", "value": "63890000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1804}]},
+   {"rule": "xbrl-calculation-linkbase", "kind": "sum", "verdict": "일치", "account": "당기순이익", "statement": "손익계산서 - 별도", "scope": "별도", "period": "2025-01-01~2025-12-31", "reason": "합계가 허용 오차 안에서 맞음", "reported": "10410000000", "computed": "10410000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "당기순이익", "weight": "1", "value": "10410000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1868}, {"label": "법인세비용차감전순이익", "weight": "1", "value": "12880000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1852}, {"label": "법인세비용", "weight": "-1", "value": "2470000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1860}]},
+   {"rule": "xbrl-calculation-linkbase", "kind": "sum", "verdict": "일치", "account": "판매비와관리비", "statement": "손익계산서 - 연결", "scope": "연결", "period": "2024-01-01~2024-12-31", "reason": "합계가 허용 오차 안에서 맞음", "reported": "16660000000", "computed": "16660000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "판매비와관리비", "weight": "1", "value": "16660000000", "file": "entity00000001_2025-12-31.xbrl", "line": 906}, {"label": "급여", "weight": "1", "value": "8870000000", "file": "entity00000001_2025-12-31.xbrl", "line": 872}, {"label": "감가상각비", "weight": "1", "value": "2210000000", "file": "entity00000001_2025-12-31.xbrl", "line": 880}, {"label": "지급수수료", "weight": "1", "value": "3675000000", "file": "entity00000001_2025-12-31.xbrl", "line": 888}, {"label": "기타판매비와관리비", "weight": "1", "value": "1905000000", "file": "entity00000001_2025-12-31.xbrl", "line": 896}]},
+   {"rule": "note-amount", "kind": "pair", "verdict": "일치", "account": "매출채권", "statement": "본문과 주석 - 연결", "scope": "연결", "period": "2025-12-31", "reason": "본문 금액과 주석 금액이 허용 오차 안에서 맞음", "reported": "31745000000", "computed": "31745000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "매출채권", "weight": "1", "value": "31745000000", "file": "entity00000001_2025-12-31.xbrl", "line": 308}, {"label": "주석 8 매출채권 / 당기말", "weight": "1", "value": "31745000000", "file": "20260399000001.xml", "line": 2896}]},
+   {"rule": "note-amount", "kind": "pair", "verdict": "일치", "account": "매출채권", "statement": "본문과 주석 - 연결", "scope": "연결", "period": "2024-12-31", "reason": "본문 금액과 주석 금액이 허용 오차 안에서 맞음", "reported": "29860000000", "computed": "29860000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "매출채권", "weight": "1", "value": "29860000000", "file": "entity00000001_2025-12-31.xbrl", "line": 309}, {"label": "주석 8 매출채권 / 전기말", "weight": "1", "value": "29860000000", "file": "20260399000001.xml", "line": 2896}]},
+   {"rule": "note-amount", "kind": "pair", "verdict": "일치", "account": "재고자산", "statement": "본문과 주석 - 연결", "scope": "연결", "period": "2025-12-31", "reason": "본문 금액과 주석 금액이 허용 오차 안에서 맞음", "reported": "28435000000", "computed": "28435000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "재고자산", "weight": "1", "value": "28435000000", "file": "entity00000001_2025-12-31.xbrl", "line": 316}, {"label": "주석 9 재고자산 / 당기말", "weight": "1", "value": "28435000000", "file": "20260399000001.xml", "line": 2933}]},
+   {"rule": "note-amount", "kind": "pair", "verdict": "일치", "account": "재고자산", "statement": "본문과 주석 - 연결", "scope": "연결", "period": "2024-12-31", "reason": "본문 금액과 주석 금액이 허용 오차 안에서 맞음", "reported": "27190000000", "computed": "27190000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "재고자산", "weight": "1", "value": "27190000000", "file": "entity00000001_2025-12-31.xbrl", "line": 317}, {"label": "주석 9 재고자산 / 전기말", "weight": "1", "value": "27190000000", "file": "20260399000001.xml", "line": 2933}]},
+   {"rule": "note-amount", "kind": "pair", "verdict": "일치", "account": "유형자산", "statement": "본문과 주석 - 연결", "scope": "연결", "period": "2025-12-31", "reason": "본문 금액과 주석 금액이 허용 오차 안에서 맞음", "reported": "98350000000", "computed": "98350000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "유형자산", "weight": "1", "value": "98350000000", "file": "entity00000001_2025-12-31.xbrl", "line": 340}, {"label": "주석 11 유형자산 / 당기말", "weight": "1", "value": "98350000000", "file": "20260399000001.xml", "line": 3007}]},
+   {"rule": "note-amount", "kind": "pair", "verdict": "일치", "account": "유형자산", "statement": "본문과 주석 - 연결", "scope": "연결", "period": "2024-12-31", "reason": "본문 금액과 주석 금액이 허용 오차 안에서 맞음", "reported": "95140000000", "computed": "95140000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "유형자산", "weight": "1", "value": "95140000000", "file": "entity00000001_2025-12-31.xbrl", "line": 341}, {"label": "주석 11 유형자산 / 전기말", "weight": "1", "value": "95140000000", "file": "20260399000001.xml", "line": 3007}]},
+   {"rule": "note-amount", "kind": "pair", "verdict": "일치", "account": "유형자산", "statement": "본문과 주석 - 별도", "scope": "별도", "period": "2025-12-31", "reason": "본문 금액과 주석 금액이 허용 오차 안에서 맞음", "reported": "71230000000", "computed": "71230000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "유형자산", "weight": "1", "value": "71230000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1740}, {"label": "주석 11 유형자산 / 당기말", "weight": "1", "value": "71230000000", "file": "20260399000001.xml", "line": 3617}]},
+   {"rule": "equity-component-balance", "kind": "pair", "verdict": "일치", "account": "이익잉여금", "statement": "자본변동표 ↔ 재무상태표 - 연결", "scope": "연결", "period": "2024-12-31", "reason": "두 금액이 허용 오차 안에서 같음", "reported": "70510000000", "computed": "70510000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "이익잉여금", "weight": "1", "value": "70510000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1303}, {"label": "이익잉여금", "weight": "1", "value": "70510000000", "file": "entity00000001_2025-12-31.xbrl", "line": 413}]},
+   {"rule": "equity-component-balance", "kind": "pair", "verdict": "일치", "account": "자본총계", "statement": "자본변동표 ↔ 재무상태표 - 연결", "scope": "연결", "period": "2025-12-31", "reason": "두 금액이 허용 오차 안에서 같음", "reported": "119635000000", "computed": "119635000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "자본총계", "weight": "1", "value": "119635000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1304}, {"label": "자본총계", "weight": "1", "value": "119635000000", "file": "entity00000001_2025-12-31.xbrl", "line": 412}]},
+   {"rule": "equity-component-balance", "kind": "pair", "verdict": "일치", "account": "자본금", "statement": "자본변동표 ↔ 재무상태표 - 연결", "scope": "연결", "period": "2025-12-31", "reason": "두 금액이 허용 오차 안에서 같음", "reported": "10000000000", "computed": "10000000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "자본금", "weight": "1", "value": "10000000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1302}, {"label": "자본금", "weight": "1", "value": "10000000000", "file": "entity00000001_2025-12-31.xbrl", "line": 396}]},
+   {"rule": "equity-component-balance", "kind": "pair", "verdict": "일치", "account": "자본금", "statement": "자본변동표 ↔ 재무상태표 - 별도", "scope": "별도", "period": "2025-12-31", "reason": "두 금액이 허용 오차 안에서 같음", "reported": "10000000000", "computed": "10000000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "자본금", "weight": "1", "value": "10000000000", "file": "entity00000001_2025-12-31.xbrl", "line": 2702}, {"label": "자본금", "weight": "1", "value": "10000000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1796}]},
+   {"rule": "equity-component-balance", "kind": "pair", "verdict": "일치", "account": "이익잉여금", "statement": "자본변동표 ↔ 재무상태표 - 별도", "scope": "별도", "period": "2025-12-31", "reason": "두 금액이 허용 오차 안에서 같음", "reported": "63890000000", "computed": "63890000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "이익잉여금", "weight": "1", "value": "63890000000", "file": "entity00000001_2025-12-31.xbrl", "line": 2703}, {"label": "이익잉여금", "weight": "1", "value": "63890000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1804}]},
+   {"rule": "statement-unit", "kind": "pair", "verdict": "일치", "account": "표 전체", "statement": "보고서와 감사보고서의 재무상태표 - 연결", "scope": "연결", "period": "2025-12-31", "reason": "감사보고서와 금액 단위가 같음", "reported": "84210000000", "computed": "84210000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "유동자산", "weight": "1", "value": "84210000000", "file": "20260399000001.xml", "line": 1804}, {"label": "감사보고서 유동자산", "weight": "1", "value": "84210000000", "file": "20260399000001_00761.xml", "line": 307}]},
+   {"rule": "statement-unit", "kind": "pair", "verdict": "일치", "account": "표 전체", "statement": "보고서와 감사보고서의 재무상태표 - 별도", "scope": "별도", "period": "2025-12-31", "reason": "감사보고서와 금액 단위가 같음", "reported": "61250000000", "computed": "61250000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "유동자산", "weight": "1", "value": "61250000000", "file": "20260399000001.xml", "line": 2444}, {"label": "감사보고서 유동자산", "weight": "1", "value": "61250000000", "file": "20260399000001_00760.xml", "line": 301}]},
+   {"rule": "opening-equity-balance", "kind": "pair", "verdict": "일치", "account": "기초 자본총계", "statement": "자본변동표 ↔ 전기 재무상태표 - 연결", "scope": "연결", "period": "2025-01-01~2025-12-31", "reason": "두 금액이 허용 오차 안에서 같음", "reported": "110310000000", "computed": "110310000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "기초자본", "weight": "1", "value": "110310000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1271}, {"label": "자본총계", "weight": "1", "value": "110310000000", "file": "entity00000001_2025-12-31.xbrl", "line": 413}]},
+   {"rule": "opening-equity-balance", "kind": "pair", "verdict": "일치", "account": "기초 자본총계", "statement": "자본변동표 ↔ 전기 재무상태표 - 별도", "scope": "별도", "period": "2025-01-01~2025-12-31", "reason": "두 금액이 허용 오차 안에서 같음", "reported": "95270000000", "computed": "95270000000", "difference": "0", "tolerance": "1000000", "lines": [{"label": "기초자본", "weight": "1", "value": "95270000000", "file": "entity00000001_2025-12-31.xbrl", "line": 2671}, {"label": "자본총계", "weight": "1", "value": "95270000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1813}]},
+   {"rule": "note-amount", "kind": "pair", "verdict": "검증 불가", "account": "현금및현금성자산", "statement": "본문과 주석 - 연결", "scope": "연결", "reason": "주석에서 해당 계정을 찾을 수 없음", "amounts": [{"period": "2025-12-31", "value": "18420000000", "file": "entity00000001_2025-12-31.xbrl", "line": 302}, {"period": "2024-12-31", "value": "15237000000", "file": "entity00000001_2025-12-31.xbrl", "line": 303}]},
+   {"rule": "note-amount", "kind": "pair", "verdict": "검증 불가", "account": "기타유동자산", "statement": "본문과 주석 - 연결", "scope": "연결", "reason": "주석에서 해당 계정을 찾을 수 없음", "amounts": [{"period": "2025-12-31", "value": "5610000000", "file": "entity00000001_2025-12-31.xbrl", "line": 324}, {"period": "2024-12-31", "value": "5920000000", "file": "entity00000001_2025-12-31.xbrl", "line": 325}]},
+   {"rule": "note-amount", "kind": "pair", "verdict": "검증 불가", "account": "이익잉여금", "statement": "본문과 주석 - 연결", "scope": "연결", "reason": "주석에서 해당 계정을 찾을 수 없음", "amounts": [{"period": "2025-12-31", "value": "79835000000", "file": "entity00000001_2025-12-31.xbrl", "line": 412}, {"period": "2024-12-31", "value": "70510000000", "file": "entity00000001_2025-12-31.xbrl", "line": 413}]},
+   {"rule": "note-amount", "kind": "pair", "verdict": "검증 불가", "account": "판매비와관리비", "statement": "본문과 주석 - 별도", "scope": "별도", "reason": "주석에서 해당 계정을 찾을 수 없음", "amounts": [{"period": "2025-01-01~2025-12-31", "value": "12910000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1836}, {"period": "2024-01-01~2024-12-31", "value": "12570000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1837}]},
+   {"rule": "note-amount", "kind": "pair", "verdict": "검증 불가", "account": "미지급금", "statement": "본문과 주석 - 연결", "scope": "연결", "reason": "주석에서 해당 계정을 찾을 수 없음", "amounts": [{"period": "2025-12-31", "value": "8420000000", "file": "entity00000001_2025-12-31.xbrl", "line": 572}, {"period": "2024-12-31", "value": "7985000000", "file": "entity00000001_2025-12-31.xbrl", "line": 573}]},
+   {"rule": "note-amount", "kind": "pair", "verdict": "검증 불가", "account": "선수금", "statement": "본문과 주석 - 연결", "scope": "연결", "reason": "주석에서 해당 계정을 찾을 수 없음", "amounts": [{"period": "2025-12-31", "value": "2130000000", "file": "entity00000001_2025-12-31.xbrl", "line": 580}, {"period": "2024-12-31", "value": "2340000000", "file": "entity00000001_2025-12-31.xbrl", "line": 581}]},
+   {"rule": "note-amount", "kind": "pair", "verdict": "검증 불가", "account": "무형자산", "statement": "본문과 주석 - 연결", "scope": "연결", "reason": "주석에서 해당 계정을 찾을 수 없음", "amounts": [{"period": "2025-12-31", "value": "12480000000", "file": "entity00000001_2025-12-31.xbrl", "line": 348}, {"period": "2024-12-31", "value": "11960000000", "file": "entity00000001_2025-12-31.xbrl", "line": 349}]},
+   {"rule": "note-amount", "kind": "pair", "verdict": "검증 불가", "account": "기타비유동자산", "statement": "본문과 주석 - 연결", "scope": "연결", "reason": "주석에서 해당 계정을 찾을 수 없음", "amounts": [{"period": "2025-12-31", "value": "16150000000", "file": "entity00000001_2025-12-31.xbrl", "line": 492}, {"period": "2024-12-31", "value": "15293000000", "file": "entity00000001_2025-12-31.xbrl", "line": 493}]},
+   {"rule": "note-amount", "kind": "pair", "verdict": "검증 불가", "account": "자본잉여금", "statement": "본문과 주석 - 연결", "scope": "연결", "reason": "주석에서 해당 계정을 찾을 수 없음", "amounts": [{"period": "2025-12-31", "value": "29800000000", "file": "entity00000001_2025-12-31.xbrl", "line": 500}, {"period": "2024-12-31", "value": "29800000000", "file": "entity00000001_2025-12-31.xbrl", "line": 501}]},
+   {"rule": "note-amount", "kind": "pair", "verdict": "검증 불가", "account": "매출원가", "statement": "본문과 주석 - 연결", "scope": "연결", "reason": "주석에서 해당 계정을 찾을 수 없음", "amounts": [{"period": "2025-01-01~2025-12-31", "value": "119455000000", "file": "entity00000001_2025-12-31.xbrl", "line": 428}, {"period": "2024-01-01~2024-12-31", "value": "115650000000", "file": "entity00000001_2025-12-31.xbrl", "line": 429}]},
+   {"rule": "note-amount", "kind": "pair", "verdict": "검증 불가", "account": "법인세비용", "statement": "본문과 주석 - 연결", "scope": "연결", "reason": "주석에서 해당 계정을 찾을 수 없음", "amounts": [{"period": "2025-01-01~2025-12-31", "value": "3080000000", "file": "entity00000001_2025-12-31.xbrl", "line": 460}, {"period": "2024-01-01~2024-12-31", "value": "2890000000", "file": "entity00000001_2025-12-31.xbrl", "line": 461}]},
+   {"rule": "note-amount", "kind": "pair", "verdict": "검증 불가", "account": "투자활동현금흐름", "statement": "본문과 주석 - 연결", "scope": "연결", "reason": "주석에서 해당 계정을 찾을 수 없음", "amounts": [{"period": "2025-01-01~2025-12-31", "value": "-9240000000", "file": "entity00000001_2025-12-31.xbrl", "line": 516}, {"period": "2024-01-01~2024-12-31", "value": "-8120000000", "file": "entity00000001_2025-12-31.xbrl", "line": 517}]},
+   {"rule": "note-amount", "kind": "pair", "verdict": "검증 불가", "account": "재무활동현금흐름", "statement": "본문과 주석 - 연결", "scope": "연결", "reason": "주석에서 해당 계정을 찾을 수 없음", "amounts": [{"period": "2025-01-01~2025-12-31", "value": "1413000000", "file": "entity00000001_2025-12-31.xbrl", "line": 484}, {"period": "2024-01-01~2024-12-31", "value": "-905000000", "file": "entity00000001_2025-12-31.xbrl", "line": 485}]},
+   {"rule": "note-amount", "kind": "pair", "verdict": "검증 불가", "account": "현금및현금성자산", "statement": "본문과 주석 - 별도", "scope": "별도", "reason": "주석에서 해당 계정을 찾을 수 없음", "amounts": [{"period": "2025-12-31", "value": "11260000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1700}, {"period": "2024-12-31", "value": "9030000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1701}]},
+   {"rule": "note-amount", "kind": "pair", "verdict": "검증 불가", "account": "기타유동자산", "statement": "본문과 주석 - 별도", "scope": "별도", "reason": "주석에서 해당 계정을 찾을 수 없음", "amounts": [{"period": "2025-12-31", "value": "3870000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1724}, {"period": "2024-12-31", "value": "3640000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1725}]},
+   {"rule": "note-amount", "kind": "pair", "verdict": "검증 불가", "account": "무형자산", "statement": "본문과 주석 - 별도", "scope": "별도", "reason": "주석에서 해당 계정을 찾을 수 없음", "amounts": [{"period": "2025-12-31", "value": "6410000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1748}, {"period": "2024-12-31", "value": "6120000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1749}]},
+   {"rule": "note-amount", "kind": "pair", "verdict": "검증 불가", "account": "기타비유동자산", "statement": "본문과 주석 - 별도", "scope": "별도", "reason": "주석에서 해당 계정을 찾을 수 없음", "amounts": [{"period": "2025-12-31", "value": "32560000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1892}, {"period": "2024-12-31", "value": "31250000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1893}]},
+   {"rule": "note-amount", "kind": "pair", "verdict": "검증 불가", "account": "자본잉여금", "statement": "본문과 주석 - 별도", "scope": "별도", "reason": "주석에서 해당 계정을 찾을 수 없음", "amounts": [{"period": "2025-12-31", "value": "29800000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1900}, {"period": "2024-12-31", "value": "29800000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1901}]},
+   {"rule": "note-amount", "kind": "pair", "verdict": "검증 불가", "account": "이익잉여금", "statement": "본문과 주석 - 별도", "scope": "별도", "reason": "주석에서 해당 계정을 찾을 수 없음", "amounts": [{"period": "2025-12-31", "value": "63890000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1804}, {"period": "2024-12-31", "value": "55470000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1805}]},
+   {"rule": "note-amount", "kind": "pair", "verdict": "검증 불가", "account": "매출원가", "statement": "본문과 주석 - 별도", "scope": "별도", "reason": "주석에서 해당 계정을 찾을 수 없음", "amounts": [{"period": "2025-01-01~2025-12-31", "value": "93480000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1828}, {"period": "2024-01-01~2024-12-31", "value": "90150000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1829}]},
+   {"rule": "note-amount", "kind": "pair", "verdict": "검증 불가", "account": "법인세비용", "statement": "본문과 주석 - 별도", "scope": "별도", "reason": "주석에서 해당 계정을 찾을 수 없음", "amounts": [{"period": "2025-01-01~2025-12-31", "value": "2470000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1860}, {"period": "2024-01-01~2024-12-31", "value": "2310000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1861}]},
+   {"rule": "note-amount", "kind": "pair", "verdict": "검증 불가", "account": "투자활동현금흐름", "statement": "본문과 주석 - 별도", "scope": "별도", "reason": "주석에서 해당 계정을 찾을 수 없음", "amounts": [{"period": "2025-01-01~2025-12-31", "value": "-6980000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1916}, {"period": "2024-01-01~2024-12-31", "value": "-6410000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1917}]},
+   {"rule": "note-amount", "kind": "pair", "verdict": "검증 불가", "account": "재무활동현금흐름", "statement": "본문과 주석 - 별도", "scope": "별도", "reason": "주석에서 해당 계정을 찾을 수 없음", "amounts": [{"period": "2025-01-01~2025-12-31", "value": "480000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1884}, {"period": "2024-01-01~2024-12-31", "value": "-370000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1885}]},
+   {"rule": "audited-statement-amount", "kind": "pair", "verdict": "검증 불가", "account": "판매비와관리비", "statement": "보고서와 감사보고서의 손익계산서 - 별도", "scope": "별도", "reason": "감사보고서 표를 읽을 수 없음", "amounts": [{"period": "2025-01-01~2025-12-31", "value": "12910000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1836}, {"period": "2024-01-01~2024-12-31", "value": "12570000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1837}]},
+   {"rule": "audited-statement-amount", "kind": "pair", "verdict": "검증 불가", "account": "급여", "statement": "보고서와 감사보고서의 손익계산서 - 별도", "scope": "별도", "reason": "감사보고서 표를 읽을 수 없음", "amounts": [{"period": "2025-01-01~2025-12-31", "value": "6950000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1924}, {"period": "2024-01-01~2024-12-31", "value": "6740000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1925}]},
+   {"rule": "audited-statement-amount", "kind": "pair", "verdict": "검증 불가", "account": "감가상각비", "statement": "보고서와 감사보고서의 손익계산서 - 별도", "scope": "별도", "reason": "감사보고서 표를 읽을 수 없음", "amounts": [{"period": "2025-01-01~2025-12-31", "value": "1720000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1932}, {"period": "2024-01-01~2024-12-31", "value": "1655000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1933}]},
+   {"rule": "audited-statement-amount", "kind": "pair", "verdict": "검증 불가", "account": "지급수수료", "statement": "보고서와 감사보고서의 손익계산서 - 별도", "scope": "별도", "reason": "감사보고서 표를 읽을 수 없음", "amounts": [{"period": "2025-01-01~2025-12-31", "value": "2810000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1940}, {"period": "2024-01-01~2024-12-31", "value": "2790000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1941}]},
+   {"rule": "audited-statement-amount", "kind": "pair", "verdict": "검증 불가", "account": "기타판매비와관리비", "statement": "보고서와 감사보고서의 손익계산서 - 별도", "scope": "별도", "reason": "감사보고서 표를 읽을 수 없음", "amounts": [{"period": "2025-01-01~2025-12-31", "value": "1430000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1948}, {"period": "2024-01-01~2024-12-31", "value": "1385000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1949}]},
+   {"rule": "audited-statement-amount", "kind": "pair", "verdict": "검증 불가", "account": "영업이익", "statement": "보고서와 감사보고서의 손익계산서 - 별도", "scope": "별도", "reason": "감사보고서 표를 읽을 수 없음", "amounts": [{"period": "2025-01-01~2025-12-31", "value": "12250000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1844}, {"period": "2024-01-01~2024-12-31", "value": "11250000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1845}]},
+   {"rule": "xbrl-calculation-linkbase", "kind": "sum", "verdict": "검증 불가", "account": "기타수익", "statement": "손익계산서 - 연결", "scope": "연결", "period": "2025-01-01~2025-12-31", "reason": "XBRL에 세부 금액이 없음"},
+   {"rule": "xbrl-calculation-linkbase", "kind": "sum", "verdict": "검증 불가", "account": "기타비용", "statement": "손익계산서 - 연결", "scope": "연결", "period": "2025-01-01~2025-12-31", "reason": "XBRL에 세부 금액이 없음"},
+   {"rule": "xbrl-calculation-linkbase", "kind": "sum", "verdict": "검증 불가", "account": "금융원가", "statement": "손익계산서 - 연결", "scope": "연결", "period": "2025-01-01~2025-12-31", "reason": "XBRL에 세부 금액이 없음", "amounts": [{"period": "2025-01-01~2025-12-31", "value": "1275000000", "file": "entity00000001_2025-12-31.xbrl", "line": 736}]},
+   {"rule": "xbrl-calculation-linkbase", "kind": "sum", "verdict": "검증 불가", "account": "지분법손익", "statement": "손익계산서 - 연결", "scope": "연결", "period": "2025-01-01~2025-12-31", "reason": "XBRL에 세부 금액이 없음"},
+   {"rule": "opening-cash-balance", "kind": "pair", "verdict": "검증 불가", "account": "기초 현금및현금성자산", "statement": "현금흐름표 ↔ 전기 현금흐름표 - 연결", "scope": "연결", "period": "2023-12-31", "reason": "전기 현금흐름표에 2023-12-31 값이 없음", "amounts": [{"period": "2023-12-31", "value": "14312000000", "file": "entity00000001_2025-12-31.xbrl", "line": 1272}], "missing": ["기말현금및현금성자산"]},
+   {"rule": "opening-cash-balance", "kind": "pair", "verdict": "검증 불가", "account": "기초 현금및현금성자산", "statement": "현금흐름표 ↔ 전기 현금흐름표 - 별도", "scope": "별도", "period": "2023-12-31", "reason": "전기 현금흐름표에 2023-12-31 값이 없음", "amounts": [{"period": "2023-12-31", "value": "7850000000", "file": "entity00000001_2025-12-31.xbrl", "line": 2672}], "missing": ["기말현금및현금성자산"]},
+   {"rule": "opening-cash-balance", "kind": "pair", "verdict": "검증 불가", "account": "기초 현금및현금성자산", "statement": "현금흐름표 ↔ 전기 현금흐름표 - 별도", "scope": "별도", "period": "2023-01-01~2023-12-31", "reason": "전기 현금흐름표에 2023-12-31 값이 없음", "amounts": [{"period": "2023-12-31", "value": "7850000000", "file": "entity00000001_2025-12-31.xbrl", "line": 2672}], "missing": ["기말현금및현금성자산"]}
+  ],
+  "cells": [
+   {"cross": {"issues": [6], "items": []}, "audited": {"issues": [], "items": [96]}, "note": {"issues": [], "items": [171]}, "xbrl": {"issues": [], "items": [0]}},
+   {"audited": {"issues": [], "items": [97]}, "note": {"issues": [], "items": [155]}, "xbrl": {"issues": [], "items": [1]}},
+   {"audited": {"issues": [], "items": [98]}, "note": {"issues": [], "items": [157]}, "xbrl": {"issues": [], "items": [2]}},
+   {"audited": {"issues": [7], "items": []}, "note": {"issues": [], "items": [172]}, "xbrl": {"issues": [], "items": [3]}},
+   {"sum": {"issues": [], "items": [137]}, "audited": {"issues": [], "items": [99]}, "xbrl": {"issues": [], "items": [4]}},
+   {"audited": {"issues": [], "items": [100]}, "note": {"issues": [], "items": [159]}, "xbrl": {"issues": [], "items": [5]}},
+   {"audited": {"issues": [3], "items": []}, "note": {"issues": [], "items": [177]}, "xbrl": {"issues": [], "items": [6]}},
+   {"sum": {"issues": [], "items": [138]}, "audited": {"issues": [], "items": [102]}, "xbrl": {"issues": [], "items": [8]}},
+   {"sum": {"issues": [], "items": [139]}, "audited": {"issues": [], "items": [105]}, "xbrl": {"issues": [], "items": [11]}},
+   {"cross": {"issues": [1], "items": []}, "audited": {"issues": [], "items": [107]}, "note": {"issues": [], "items": [173]}, "xbrl": {"issues": [], "items": [13]}},
+   {"sum": {"issues": [], "items": [140]}, "cross": {"issues": [], "items": [163]}, "audited": {"issues": [], "items": [108]}, "xbrl": {"issues": [], "items": [14]}},
+   {"sum": {"issues": [5], "items": []}, "audited": {"issues": [], "items": [113]}, "xbrl": {"issues": [], "items": [19]}},
+   {"sum": {"issues": [], "items": [141]}, "audited": {"issues": [], "items": [115]}, "xbrl": {"issues": [], "items": [21]}},
+   {"sum": {"issues": [4], "items": []}, "audited": {"issues": [], "items": [116]}, "xbrl": {"issues": [], "items": [22]}},
+   {"sum": {"issues": [], "items": [142]}, "audited": {"issues": [], "items": [112]}, "xbrl": {"issues": [], "items": [18]}}
+  ]
+ }
 }

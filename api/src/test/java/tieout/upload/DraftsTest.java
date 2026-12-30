@@ -21,6 +21,7 @@ import tieout.upload.Drafts.Draft;
 import tieout.upload.Drafts.State;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 class DraftsTest {
 
@@ -70,7 +71,10 @@ class DraftsTest {
             assertThat(kept).doesNotContain(issue.path("account").asString());
             assertThat(kept).doesNotContain(issue.path("periods").path(0).path("reported").asString());
         });
-        assertThat(drafts.findFor(APP, verified(true, result)).orElseThrow().result()).isEqualTo(result);
+        // 일치와 검증 불가의 목록은 앱에 넘기지 않는 큰 값이라 보관하지 않는다.
+        ObjectNode detailed = (ObjectNode) json.readTree(result);
+        assertThat(detailed.remove("details")).isNotNull();
+        assertThat(drafts.findFor(APP, verified(true, result)).orElseThrow().result()).isEqualTo(detailed.toString());
     }
 
     @Test
@@ -130,7 +134,7 @@ class DraftsTest {
         }
         assertThatThrownBy(() -> drafts.open(APP)).isInstanceOf(Problem.class);
         time.pass(Drafts.LINK_KEPT);
-        String large = "x".repeat(Drafts.MAX_KEPT / 2);
+        String large = "{\"a\":\"" + "x".repeat(Drafts.MAX_KEPT / 2 - 8) + "\"}";
         UUID first = verified(true, large);
         time.pass(Duration.ofSeconds(1));
         UUID second = verified(true, large);

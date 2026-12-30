@@ -75,7 +75,8 @@ export interface Issue {
 export interface MatrixRow {
   account: string;
   amount: string | null;
-  cells: Partial<Record<Column, { verdict: Verdict; issue: number | null; linked?: boolean }>>;
+  /** others는 이 칸에서 맞지 않았거나 검증하지 못한 까닭이 더 있을 때 그 수다. */
+  cells: Partial<Record<Column, { verdict: Verdict; issue: number | null; linked?: boolean; others?: number }>>;
 }
 
 export interface Matched {
@@ -84,6 +85,40 @@ export interface Matched {
   statement: string;
   scope: string | null;
   target: string;
+}
+
+/** 일치했거나 검증하지 못한 비교 하나. 비어 있는 값은 적혀 있지 않다. */
+export interface DetailItem {
+  rule: string;
+  kind: Issue["kind"];
+  verdict: "일치" | "검증 불가";
+  account: string;
+  statement: string;
+  scope?: string;
+  period?: string;
+  reason: string;
+  reported?: string;
+  computed?: string;
+  difference?: string;
+  tolerance?: string;
+  /** 날짜를 계산한 규칙에만 있다. */
+  expression?: string;
+  noteTable?: string;
+  lines?: Line[];
+  /** 검증하지 못한 항목이 재무제표에 적힌 금액. 가장 최근 기간이 앞이다. */
+  amounts?: { period: string; value: string; file: string; line: number }[];
+  /** 공시에 없어 비교하지 못한 항목. */
+  missing?: string[];
+  /** AI가 같은 계정으로 이은 이름. */
+  link?: string;
+}
+
+export interface Details {
+  /** 결과의 detailsKey와 같아야 그 결과의 목록이다. */
+  key: string;
+  items: DetailItem[];
+  /** 대조표의 줄마다 칸에 모인 지적의 번호와 items의 자리. */
+  cells: Partial<Record<Column, { issues: number[]; items: number[] }>>[];
 }
 
 export interface Result {
@@ -108,4 +143,8 @@ export interface Result {
   matrix: { scope: string; period: string; rows: MatrixRow[] } | null;
   consistent: { rule: string; count: number }[];
   unverifiable: { rule: string; reason: string; count: number; items: string[] }[];
+  /** 이 결과의 목록을 가리는 표시. 목록이 없는, 전에 저장한 결과에는 없다. */
+  detailsKey?: string;
+  /** 저장하지 않는 결과에만 함께 온다. 저장한 결과는 볼 때 따로 읽는다. */
+  details?: Details;
 }

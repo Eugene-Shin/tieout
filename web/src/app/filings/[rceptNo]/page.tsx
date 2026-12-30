@@ -20,6 +20,7 @@ export default function Page() {
     company: filing.data.company,
     rceptNo,
     tag: `${dateText(filing.data.createdAt)} 검증`,
+    details: `${path}/details`,
     note: result.data.model ? null : CODE_ONLY,
     canAnalyze: !result.data.model,
   };

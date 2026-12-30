@@ -1,3 +1,5 @@
+import gzip
+import json
 import threading
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
@@ -19,6 +21,7 @@ from worker.service.store import MAX_ATTEMPTS, Store
 RESULT = {
     "counts": {"issues": 2, "errors": 1, "unverifiable": 3},
     "period": "2025-01-01~2025-12-31",
+    "details": {"items": [{"account": "자산"}], "cells": []},
 }
 
 
@@ -86,8 +89,9 @@ class Service:
     def row(self, number: UUID) -> dict[str, Any]:
         with self.admin.cursor(row_factory=psycopg.rows.dict_row) as cursor:
             row = cursor.execute(
-                "SELECT r.*, v.model, f.title FROM request r LEFT JOIN verification v "
-                "ON v.id = r.verification_id LEFT JOIN filing f ON f.rcept_no = r.rcept_no "
+                "SELECT r.*, v.model, v.result, v.details, f.title "
+                "FROM request r LEFT JOIN verification v ON v.id = r.verification_id "
+                "LEFT JOIN filing f ON f.rcept_no = r.rcept_no "
                 "WHERE r.id = %s",
                 (number,),
             ).fetchone()
@@ -108,6 +112,9 @@ def test_a_request_becomes_a_saved_result(service: Service, tmp_path: Path) -> N
     assert service.worker.run_one("CODE")
     row = service.row(number)
     assert (row["state"], row["title"], row["model"]) == ("DONE", "사업보고서 (2025.12)", None)
+    # 수천 건의 목록은 결과와 나누어, 브라우저가 바로 푸는 gzip으로 저장한다.
+    assert row["result"] == {k: v for k, v in RESULT.items() if k != "details"} | {"model": None}
+    assert json.loads(gzip.decompress(row["details"])) == RESULT["details"]
     assert [p.stem for p in (tmp_path / "traces").iterdir()] == [str(row["verification_id"])]
 
 
