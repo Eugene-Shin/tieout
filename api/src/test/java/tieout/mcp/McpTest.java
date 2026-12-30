@@ -295,6 +295,20 @@ class McpTest {
 
     @ParameterizedTest
     @EnumSource
+    void whatAModelSendsIsOnlyText(Spec spec) throws Exception {
+        for (String text : List.of("' OR '1'='1", "%", "x'; DROP TABLE request; --", "\\u0000")) {
+            JsonNode refused = result(call(spec, mine, "verify_filing",
+                    "{\"company\": \"" + text + "\", \"year\": 2025}"));
+            assertThat(refused.path("isError").asBoolean()).as(text).isTrue();
+            assertThat(text(refused)).as(text).doesNotContain("서버에서 처리하지 못했습니다");
+            JsonNode listed = result(call(spec, mine, "list_verifications", "{\"query\": \"" + text + "\"}"));
+            assertThat(text(listed)).as(text).doesNotContain("서버에서 처리하지 못했습니다");
+        }
+        assertThat(count()).isZero();
+    }
+
+    @ParameterizedTest
+    @EnumSource
     void aHalfYearReportCanBeAskedFor(Spec spec) throws Exception {
         jdbc.sql("INSERT INTO company VALUES ('00000009', '반기회사', '000009') ON CONFLICT DO NOTHING").update();
         String input = "{\"company\": \"반기회사\", \"year\": 2025, \"report\": \"%s\"}";

@@ -121,7 +121,8 @@ class Apps implements RegisteredClientRepository {
 
     private App read(String id, byte[] content) throws UnknownApp {
         JsonNode document = json.readTree(content);
-        String name = document.path("client_name").asString("").strip();
+        // 글의 방향을 바꾸거나 보이지 않는 글자로 연결 화면의 다른 글처럼 보이게 하지 못한다.
+        String name = document.path("client_name").asString("").replaceAll("\\p{C}+|\\p{Z}+", " ").strip();
         List<String> redirects = new ArrayList<>();
         document.path("redirect_uris").forEach(uri -> redirects.add(uri.asString("")));
         if (!id.equals(document.path("client_id").asString("")) || name.isEmpty() || redirects.isEmpty()

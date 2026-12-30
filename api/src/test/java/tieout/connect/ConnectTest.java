@@ -160,6 +160,18 @@ class ConnectTest {
     }
 
     @Test
+    void anAppNameCannotChangeTheScreenAroundIt() throws Exception {
+        String id = "https://app.example.com/name";
+        when(documents.fetch(any())).thenReturn("""
+                {"client_id": "%s", "client_name": "\\u202eedualC\\u0000\\n<b>'; DROP TABLE account; --</b>\\u200b",
+                 "redirect_uris": ["%s"]}
+                """.formatted(id, HOSTED).getBytes(StandardCharsets.UTF_8));
+        assertThat(location(ask(me, request(id, HOSTED)))).contains("/connect?scope");
+        assertThat(jdbc.sql("SELECT name FROM connected_app WHERE id = :id").param("id", id).query(String.class)
+                .single()).isEqualTo("edualC <b>'; DROP TABLE account; --</b>");
+    }
+
+    @Test
     void whatIsStoredCannotBeUsed() throws Exception {
         JsonNode tokens = tokens(code(allow(me, state(me, HOSTED)), HOSTED), HOSTED);
         String row = jdbc.sql("SELECT oauth2_authorization::text FROM oauth2_authorization")

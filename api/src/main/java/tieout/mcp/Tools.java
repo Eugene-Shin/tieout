@@ -150,6 +150,10 @@ class Tools {
         if (tool.scope() != null && (access == null || !access.scopes().contains(tool.scope()))) {
             throw new Problem(HttpStatus.FORBIDDEN, "Tieout 계정을 연결하고 권한을 허용해야 합니다.");
         }
+        if (arguments != null && arguments.values().stream()
+                .anyMatch(value -> value instanceof String text && text.indexOf('\0') >= 0)) {
+            throw new Problem(HttpStatus.BAD_REQUEST, "쓸 수 없는 문자가 들어 있습니다.");
+        }
         return tool.work().apply(access,
                 json.valueToTree(arguments == null ? Map.of() : arguments));
     }
