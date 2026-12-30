@@ -115,5 +115,6 @@ AWS에 묶인 것은 `infra/aws`와, 스크립트에서 `aws`를 부르는 세 �
 
 ## 공개하기 전에
 
+- 검색에 나오게 하려면 `infra/server/Caddyfile`에서 `X-Robots-Tag`와 `basic_auth`를 빼고, Google Search Console과 네이버 서치어드바이저에 `/sitemap.xml`을 알린다.
 - MCP는 보안 점검 결과를 보고 연다. `TIEOUT_APPS=true`로 두고 `@closed`에서 주소를 뺀다.
 - 배포한 서버에서 [부하 시험](load-test.md)의 `usual`, `rush`를 돌려 크기를 다시 정한다.

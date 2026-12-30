@@ -1,0 +1,34 @@
+import { expect, test } from "./api";
+import { ANONYMOUS } from "./api";
+
+const SITE = "https://tieout.kr";
+const PUBLIC = ["/", "/example", "/rules", "/terms", "/privacy"];
+const PRIVATE = ["/list", "/login", "/account", "/connect", "/file", "/file/x", "/results/x", "/filings/20260310002820"];
+
+test("검색 로봇에 사이트맵을 알리고, 사이트맵에는 누구나 볼 화면만 적는다", async ({ request }) => {
+  expect(await (await request.get("/robots.txt")).text()).toContain(`Sitemap: ${SITE}/sitemap.xml`);
+  const map = await (await request.get("/sitemap.xml")).text();
+  expect([...map.matchAll(/<loc>(.+?)<\/loc>/g)].map((found) => found[1])).toEqual(PUBLIC.map((path) => SITE + (path === "/" ? "" : path)));
+});
+
+test("누구나 볼 화면마다 제목과 설명이 다르고 대표 주소가 있다", async ({ page, api }) => {
+  api.session(ANONYMOUS);
+  const seen = new Set<string>();
+  for (const path of PUBLIC) {
+    await page.goto(path);
+    seen.add(await page.title());
+    seen.add((await page.locator('meta[name="description"]').getAttribute("content"))!);
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", SITE + (path === "/" ? "" : path));
+    await expect(page.locator('meta[name="robots"]')).toHaveCount(0);
+  }
+  expect(seen.size).toBe(PUBLIC.length * 2);
+});
+
+test("이용자마다 다른 화면은 검색에 나오지 않게 한다", async ({ request }) => {
+  for (const path of PRIVATE) {
+    const html = await (await request.get(path)).text();
+    expect(html, path).toMatch(/<meta name="robots" content="noindex/);
+    expect(html, path).toMatch(/<title>.+ \| Tieout<\/title>/);
+    expect(html, path).not.toContain('rel="canonical"');
+  }
+});

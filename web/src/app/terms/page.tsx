@@ -1,7 +1,11 @@
 import type { Metadata } from "next";
 import { EFFECTIVE, EMAIL, OPERATOR } from "@/lib/operator";
 
-export const metadata: Metadata = { title: "이용약관" };
+export const metadata: Metadata = {
+  title: "이용약관",
+  description: "Tieout의 이용 조건과 이용자, 운영자의 권리와 의무를 정한 약관입니다.",
+  alternates: { canonical: "/terms" },
+};
 
 export default function Page() {
   return (
