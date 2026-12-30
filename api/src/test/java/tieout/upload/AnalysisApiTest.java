@@ -115,7 +115,7 @@ class AnalysisApiTest {
         assertThat(post("/api/analyses").with(mine())).hasStatus(400).bodyText().contains("동의");
         assertThat(post("/api/analyses").param("consent", "true").with(mine())).hasStatus(400);
         assertThat(post("/api/analyses").param("consent", "2020-01-01").with(mine())).hasStatus(400);
-        assertThat(post("/api/analyses").param("consent", "2026-12-29")).hasStatus(401);
+        assertThat(post("/api/analyses").param("consent", "2026-12-30")).hasStatus(401);
         assertThat(mvc.get().uri("/api/analyses/" + JOB)).hasStatus(401);
         assertThat(SENT).isEmpty();
     }
@@ -244,7 +244,7 @@ class AnalysisApiTest {
     }
 
     private MockMultipartMvcRequestBuilder analyze() {
-        return post("/api/analyses").param("consent", "2026-12-29").with(mine());
+        return post("/api/analyses").param("consent", "2026-12-30").with(mine());
     }
 
     private MockMultipartMvcRequestBuilder post(String path) {
