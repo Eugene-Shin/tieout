@@ -34,7 +34,7 @@ class AdminNotices {
 
     /** account는 그 계정에만 보이는 공지이면 계정 번호, 모두에게 보이면 null. */
     record Notice(long id, String account, Kind kind, String title, String body, String link, Instant shownFrom,
-            Instant shownUntil, boolean withdrawn) {
+            Instant shownUntil, boolean banner, boolean withdrawn) {
     }
 
     record Page(List<Notice> items, int total, int size) {
@@ -43,16 +43,16 @@ class AdminNotices {
     Page page(int page) {
         List<Notice> items = jdbc.sql("""
                 SELECT id, left(account_id::text, 8) AS account, kind, title, body, link, shown_from, shown_until,
-                       withdrawn_at IS NOT NULL AS withdrawn
+                       banner, withdrawn_at IS NOT NULL AS withdrawn
                 FROM notice ORDER BY id DESC LIMIT :size OFFSET :offset
                 """).param("size", PAGE).param("offset", (long) page * PAGE).query(Notice.class).list();
         return new Page(items, jdbc.sql("SELECT count(*) FROM notice").query(Integer.class).single(), PAGE);
     }
 
-    /** from의 0시부터 until이 끝날 때까지 보인다. 한국 시각이다. */
+    /** from의 0시부터 until이 끝날 때까지 배너로 띄운다. 한국 시각이다. banner가 아니면 공지사항 화면에만 보인다. */
     @Transactional
     void post(UUID operator, String number, Kind kind, String title, String body, String link, LocalDate from,
-            LocalDate until) {
+            LocalDate until, boolean banner) {
         LocalDate today = jdbc.sql("SELECT (now() AT TIME ZONE 'Asia/Seoul')::date")
                 .query(LocalDate.class).single();
         if (until.isBefore(from) || until.isBefore(today) || until.isAfter(today.plusDays(MAX_DAYS))) {
@@ -60,13 +60,13 @@ class AdminNotices {
         }
         UUID account = number == null ? null : find(number);
         jdbc.sql("""
-                INSERT INTO notice (account_id, kind, title, body, link, shown_from, shown_until)
-                VALUES (CAST(:account AS uuid), :kind, :title, :body, :link,
+                INSERT INTO notice (account_id, kind, title, body, link, banner, shown_from, shown_until)
+                VALUES (CAST(:account AS uuid), :kind, :title, :body, :link, :banner,
                         CAST(:from AS date)::timestamp AT TIME ZONE 'Asia/Seoul',
                         (CAST(:until AS date) + 1)::timestamp AT TIME ZONE 'Asia/Seoul')
                 """)
                 .param("account", account).param("kind", kind.name()).param("title", title).param("body", body)
-                .param("link", link).param("from", from).param("until", until).update();
+                .param("link", link).param("banner", banner).param("from", from).param("until", until).update();
         log.add(operator, Action.NOTICE_POSTED, account == null ? null : account.toString(), title);
     }
 
@@ -86,6 +86,15 @@ class AdminNotices {
                 """).param("withdrawn", withdrawn).param("id", id).query(String.class).optional()
                 .orElseThrow(() -> new Problem(HttpStatus.NOT_FOUND, "공지를 찾을 수 없습니다."));
         log.add(operator, withdrawn ? Action.NOTICE_WITHDRAWN : Action.NOTICE_RESTORED, String.valueOf(id), title);
+    }
+
+    @Transactional
+    void setBanner(UUID operator, long id, boolean banner) {
+        String title = jdbc.sql("UPDATE notice SET banner = :banner WHERE id = :id AND shown_until > now()"
+                + " RETURNING title")
+                .param("banner", banner).param("id", id).query(String.class).optional()
+                .orElseThrow(() -> new Problem(HttpStatus.NOT_FOUND, "공지가 없거나 배너 기간이 끝났습니다."));
+        log.add(operator, banner ? Action.BANNER_ON : Action.BANNER_OFF, String.valueOf(id), title);
     }
 
     /** 약관 제12조에 따라 까닭, 기간, 이의를 제기하는 방법을 그 계정에 알린다. 이미 정지했으면 기간을 바꾼다. */

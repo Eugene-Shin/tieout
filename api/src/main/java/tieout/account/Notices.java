@@ -16,7 +16,7 @@ class Notices {
         this.jdbc = jdbc;
     }
 
-    /** 닫을 수 있는 것은 보통 공지뿐이다. 약관 변경과 이용 제한은 닫지 못한다. */
+    /** 닫을 수 있는 것은 일반 공지뿐이다. 약관 변경과 이용 제한은 닫지 못한다. */
     record Notice(long id, String title, String body, String link, boolean closable) {
     }
 
@@ -24,11 +24,11 @@ class Notices {
     record Past(long id, String kind, String title, String body, String link, Instant shownFrom) {
     }
 
-    /** 지금 띄울 것. 닫을 수 없는 것부터, 그다음은 새것부터. account는 로그인하지 않았으면 null. */
+    /** 지금 배너로 띄울 것. 닫을 수 없는 것부터, 그다음은 새것부터. account는 로그인하지 않았으면 null. */
     List<Notice> shown(UUID account) {
         return jdbc.sql("""
                 SELECT id, title, body, link, kind = 'GENERAL' AS closable FROM notice
-                WHERE (account_id IS NULL OR account_id = CAST(:account AS uuid)) AND withdrawn_at IS NULL
+                WHERE (account_id IS NULL OR account_id = CAST(:account AS uuid)) AND withdrawn_at IS NULL AND banner
                     AND now() BETWEEN shown_from AND shown_until
                 ORDER BY closable, shown_from DESC, id DESC
                 """)

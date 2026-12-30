@@ -191,7 +191,7 @@ test("계정은 까닭을 적고 한 번 더 확인해야 정지한다", async (
   await expect(page.getByRole("button", { name: "1a2b3c4d 정지하기" })).toBeVisible();
 });
 
-test("공지는 미리 보고 확인한 뒤에 올리고, 내릴 수 있다", async ({ page, api }) => {
+test("공지는 미리 보고 확인한 뒤에 올리고, 삭제할 수 있다", async ({ page, api }) => {
   const posted: Record<string, unknown>[] = [];
   enter(api)
     .on("GET /api/admin/notices", () => ({
@@ -202,6 +202,9 @@ test("공지는 미리 보고 확인한 뒤에 올리고, 내릴 수 있다", as
     .on("POST /api/admin/notices", (request) => {
       if (posted.length === 0 && request.postDataJSON().title === "안 됨") return problem(400, "끝나는 날을 확인해 주세요.");
       posted.push(request.postDataJSON());
+    })
+    .on("POST /api/admin/notices/1/banner", (request) => {
+      posted[0] = { ...posted[0], ...request.postDataJSON() };
     })
     .on("POST /api/admin/notices/1/withdrawn", () => undefined);
   await page.goto("/admin/notices");
@@ -219,10 +222,14 @@ test("공지는 미리 보고 확인한 뒤에 올리고, 내릴 수 있다", as
   await page.getByLabel("제목").fill("점검 안내");
   await page.getByRole("button", { name: "공지 올리기" }).click();
   await dialog.getByRole("button", { name: "올리기" }).click();
-  await expect(page.getByText(/띄우는 중, 일반, 모두에게/)).toBeVisible();
-  expect(posted[0]).toMatchObject({ kind: "GENERAL", number: null, link: "/terms", until: "2099-12-30" });
-  await page.getByRole("button", { name: "점검 안내 내리기" }).click();
-  await dialog.getByRole("button", { name: "내리기" }).click();
+  await expect(page.getByText(/올라가 있음, 일반, 배너, 모두에게/)).toBeVisible();
+  expect(posted[0]).toMatchObject({ kind: "GENERAL", number: null, link: "/terms", until: "2099-12-30", banner: true });
+  await page.getByRole("button", { name: "점검 안내 배너에서 내리기" }).click();
+  await dialog.getByRole("button", { name: "배너에서 내리기" }).click();
+  await expect(page.getByText(/일반, 공지사항 화면에만/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "점검 안내 배너로 띄우기" })).toBeVisible();
+  await page.getByRole("button", { name: "점검 안내 공지 삭제" }).click();
+  await dialog.getByRole("button", { name: "공지 삭제" }).click();
   await expect(dialog).toHaveCount(0);
   expect(api.sent.at(-1)?.body).toEqual({ withdrawn: true });
 });

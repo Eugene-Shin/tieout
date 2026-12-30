@@ -19,6 +19,7 @@ interface Notice {
   link: string | null;
   shownFrom: string;
   shownUntil: string;
+  banner: boolean;
   withdrawn: boolean;
 }
 
@@ -26,12 +27,12 @@ const KINDS: Record<Kind, string> = { GENERAL: "일반", TERMS: "약관 변경",
 /** 공지사항 화면의 자세히 보기로 보낼 수 있는 화면. */
 const LINKS = { "": "없음", "/terms": "이용약관", "/privacy": "개인정보 처리방침", "/rules": "규칙", "/notices": "공지사항", "/account": "계정" };
 
-const EMPTY = { kind: "GENERAL" as Kind, number: "", title: "", body: "", link: "", from: "", until: "" };
+const EMPTY = { kind: "GENERAL" as Kind, number: "", title: "", body: "", link: "", from: "", until: "", banner: true };
 
 export function NoticeAdmin() {
   const [page, setPage] = useState(0);
   const { data, previous, error, reload } = useAdmin<{ items: Notice[]; total: number; size: number }>(`/api/admin/notices?page=${page}`);
-  const [moving, setMoving] = useState<Notice | null>(null);
+  const [change, setChange] = useState<Change | null>(null);
   const shown = data ?? previous;
   return (
     <>
@@ -51,39 +52,67 @@ export function NoticeAdmin() {
               {[
                 stateOf(notice),
                 KINDS[notice.kind],
+                notice.banner ? "배너" : "공지사항 화면에만",
                 notice.account ? `${notice.account} 계정에만` : "모두에게",
-                `${momentText(notice.shownFrom)}부터 ${momentText(notice.shownUntil)}까지`,
+                `${momentText(notice.shownFrom)}부터${notice.banner ? ` ${momentText(notice.shownUntil)}까지` : ""}`,
               ].join(", ")}
             </small>
           </span>
-          <button type="button" className="button" aria-label={`${notice.title} ${notice.withdrawn ? "다시 올리기" : "내리기"}`} onClick={() => setMoving(notice)}>
-            {notice.withdrawn ? "다시 올리기" : "내리기"}
-          </button>
+          <span className="setting-acts">
+            {changesOf(notice).map((next) => (
+              <button key={next.action} type="button" className="button" aria-label={`${notice.title} ${next.action}`} onClick={() => setChange(next)}>
+                {next.action}
+              </button>
+            ))}
+          </span>
         </div>
       ))}
       {shown && <Pager page={page} total={shown.total} size={shown.size} onMove={setPage} />}
-      {moving && (
+      {change && (
         <ConfirmDialog
-          title={moving.withdrawn ? "이 공지를 다시 올릴까요?" : "이 공지를 내릴까요?"}
-          action={moving.withdrawn ? "다시 올리기" : "내리기"}
+          title={change.question}
+          action={change.action}
           onConfirm={async () => {
-            await call<void>(`/api/admin/notices/${moving.id}/withdrawn`, { method: "POST", body: { withdrawn: !moving.withdrawn } });
+            await call<void>(change.path, { method: "POST", body: change.body });
             reload();
           }}
-          onClose={() => setMoving(null)}
+          onClose={() => setChange(null)}
         >
-          <p>{moving.title}</p>
+          <p>{change.title}</p>
         </ConfirmDialog>
       )}
     </>
   );
 }
 
-function stateOf({ withdrawn, shownFrom, shownUntil }: Notice): string {
+interface Change {
+  title: string;
+  question: string;
+  action: string;
+  path: string;
+  body: { banner: boolean } | { withdrawn: boolean };
+}
+
+/** 이미 올린 공지에 할 수 있는 일. 삭제했거나 끝나는 날이 지났으면 배너를 바꿀 수 없다. */
+function changesOf({ id, title, shownUntil, banner, withdrawn }: Notice): Change[] {
+  const path = `/api/admin/notices/${id}`;
+  if (withdrawn) return [{ title, question: "이 공지를 복원할까요?", action: "복원", path: `${path}/withdrawn`, body: { withdrawn: false } }];
+  const down = { title, question: "이 공지를 삭제할까요?", action: "공지 삭제", path: `${path}/withdrawn`, body: { withdrawn: true } };
+  if (new Date(shownUntil) <= new Date()) return [down];
+  return [
+    banner
+      ? { title, question: "배너에서 내리고 공지사항 화면에만 둘까요?", action: "배너에서 내리기", path: `${path}/banner`, body: { banner: false } }
+      : { title, question: `${momentText(shownUntil)}까지 배너로 띄울까요?`, action: "배너로 띄우기", path: `${path}/banner`, body: { banner: true } },
+    down,
+  ];
+}
+
+/** 끝나는 날이 지나면 배너만 없어지고 공지사항 화면에는 남는다. */
+function stateOf({ withdrawn, banner, shownFrom, shownUntil }: Notice): string {
   const now = new Date().toISOString();
-  if (withdrawn) return "내림";
+  if (withdrawn) return "삭제됨";
   if (new Date(shownFrom).toISOString() > now) return "예약됨";
-  return new Date(shownUntil).toISOString() > now ? "띄우는 중" : "끝남";
+  return banner && new Date(shownUntil).toISOString() <= now ? "배너 끝남" : "올라가 있음";
 }
 
 function NoticeForm({ onPosted }: { onPosted: () => void }) {
@@ -145,14 +174,18 @@ function NoticeForm({ onPosted }: { onPosted: () => void }) {
           <input type="date" value={from} min={today()} required onChange={(event) => change({ from: event.target.value })} />
         </label>
         <label className="field">
-          끝나는 날(그날까지)
+          배너 끝나는 날(그날까지)
           <input type="date" value={draft.until} min={from} required onChange={(event) => change({ until: event.target.value })} />
         </label>
       </div>
-      {draft.title && (
+      <label className="agree">
+        <input type="checkbox" checked={draft.banner} onChange={(event) => change({ banner: event.target.checked })} />
+        <span>배너로 띄우기</span>
+      </label>
+      {draft.title && draft.banner && (
         <div>
           <p className="muted">미리 보기</p>
-          <div className="notices notices-preview">
+          <div className="banner banner-preview">
             <NoticeLine title={draft.title} />
           </div>
         </div>
@@ -171,7 +204,7 @@ function NoticeForm({ onPosted }: { onPosted: () => void }) {
           onClose={() => setAsking(false)}
         >
           <p>
-            {draft.number ? `${draft.number} 계정에만` : "모든 이용자에게"} {from}부터 {draft.until}까지 보입니다.
+            {draft.number ? `${draft.number} 계정에만` : "모든 이용자에게"} {from}부터 {draft.banner ? `${draft.until}까지 배너로 띄웁니다.` : "공지사항 화면에만 보입니다."}
           </p>
         </ConfirmDialog>
       )}

@@ -33,7 +33,7 @@ export function SuspendDialog({ account, onDone, onClose }: { account: { id: str
           </select>
         </label>
         <label className="field">
-          사유(이용자에게 그대로 보입니다)
+          사유(이용자에게 표시)
           <textarea rows={3} maxLength={500} value={reason} onChange={(event) => setReason(event.target.value)} />
         </label>
       </div>
