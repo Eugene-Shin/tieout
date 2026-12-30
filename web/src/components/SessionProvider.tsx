@@ -39,7 +39,7 @@ function useIntent(signedIn: boolean, refresh: () => void): string {
   const [problem, setProblem] = useState("");
   const started = useRef(false);
   const resume = useCallback(async () => {
-    // 여러 건은 첫 화면(BatchForm)이 이어서 한다.
+    // 적던 회사와 접수번호는 첫 화면(RequestForm)이 다시 보인다.
     const intent = takeIntent("analyze");
     try {
       if (intent) {

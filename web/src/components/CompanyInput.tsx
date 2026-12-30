@@ -1,6 +1,6 @@
 "use client";
 
-import { type KeyboardEvent, useEffect, useId, useState } from "react";
+import { type InputHTMLAttributes, type KeyboardEvent, useEffect, useState } from "react";
 import type { Company } from "@/lib/api";
 import { useGet } from "@/lib/useGet";
 
@@ -8,15 +8,15 @@ const TYPING_MS = 200;
 
 /** 회사명을 적으면 상장사를 찾아 준다. 고르지 않고 이름만 적어도 된다. */
 export function CompanyInput({
+  id,
   value,
-  placeholder,
   onChange,
-}: {
+  ...input
+}: Omit<InputHTMLAttributes<HTMLInputElement>, "onChange"> & {
+  id: string;
   value: string;
-  placeholder: string;
   onChange: (text: string, company: Company | null) => void;
 }) {
-  const id = useId();
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
   const [wanted, setWanted] = useState("");
@@ -48,10 +48,9 @@ export function CompanyInput({
 
   return (
     <div className="field">
-      <label htmlFor={id}>회사명</label>
       <input
+        {...input}
         id={id}
-        className="big"
         role="combobox"
         aria-expanded={found.length > 0}
         aria-controls={`${id}-list`}
@@ -60,7 +59,6 @@ export function CompanyInput({
         maxLength={100}
         autoComplete="off"
         value={value}
-        placeholder={placeholder}
         onChange={(event) => {
           onChange(event.target.value, null);
           setOpen(true);
