@@ -18,3 +18,15 @@ def test_every_rule_is_listed_with_its_source_and_highest_verdict() -> None:
     assert highest["closing-cash-balance"] == "불일치 가능성"
     assert highest["note-amount"] == "불일치 가능성"
     assert highest["opening-cash-balance"] == "검토 필요"
+    # 제1118호의 규칙은 실제 공시로 오탐을 확인하기 전까지 "오류"를 내지 않는다.
+    assert highest["equity-component-balance-1118"] == "불일치 가능성"
+
+
+def test_years_of_a_standard_are_shown_by_fiscal_year() -> None:
+    rules = {rule["id"]: rule for rule in to_catalog(load_rules(ROOT))}
+    old, new = rules["equity-component-balance"], rules["equity-component-balance-1118"]
+    assert (old["validFrom"], old["validTo"]) == ("2011-01-01", "2026-12-31")
+    assert (new["validFrom"], new["validTo"]) == ("2027-01-01", None)
+    assert (old["standard"], new["standard"]) == ("제1001호", "제1118호")
+    assert rules["closing-cash-balance"]["standard"] is None
+    assert rules["closing-cash-balance"]["validTo"] is None

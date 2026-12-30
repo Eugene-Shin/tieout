@@ -57,6 +57,13 @@ class Report(StrEnum):
     SECURITY = "정보보호 공시"
 
 
+class Standard(StrEnum):
+    """재무제표 표시 기준서. 회계연도에 따라 둘 가운데 하나만 쓴다."""
+
+    KIFRS_1001 = "제1001호"
+    KIFRS_1118 = "제1118호"
+
+
 class _Strict(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -147,8 +154,13 @@ class Rule(_Strict):
     tier: Tier
     check: Check
     source: Source
+    # 비교하는 금액의 날짜.
     valid_from: date
     valid_to: date | None = None
+    # 이 기준서를 따르는 공시에만 쓴다. 없으면 기준서와 관계없이 쓴다(standard.py).
+    standard: Standard | None = None
+    # 마지막으로 적용하는 회계연도의 시작일.
+    last_start: date | None = None
     # "오류"를 내도 되는 마지막 사업연도. A·B등급에는 반드시 있다. 그 뒤 연도는 새 공시로
     # 확인한 다음 올린다.
     confirmed_through: int | None = None
@@ -168,6 +180,12 @@ class Rule(_Strict):
     def _period_is_ordered(self) -> Self:
         if self.valid_to is not None and self.valid_to < self.valid_from:
             raise ValueError("valid_to가 valid_from보다 빠르다")
+        return self
+
+    @model_validator(mode="after")
+    def _last_start_needs_a_standard(self) -> Self:
+        if self.last_start is not None and self.standard is None:
+            raise ValueError("last_start는 standard가 있는 규칙에만 쓴다")
         return self
 
     @model_validator(mode="after")

@@ -1,0 +1,29 @@
+id: statement-scope-1118
+version: 1
+description: 연결재무제표에는 연결 금액을, 별도재무제표에는 별도 금액을 실어야 한다.
+# 기업공시서식 작성기준 제5-4-1조·제5-4-2조 작성지침 ⅰ도 별도와 연결을 각각의 감사 결과대로 싣게
+# 한다. 연결과 별도의 금액이 서로 다른 줄만 세고, 그 대부분이 반대쪽 금액일 때만 본다. 두 재무제표가
+# 원래 같은 회사도 있다. 처음 여는 공시에서 오탐이 없음을 확인하기 전까지 C등급으로 둔다.
+tier: C
+check: statement_scope
+source:
+  document: 기업회계기준서 제1118호 재무제표 표시와 공시
+  clause: 문단 27 ⑵ (재무제표가 개별 기업에 대한 것인지 연결실체에 대한 것인지를 분명하게 공시)
+  url: https://www.kasb.or.kr/commonFile/fileDownload.do?fileNo=-49992586&fileSeq=1
+# 비교 표시된 기간의 금액도 이 기준서를 따른다. 언제부터 쓰는지는 회계연도 시작일로 정한다.
+valid_from: 2023-01-01
+standard: 제1118호
+tolerance:
+  method: xbrl_calculation_1_1_round_to_nearest
+  source:
+    document: XBRL Calculations 1.1
+    clause: Round-to-nearest 방식의 값 구간과 합계 일치 조건
+    url: https://www.xbrl.org/Specification/calculation-1.1/REC-2023-02-22/calculation-1.1-REC-2023-02-22.html
+applies_to:
+  scopes: [연결, 별도]
+  # 분기·반기보고서에는 감사보고서가 아니라 검토보고서가 붙는다.
+  reports: [사업보고서]
+  taxonomies: []
+tests:
+  valid: tests/fixtures/statement-scope/valid.json
+  violation: tests/fixtures/statement-scope/violation.json

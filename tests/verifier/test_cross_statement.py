@@ -8,7 +8,7 @@ from worker.parsing.model import Scope
 from worker.parsing.xbrl import load_report
 from worker.verifier.cross_statement import verify_links
 from worker.verifier.finding import Cause, Finding, Group, Verdict
-from worker.verifier.rule import Rule, Tier, load_rules
+from worker.verifier.rule import Check, Rule, Tier, load_rules
 
 RULES = {rule.id: rule for rule in load_rules(ROOT)}
 CLOSING = RULES["closing-cash-balance"]
@@ -36,7 +36,9 @@ def _verify(tmp_path: Path, rule: Rule, *facts: FactSpec) -> tuple[Finding, ...]
 
 
 @pytest.mark.parametrize(
-    "rule", [CLOSING, COMPONENTS, OPENING_CASH_RULE, OPENING_EQUITY_RULE], ids=lambda rule: rule.id
+    "rule",
+    [rule for rule in RULES.values() if rule.check is Check.CROSS_STATEMENT],
+    ids=lambda rule: rule.id,
 )
 @pytest.mark.parametrize("case", ["valid", "violation"])
 def test_rule_cases(tmp_path: Path, rule: Rule, case: str) -> None:

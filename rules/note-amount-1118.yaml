@@ -1,0 +1,30 @@
+id: note-amount-1118
+version: 1
+description: 재무상태표와 손익계산서의 금액은 그 항목을 세분류한 주석 표의 금액과 같아야 한다.
+# 문단 114는 주석의 금액이 들어 있는 본문 항목을 밝히게 할 뿐, 두 금액이 같아야 한다고 직접 적지는
+# 않는다.
+# 주석 표는 형식이 정해져 있지 않아 담은 범위를 잘못 읽을 수도 있어 "오류"로 확정하지 않는다.
+# 상세 태깅된 주석은 합계가 본문과 같은 XBRL 값이라, 세부 금액을 더해 본문과 비교한다.
+tier: C
+check: note_amount
+source:
+  document: 기업회계기준서 제1118호 재무제표 표시와 공시
+  clause: 문단 41 ⑷ (중요한 정보를 주석에 세분화하여 공시), 42, 114 (주석의 금액이 포함된 재무제표의 개별항목을 공시)
+  url: https://www.kasb.or.kr/commonFile/fileDownload.do?fileNo=-49992586&fileSeq=1
+# 비교 표시된 기간의 금액도 이 기준서를 따른다. 언제부터 쓰는지는 회계연도 시작일로 정한다.
+valid_from: 2023-01-01
+standard: 제1118호
+tolerance:
+  method: xbrl_calculation_1_1_round_to_nearest
+  source:
+    document: XBRL Calculations 1.1
+    clause: Round-to-nearest 방식의 값 구간과 합계 일치 조건
+    url: https://www.xbrl.org/Specification/calculation-1.1/REC-2023-02-22/calculation-1.1-REC-2023-02-22.html
+applies_to:
+  scopes: [연결, 별도]
+  # 분기·반기보고서는 기간 표시가 달라 아직 읽지 않는다.
+  reports: [사업보고서]
+  taxonomies: []
+tests:
+  valid: tests/fixtures/note-amount/valid.json
+  violation: tests/fixtures/note-amount/violation.json

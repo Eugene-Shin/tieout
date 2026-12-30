@@ -41,6 +41,7 @@ from worker.verifier.finding import Finding
 from worker.verifier.note_amount import verify_note_amounts
 from worker.verifier.rule import Check, Report, Rule, load_rules
 from worker.verifier.source_amount import verify_source_amounts
+from worker.verifier.standard import in_force
 from worker.verifier.table import SumTables
 from worker.verifier.table_shift import verify_statement_scopes, verify_statement_units
 from worker.verifier.tagged_note import verify_tagged_notes
@@ -116,7 +117,7 @@ def verify_filing(
     _record_reading(trace, file, body, normalized, source, time.monotonic() - started)
 
     findings: list[Finding] = []
-    rules = load_rules(ROOT)
+    rules = tuple(rule for rule in load_rules(ROOT) if in_force(normalized.report, rule))
     for rule in rules:
         started = time.monotonic()
         found = hold_errors(normalized.report, rule, _check(normalized.report, source, rule))
@@ -160,7 +161,8 @@ def _ask(
 ) -> _Asked:
     """결과를 많이 바꾸는 것부터 묻는다. 질문의 상한에 걸리면 뒤의 것이 남는다."""
     (audited,) = (rule for rule in rules if rule.check is Check.AUDITED_AMOUNT)
-    (noted,) = (rule for rule in rules if rule.check is Check.NOTE_AMOUNT)
+    # 어느 기준서를 따르는지 모르는 공시에는 규칙이 둘 남지만, 주석을 비교하지 않아 묻지 않는다.
+    noted = next(rule for rule in rules if rule.check is Check.NOTE_AMOUNT)
     tables = SumTables(report)
     cover = CoverageExplainer(CoverageTables(audited, source.statements, source.audited), model)
     explanations = {}

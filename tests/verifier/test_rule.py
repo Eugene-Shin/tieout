@@ -6,7 +6,7 @@ import pytest
 import yaml
 
 from tests.xbrl_builder import ROOT
-from worker.verifier.rule import RuleError, load_rules
+from worker.verifier.rule import RuleError, Standard, load_rules
 
 
 @pytest.fixture
@@ -84,6 +84,15 @@ def test_validity_period(tmp_path: Path, document: dict[str, Any]) -> None:
     document["valid_to"] = date(2024, 1, 1)
     with pytest.raises(RuleError, match="valid_to"):
         load_rules(_write(tmp_path, document))
+
+
+def test_last_start_needs_a_standard(tmp_path: Path, document: dict[str, Any]) -> None:
+    document["last_start"] = date(2029, 12, 31)
+    with pytest.raises(RuleError, match="last_start"):
+        load_rules(_write(tmp_path, document))
+    document["standard"] = "제1118호"
+    (rule,) = load_rules(_write(tmp_path, document))
+    assert rule.standard is Standard.KIFRS_1118
 
 
 @pytest.mark.parametrize(

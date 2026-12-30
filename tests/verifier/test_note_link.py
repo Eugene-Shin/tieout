@@ -84,7 +84,8 @@ def test_small_amounts_are_not_a_reason_to_ask(tmp_path: Path) -> None:
 
 
 def test_an_expired_rule_compares_nothing(tmp_path: Path, rule: Rule) -> None:
-    assert compared(tmp_path, rule, (2030,)) == []
+    expired = rule.model_copy(update={"valid_to": date(2026, 12, 31)})
+    assert compared(tmp_path, expired, (2030,)) == []
 
 
 def test_a_linked_place_is_never_an_error(tmp_path: Path, rule: Rule) -> None:

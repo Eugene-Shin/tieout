@@ -48,7 +48,7 @@ from worker.verifier.calculation import statement_facts, verify_calculations
 from worker.verifier.finding import Finding, Verdict
 from worker.verifier.note_amount import verify_note_amounts
 from worker.verifier.ratio import verify_ratios
-from worker.verifier.rule import Check, Rule, load_rules
+from worker.verifier.rule import Check, Rule, Standard, load_rules
 
 ROOT = Path(__file__).resolve().parents[2]
 NOTE_RULE = "note-amount"
@@ -88,7 +88,12 @@ def _taxonomies() -> tuple[Taxonomy, ...]:
 
 
 def _rule(check: Check) -> Rule:
-    (found,) = (rule for rule in _rules() if rule.check is check)
+    # 문제를 만드는 공시는 모두 제1001호를 따른다.
+    (found,) = (
+        rule
+        for rule in _rules()
+        if rule.check is check and rule.standard is not Standard.KIFRS_1118
+    )
     return found
 
 
