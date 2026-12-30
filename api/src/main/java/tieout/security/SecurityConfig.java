@@ -116,7 +116,7 @@ class SecurityConfig {
                         // 새 계정은 로그인 서비스를 다녀온 세션에서만 만들어진다(AccountController).
                         .requestMatchers(HttpMethod.POST, "/api/verifications", "/api/uploads", "/api/account",
                                 // 로그인하지 않으면 한 번에 하나만 묻는다(CompanyController).
-                                "/api/companies/check", "/api/visits", "/api/uses")
+                                "/api/companies/check", "/api/visits", "/api/uses", "/api/reports")
                         .permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/verifications", "/api/connect", "/api/account/apps",
                                 "/api/drafts/{id}", "/api/analyses", "/api/analyses/{id}")

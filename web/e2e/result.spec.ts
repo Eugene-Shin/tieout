@@ -176,3 +176,22 @@ test("AI가 이어서 일치한 계정과목에 AI 매칭이라고 적는다", a
   await page.getByRole("tab", { name: "대조표" }).or(page.getByRole("button", { name: "대조표" })).first().click();
   await expect(page.getByRole("row", { name: /^현금및현금성자산/ })).toContainText("AI 매칭");
 });
+
+test("이상한 판정을 알린다", async ({ page, api }) => {
+  api
+    .on(`GET ${FILING}`, () => ({ ...verification(), company: "으라차차전자" }))
+    .on(`GET ${FILING}/result`, () => RESULT)
+    .on("POST /api/reports", () => undefined);
+  await page.goto("/filings/20260318000001");
+  await page.locator(".issue").first().click();
+  await page.getByRole("button", { name: "판정이 이상해요" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("button", { name: "보내기" })).toBeDisabled();
+  await dialog.getByLabel("내용").fill("원문의 금액과 다릅니다");
+  await dialog.getByRole("button", { name: "보내기" }).click();
+  await expect(page.getByRole("status")).toContainText("고맙습니다");
+  expect(api.sent.at(-1)?.body).toMatchObject({ rceptNo: "20260318000001", note: "원문의 금액과 다릅니다", rule: expect.any(String), item: expect.any(String) });
+  await page.goto("/example");
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(page.getByRole("button", { name: "판정이 이상해요" })).toHaveCount(0);
+});

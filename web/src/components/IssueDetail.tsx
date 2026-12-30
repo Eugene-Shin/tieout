@@ -6,6 +6,7 @@ import type { Issue, Result } from "@/lib/result";
 import { type CatalogRule, ruleText } from "@/lib/rules";
 import { describeIssue, GROUP_NAME, type IssueView, reportName, VERDICT_CLASS } from "@/lib/view";
 import { Chevron } from "./icons";
+import { ReportButton } from "./ReportButton";
 import { Tabs } from "./Tabs";
 
 type Tab = "source" | "basis" | "log";
@@ -16,11 +17,12 @@ interface Props {
   rule: CatalogRule | undefined;
   company: string;
   rceptNo: string | null;
+  canReport: boolean;
   back: { name: string; href: string };
   hrefOf: (id: number) => string;
 }
 
-export function IssueDetail({ issue, result, rule, company, rceptNo, back, hrefOf }: Props) {
+export function IssueDetail({ issue, result, rule, company, rceptNo, canReport, back, hrefOf }: Props) {
   const [tab, setTab] = useState<Tab>("source");
   const view = describeIssue(issue);
   const place = result.issues.indexOf(issue);
@@ -106,6 +108,11 @@ export function IssueDetail({ issue, result, rule, company, rceptNo, back, hrefO
             <dl className="basis">
               {view.log.flatMap(([name, text]) => [<dt key={name}>{name}</dt>, <dd key={`${name} 내용`}>{text}</dd>])}
             </dl>
+          )}
+          {canReport && (
+            <div className="report-line">
+              <ReportButton rceptNo={rceptNo} issue={issue} />
+            </div>
           )}
         </section>
       </div>

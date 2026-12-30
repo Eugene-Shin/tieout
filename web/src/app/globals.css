@@ -544,3 +544,6 @@ a.item:hover { background: #f3f6f6; }
 .past-notice h2 { font-size: 18px; font-weight: 700; }
 .past-notice small { color: var(--muted); font-size: 14px; }
 .past-notice p { margin: 8px 0; font-size: 16px; line-height: 1.6; white-space: pre-line; }
+.report-line { margin-top: 18px; }
+.report-note { margin-block: 16px; }
+.admin-report .button { margin-top: 6px; }

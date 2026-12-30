@@ -27,6 +27,8 @@ const ACTIONS: Record<string, string> = {
   NOTICE_RESTORED: "공지 다시 올림",
   SUSPENDED: "계정 정지",
   UNSUSPENDED: "정지 해제",
+  REPORT_DONE: "신고 확인 마침",
+  REPORT_REOPENED: "신고 다시 엶",
 };
 
 export function LogTable() {

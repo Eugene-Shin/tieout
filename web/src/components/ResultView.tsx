@@ -29,6 +29,7 @@ import { Chevron } from "./icons";
 import { IssueDetail } from "./IssueDetail";
 import { LoginDialog } from "./LoginDialog";
 import { Matrix } from "./Matrix";
+import { ReportButton } from "./ReportButton";
 import { useSession } from "./SessionProvider";
 import { Tabs } from "./Tabs";
 import { useRules } from "./useRules";
@@ -45,6 +46,8 @@ export interface ResultInfo {
   rceptNo: string | null;
   /** 회사 이름 옆에 붙이는 짧은 글. 예: "2026. 12. 29. 검증" */
   tag: string | null;
+  /** 가상 회사의 예시인지. 신고를 받지 않는다. */
+  isExample?: boolean;
   /** 결과 위에 알릴 일. */
   note: string | null;
   /** 저장한 결과의 일치와 검증 불가 목록을 읽는 주소. */
@@ -101,6 +104,7 @@ export function ResultView({ result, info }: { result: Result; info: ResultInfo 
         rule={rules.find((rule) => rule.id === issue.rule)}
         company={info.company}
         rceptNo={info.rceptNo}
+        canReport={!info.isExample}
         back={{ name: TAB_NAMES[tab], href: address(tab) }}
         hrefOf={(id) => address(tab, id)}
       />
@@ -249,6 +253,11 @@ export function ResultView({ result, info }: { result: Result; info: ResultInfo 
             </span>
             <Chevron />
           </Link>
+        )}
+        {!info.isExample && (
+          <div className="report-line">
+            <ReportButton rceptNo={info.rceptNo} />
+          </div>
         )}
       </main>
       {asking && <LoginDialog isFile={!info.rceptNo} onLogin={remember} onClose={() => setAsking(false)} />}
