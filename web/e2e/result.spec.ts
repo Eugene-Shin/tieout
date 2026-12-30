@@ -171,10 +171,12 @@ test("AI가 이어서 일치한 계정과목에 AI 매칭이라고 적는다", a
     .on(`GET ${FILING}`, () => verification())
     .on(`GET ${FILING}/result`, () => ({ ...RESULT, matched, matrix: { ...RESULT.matrix, rows: [{ ...first, cells }, ...rest] } }));
   await page.goto("/filings/20260318000001");
-  await expect(page.getByRole("heading", { name: "일치한 계정과목 AI 매칭 1" })).toBeVisible();
-  await expect(page.getByText("현금 및 현금성자산과 단기예금")).toBeVisible();
+  await expect(page.locator(".issue").first()).toBeVisible();
+  await expect(page.getByText("현금 및 현금성자산과 단기예금")).toHaveCount(0);
   await page.getByRole("tab", { name: "대조표" }).or(page.getByRole("button", { name: "대조표" })).first().click();
   await expect(page.getByRole("row", { name: /^현금및현금성자산/ })).toContainText("AI 매칭");
+  await expect(page.getByRole("heading", { name: "일치한 계정과목 AI 매칭 1" })).toBeVisible();
+  await expect(page.getByText("현금 및 현금성자산과 단기예금")).toBeVisible();
 });
 
 test("이상한 판정을 알린다", async ({ page, api }) => {
@@ -184,14 +186,14 @@ test("이상한 판정을 알린다", async ({ page, api }) => {
     .on("POST /api/reports", () => undefined);
   await page.goto("/filings/20260318000001");
   await page.locator(".issue").first().click();
-  await page.getByRole("button", { name: "판정이 이상해요" }).click();
+  await page.getByRole("button", { name: "판정 신고" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("button", { name: "보내기" })).toBeDisabled();
-  await dialog.getByLabel("내용").fill("원문의 금액과 다릅니다");
+  await dialog.getByLabel("신고 내용").fill("원문의 금액과 다릅니다");
   await dialog.getByRole("button", { name: "보내기" }).click();
   await expect(page.getByRole("status")).toContainText("고맙습니다");
   expect(api.sent.at(-1)?.body).toMatchObject({ rceptNo: "20260318000001", note: "원문의 금액과 다릅니다", rule: expect.any(String), item: expect.any(String) });
   await page.goto("/example");
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-  await expect(page.getByRole("button", { name: "판정이 이상해요" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "판정 신고" })).toHaveCount(0);
 });

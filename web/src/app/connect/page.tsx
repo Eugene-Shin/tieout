@@ -86,12 +86,13 @@ export default function Page() {
                 </label>
               ))}
             </fieldset>
-            <h2 className="setting-title">개인정보 제공 동의</h2>
+            <h2 className="setting-title">개인정보 제공 및 국외 이전 동의</h2>
             <dl className="asking consent">
               {[
-                ["받는 자", `외부 AI 서비스 ${data.appHost}의 제공자. 국외에 있으면 국외로 이전됩니다.`],
+                ["받는 자", `외부 AI 서비스 ${data.appHost}의 제공자. 연락처는 제공자의 개인정보 처리방침에서 확인할 수 있습니다.`],
                 ["이용 목적", "외부 AI 서비스에서 요청한 검증과 결과의 제공"],
                 ["제공 항목", "위에서 허용한 범위의 검증 목록과 검증 결과"],
+                ["이전 국가, 시기 및 방법", "제공자가 서버를 운영하는 국가(제공자의 개인정보 처리방침에서 확인). 외부 AI 서비스에서 검증을 요청하거나 결과를 조회할 때마다 암호화된 통신으로 전송합니다."],
                 ["보유 기간", "제공자의 약관과 정책에 따름"],
                 ["거부할 권리", "동의하지 않을 수 있습니다. 외부 AI 서비스는 연결되지 않지만 Tieout 화면의 기능은 그대로 이용할 수 있습니다."],
               ].map(([name, value]) => (
@@ -101,6 +102,10 @@ export default function Page() {
                 </div>
               ))}
             </dl>
+            <label className="agree">
+              <input type="checkbox" required />
+              <span>(필수) 개인정보 제공 및 국외 이전에 동의합니다.</span>
+            </label>
             <p className="asking-note">계정 변경과 삭제는 외부 AI 서비스에서 할 수 없습니다. 연결은 계정 화면에서 해제할 수 있습니다.</p>
             {!data.local && data.redirectHost !== data.appHost && (
               <p className="problem">

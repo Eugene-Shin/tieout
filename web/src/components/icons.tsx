@@ -14,6 +14,14 @@ export function Cross() {
   );
 }
 
+export function Siren() {
+  return (
+    <svg width="28" height="28" viewBox="0 0 22 22" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+      <path d="M5.5 16v-4.5a5.5 5.5 0 0 1 11 0V16M3 19.5V16h16v3.5zM11 1v2M3.4 3.9l1.5 1.5M18.6 3.9l-1.5 1.5M11 16v-4" />
+    </svg>
+  );
+}
+
 export function Person() {
   return (
     <svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" strokeWidth="1.8" role="img" aria-label="계정">

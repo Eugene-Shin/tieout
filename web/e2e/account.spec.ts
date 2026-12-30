@@ -128,6 +128,10 @@ test("앱을 연결할지 물을 때 앱의 주소와 돌아갈 곳을 보인다
   await expect(page.getByText("이 컴퓨터 (localhost)")).toBeVisible();
   await expect(page.getByText("다른 프로그램이 이 서비스인 척할 수 있습니다.")).toBeVisible();
   await page.getByRole("checkbox", { name: /검증 실행/ }).uncheck();
+  // 동의하지 않으면 보내지 않는다.
+  await page.getByRole("button", { name: "동의하고 연결" }).click();
+  expect(sent).toBe("");
+  await page.getByRole("checkbox", { name: /국외 이전에 동의/ }).check();
   await page.getByRole("button", { name: "동의하고 연결" }).click();
   await expect(page.getByText("돌아옴")).toBeVisible();
   expect([...new URLSearchParams(sent)]).toEqual([

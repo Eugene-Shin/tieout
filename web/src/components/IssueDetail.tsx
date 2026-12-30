@@ -109,11 +109,7 @@ export function IssueDetail({ issue, result, rule, company, rceptNo, canReport, 
               {view.log.flatMap(([name, text]) => [<dt key={name}>{name}</dt>, <dd key={`${name} 내용`}>{text}</dd>])}
             </dl>
           )}
-          {canReport && (
-            <div className="report-line">
-              <ReportButton rceptNo={rceptNo} issue={issue} />
-            </div>
-          )}
+          {canReport && <ReportButton rceptNo={rceptNo} issue={issue} />}
         </section>
       </div>
     </main>
