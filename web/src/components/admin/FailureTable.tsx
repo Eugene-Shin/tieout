@@ -10,6 +10,7 @@ import { useAdmin } from "./useAdmin";
 interface Failure {
   id: string;
   at: string;
+  account: string | null;
   rceptNo: string | null;
   company: string | null;
   title: string | null;
@@ -74,6 +75,7 @@ export function FailureTable() {
               <thead>
                 <tr>
                   <th>시각</th>
+                  <th>계정</th>
                   <th>공시</th>
                   <th>작업</th>
                   <th>이유</th>
@@ -84,6 +86,7 @@ export function FailureTable() {
                 {shown.items.map((row) => (
                   <tr key={row.id}>
                     <td className="num">{momentText(row.at)}</td>
+                    <td className={row.account ? "num" : undefined}>{row.account ?? "로그인 안 함"}</td>
                     <td>{row.rceptNo && row.title ? <Link href={`/filings/${row.rceptNo}`}>{nameOf(row)}</Link> : nameOf(row)}</td>
                     <td>{row.ai ? "AI 분석" : "검증"}</td>
                     <td className="admin-long">{row.reason}</td>

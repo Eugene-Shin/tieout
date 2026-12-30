@@ -8,7 +8,7 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 import tieout.admin.OperatorLog.Action;
 
-/** 계정마다 얼마나 썼는지. 어느 회사의 공시를 검증했는지는 보이지 않는다. */
+/** 계정마다 얼마나 썼는지. 어느 회사의 공시를 검증했는지는 실패한 작업에서만 보인다. */
 @Repository
 class AccountStats {
 
@@ -24,7 +24,7 @@ class AccountStats {
 
     /**
      * @param number 계정 화면에 보이는 번호
-     * @param lastAt 마지막으로 쓴 날. 시각까지 보이면 실패한 작업의 시각과 맞춰 볼 수 있다
+     * @param lastAt 마지막으로 쓴 날
      * @param verifications 맡긴 검증. 공시 전 파일은 files에 따로 있다
      * @param analyses 모델을 부른 AI 분석. 저장된 결과를 다시 연 것은 뺀다
      * @param views 결과에서 대조표, 일치 목록, 검증 불가를 연 수

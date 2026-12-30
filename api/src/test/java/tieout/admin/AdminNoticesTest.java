@@ -33,6 +33,8 @@ class AdminNoticesTest {
 
     @BeforeEach
     void enter() {
+        // 배포와 함께 올라가는 공지는 빼고 본다.
+        jdbc.sql("DELETE FROM notice").update();
         operator = AdminBrowser.entered(mvc, jdbc);
         member = AdminBrowser.of(mvc, AdminBrowser.account(jdbc));
     }

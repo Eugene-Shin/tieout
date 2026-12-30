@@ -27,7 +27,7 @@ class FailuresTest {
     }
 
     @Test
-    void failuresAreGroupedByReasonWithoutTheAccount() {
+    void failuresAreGroupedByReasonAndShowTheAccount() {
         UUID account = AdminBrowser.account(jdbc);
         add(account, "FAILED", "CODE", "FETCH", "서버가 응답하지 않습니다.", null);
         add(null, "FAILED", "CODE", "VERIFY", "읽지 못했습니다.", null);
@@ -42,9 +42,15 @@ class FailuresTest {
                     {"reason": "AI 분석을 끝내지 못했습니다.", "count": 1, "ai": true},
                     {"reason": "서버가 응답하지 않습니다.", "count": 1, "ai": false}]}
                 """);
-        assertThat(operator.get("/failures")).bodyText().doesNotContain(account.toString().substring(0, 8));
+        String number = account.toString().substring(0, 8);
+        assertThat(operator.get("/failures")).bodyJson().extractingPath("$.items[*].account").asArray()
+                .containsExactlyInAnyOrder(number, number, null, null);
+        assertThat(jdbc.sql("SELECT DISTINCT detail FROM operator_log WHERE action = 'FAILURES_SEEN'")
+                .query(String.class).list()).containsExactly("1쪽");
         assertThat(operator.get("/failures?reason=읽지 못했습니다.")).bodyJson()
                 .extractingPath("$.total").isEqualTo(2);
+        assertThat(jdbc.sql("SELECT detail FROM operator_log ORDER BY id DESC LIMIT 1").query(String.class).single())
+                .isEqualTo("읽지 못했습니다. 이유, 1쪽");
     }
 
     @Test

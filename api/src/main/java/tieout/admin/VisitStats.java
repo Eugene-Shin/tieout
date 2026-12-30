@@ -48,7 +48,8 @@ class VisitStats {
             List<Named> referrers, List<Named> promotions, List<Named> devices, List<Named> countries) {
     }
 
-    record Address(String address, int views, int browsers, Instant first, Instant last) {
+    /** accounts는 그 주소에서 로그인한 계정의 번호. 없으면 null이다. */
+    record Address(String address, int views, int browsers, String accounts, Instant first, Instant last) {
     }
 
     record Addresses(List<Address> items, int total, int size) {
@@ -94,6 +95,7 @@ class VisitStats {
         log.add(operator, Action.ADDRESSES_SEEN, null, "최근 " + days + "일, " + (page + 1) + "쪽");
         List<Address> items = jdbc.sql("""
                 SELECT host(address) AS address, count(*) AS views, count(DISTINCT browser) AS browsers,
+                       string_agg(DISTINCT left(account_id::text, 8), ', ') AS accounts,
                        min(at) AS first, max(at) AS last
                 FROM visit WHERE\s""" + SINCE + """
                 GROUP BY visit.address ORDER BY views DESC, last DESC LIMIT :size OFFSET :offset

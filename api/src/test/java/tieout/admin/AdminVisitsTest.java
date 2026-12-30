@@ -2,6 +2,7 @@ package tieout.admin;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -71,10 +72,13 @@ class AdminVisitsTest {
 
     @Test
     void lookingAtAddressesIsRecorded() {
+        UUID account = AdminBrowser.account(jdbc);
+        jdbc.sql("UPDATE visit SET account_id = :id WHERE address = '203.0.113.1' AND browser = 'a'")
+                .param("id", account).update();
         assertThat(operator.get("/addresses?days=7")).bodyJson().isLenientlyEqualTo("""
-                {"total": 2, "items": [{"address": "203.0.113.1", "views": 4, "browsers": 2},
-                                       {"address": "2001:db8::1", "views": 1, "browsers": 1}]}
-                """);
+                {"total": 2, "items": [{"address": "203.0.113.1", "views": 4, "browsers": 2, "accounts": "%s"},
+                                       {"address": "2001:db8::1", "views": 1, "browsers": 1, "accounts": null}]}
+                """.formatted(account.toString().substring(0, 8)));
         assertThat(jdbc.sql("SELECT detail FROM operator_log WHERE action = 'ADDRESSES_SEEN'")
                 .query(String.class).list()).containsExactly("최근 7일, 1쪽");
     }
