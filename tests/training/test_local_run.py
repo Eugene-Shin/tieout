@@ -557,6 +557,52 @@ def test_mapping_is_probed_before_the_plan(machine: Machine) -> None:
     assert "항목 매핑" in calls[sample]
 
 
+def main_settings(machine: Machine) -> None:
+    configs = machine.root / "training/configs"
+    configs.mkdir(parents=True)
+    (configs / "main-grpo.yaml").write_text(
+        "grpo:\n  max_completion_length: 24576\n", encoding="utf-8"
+    )
+
+
+def test_the_main_settings_set_the_answer_length_of_grpo_and_the_evaluations(
+    machine: Machine,
+) -> None:
+    main_settings(machine)
+    machine.python(PLAN.replace("SFT", "true"))
+    machine.approve()
+    assert machine.run("main").returncode == 0
+    calls = machine.called().splitlines()
+    grpo = [line for line in calls if "training.grpo" in line]
+    assert grpo
+    assert grpo[0].endswith("data/training/runs/plan/grpo.yaml training/configs/main-grpo.yaml")
+    evaluations = [line for line in calls if "runs/eval-" in line]
+    assert evaluations
+    assert all("--max-tokens 24576" in line for line in evaluations)
+
+
+def test_an_evaluation_made_with_another_answer_length_is_measured_again(
+    machine: Machine,
+) -> None:
+    """옮기기 전 상한(plan.json)으로 잰 평가 답을 새 상한의 답과 섞지 않는다."""
+    main_settings(machine)
+    old = machine.root / "data/training/runs/eval-base"
+    old.mkdir(parents=True)
+    (old / "answers.jsonl").write_text("{}\n", encoding="utf-8")
+    (machine.root / "state").mkdir()
+    (machine.root / "state/eval-base.done").touch()
+    machine.python(PLAN.replace("SFT", "false"))
+    machine.approve()
+    assert machine.run("main").returncode == 0
+    assert "data/training/runs/eval-base --answers 4 --max-tokens 24576" in machine.called()
+    assert not (old / "answers.jsonl").exists()
+    assert (old / "max-tokens").read_text(encoding="utf-8").strip() == "24576"
+    # 같은 상한으로 다시 시작하면 끝난 평가를 다시 하지 않는다.
+    machine.calls.unlink()
+    assert machine.run("main").returncode == 0
+    assert "runs/eval-base " not in machine.called()
+
+
 def test_problems_kept_out_of_selection_compare_the_first_and_last_model(
     machine: Machine,
 ) -> None:

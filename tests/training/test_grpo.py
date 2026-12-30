@@ -170,6 +170,24 @@ def test_later_configs_override_earlier_ones(tmp_path: Path) -> None:
     assert config.grpo["num_generations"] == 8
 
 
+def test_the_main_settings_override_the_plan(tmp_path: Path) -> None:
+    """run.sh가 plan이 만든 grpo.yaml 뒤에 main-grpo.yaml을 읽는다."""
+    configs = ROOT / "training/configs"
+    plan = {"missed_rise_limit": None, "grpo": {"max_completion_length": 18432, "max_steps": 740}}
+    path = tmp_path / "grpo.yaml"
+    path.write_text(yaml.safe_dump(plan), encoding="utf-8")
+    config = load_config(
+        configs / "pilot.yaml", configs / "local-fast.yaml", path, configs / "main-grpo.yaml"
+    )
+    assert config.grpo["max_completion_length"] == 24576
+    assert config.grpo["max_steps"] == 740
+    assert not config.grpo["mask_truncated_completions"]
+    assert config.soft_overlong_cache == 4096
+    assert config.importance_correction
+    assert config.missed_rise_limit == 0.06
+    GRPOConfig(output_dir="unused", **{**config.grpo, "bf16": False, "use_cpu": True})
+
+
 @pytest.mark.parametrize("name", ["small", "quick", "measure"])
 def test_the_local_configs_are_valid(name: str) -> None:
     configs = ROOT / "training/configs"

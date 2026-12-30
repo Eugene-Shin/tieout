@@ -443,8 +443,11 @@ print((d.datetime.fromisoformat(sys.argv[1]) - d.timedelta(hours=float(sys.argv[
     gpu_stage sft 7d $PY training.sft $CONFIGS/sft.yaml $plan/sft.yaml || return
     adapter=(--adapter $RUNS/sft/adapter)
   fi
+  # 평가도 GRPO와 같은 답 길이 상한으로 한다(main-grpo.yaml, 없으면 plan.json).
   local length
-  length=$(sed -n 's/.*"max_completion_length": \([0-9]*\).*/\1/p' "$plan/plan.json")
+  length=$(sed -n 's/^ *max_completion_length: \([0-9]*\).*/\1/p' $CONFIGS/main-grpo.yaml 2> /dev/null)
+  [[ -n $length ]] ||
+    length=$(sed -n 's/.*"max_completion_length": \([0-9]*\).*/\1/p' "$plan/plan.json")
   evaluate eval-base "$length" || return
   compare compare-base "$length" || return
   if (( ${#adapter[@]} )); then
@@ -452,7 +455,7 @@ print((d.datetime.fromisoformat(sys.argv[1]) - d.timedelta(hours=float(sys.argv[
   fi
   # 생성 방식(vLLM 또는 느린 방식)은 plan/grpo.yaml이 정한다.
   gpu_stage grpo 30d $PY training.grpo train $CONFIGS/pilot.yaml $CONFIGS/local-fast.yaml \
-    $plan/grpo.yaml || return
+    $plan/grpo.yaml $CONFIGS/main-grpo.yaml || return
   # 정기 평가에서 점수가 가장 높았던 어댑터로 잰다. 평가가 한 번도 없었으면 마지막 것.
   local final=$RUNS/main/best-adapter
   [[ -d $final ]] || final=$RUNS/main/adapter
@@ -482,23 +485,36 @@ compare() {
     kind=$(basename "$file" .jsonl)
     role="원인 추정"
     [[ $kind == mapping-* ]] && role="항목 매핑"
+    same_length "$name-$kind" "$length"
     gpu_stage "$name-$kind" 1d $PY training.sample "$file" "$RUNS/$name-$kind" \
       --role "$role" --answers 1 --max-tokens "$length" "$@" || return
   done
+}
+
+# 답 길이 상한이 다른 평가 답은 섞지 않는다. 상한이 적혀 있지 않거나 다르면 처음부터 다시 잰다
+# (옮기기 전 plan.json의 상한으로 잰 답).
+same_length() {
+  local name=$1 length=$2
+  [[ $(cat "$RUNS/$name/max-tokens" 2> /dev/null) == "$length" ]] && return 0
+  rm -rf "${RUNS:?}/$name" "state/$name.done"
+  mkdir -p "$RUNS/$name" && echo "$length" > "$RUNS/$name/max-tokens"
 }
 
 # 평가 문제를 역할마다 4번씩 푼다. 매핑 문제가 있으면 따로 잰다.
 evaluate() {
   local name=$1 length=$2
   shift 2
+  same_length "$name" "$length"
   gpu_stage "$name" 1d $PY training.sample $MAIN/eval.jsonl $RUNS/$name \
     --answers 4 --max-tokens "$length" "$@" || return
   if [[ -f $MAPPING/eval.jsonl ]]; then
+    same_length "$name-mapping" "$length"
     gpu_stage "$name-mapping" 1d $PY training.sample $MAPPING/eval.jsonl $RUNS/$name-mapping \
       --role "항목 매핑" --answers 4 --max-tokens "$length" "$@" || return
   fi
   # 서비스와 같은 후보 수로 만든 매핑 평가. 위 평가와 점수를 섞지 않고 따로 적는다.
   if [[ -f $MAPPING/eval-service.jsonl ]]; then
+    same_length "$name-service" "$length"
     gpu_stage "$name-service" 1d $PY training.sample $MAPPING/eval-service.jsonl \
       $RUNS/$name-service --role "항목 매핑" --answers 4 --max-tokens "$length" "$@" || return
   fi
