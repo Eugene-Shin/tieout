@@ -443,8 +443,11 @@ print((d.datetime.fromisoformat(sys.argv[1]) - d.timedelta(hours=float(sys.argv[
     gpu_stage sft 7d $PY training.sft $CONFIGS/sft.yaml $plan/sft.yaml || return
     adapter=(--adapter $RUNS/sft/adapter)
   fi
+  # 평가도 GRPO와 같은 답 길이 상한으로 한다(main-grpo.yaml, 없으면 plan.json).
   local length
-  length=$(sed -n 's/.*"max_completion_length": \([0-9]*\).*/\1/p' "$plan/plan.json")
+  length=$(sed -n 's/^ *max_completion_length: \([0-9]*\).*/\1/p' $CONFIGS/main-grpo.yaml 2> /dev/null)
+  [[ -n $length ]] ||
+    length=$(sed -n 's/.*"max_completion_length": \([0-9]*\).*/\1/p' "$plan/plan.json")
   evaluate eval-base "$length" || return
   compare compare-base "$length" || return
   if (( ${#adapter[@]} )); then
@@ -452,7 +455,7 @@ print((d.datetime.fromisoformat(sys.argv[1]) - d.timedelta(hours=float(sys.argv[
   fi
   # 생성 방식(vLLM 또는 느린 방식)은 plan/grpo.yaml이 정한다.
   gpu_stage grpo 30d $PY training.grpo train $CONFIGS/pilot.yaml $CONFIGS/local-fast.yaml \
-    $plan/grpo.yaml || return
+    $plan/grpo.yaml $CONFIGS/main-grpo.yaml || return
   # 정기 평가에서 점수가 가장 높았던 어댑터로 잰다. 평가가 한 번도 없었으면 마지막 것.
   local final=$RUNS/main/best-adapter
   [[ -d $final ]] || final=$RUNS/main/adapter

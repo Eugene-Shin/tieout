@@ -1,0 +1,16 @@
+# 본 학습 GRPO 설정. run.sh가 plan이 만든 grpo.yaml 뒤에 읽어 덮어쓴다.
+# 상한 24,576: 시험 답 길이 분포로 잘림 약 28% 추정(18,432는 약 40%).
+soft_overlong_cache: 4096
+# 생성(vLLM NVFP4)과 학습(전문가 층 nf4) 모델의 토큰 확률 비로 손실을 보정한다.
+importance_correction: true
+# 짝 있는 매핑의 "해당 없음" 비율이 첫 평가보다 6%포인트 넘게 오른 평가는 최고점으로 고르지 않는다.
+# 평가 282문제×답 4개, 비율 0.49에서 두 평가 차의 표준편차 약 0.021, 약 18번 견줄 때
+# 본페로니 단측 z 2.77을 곱한 값.
+missed_rise_limit: 0.06
+grpo:
+  max_completion_length: 24576
+  # 잘린 답도 손실에 넣는다. 길이 벌점(soft_overlong_cache)이 상한 근처에서 점수를 깎는다.
+  mask_truncated_completions: false
+  # 문장 단위 보정은 토큰 차이를 더해 긴 답이 대부분 잘린다. 토큰마다 상한 3으로 자른다.
+  vllm_importance_sampling_mode: token_truncate
+  vllm_importance_sampling_clip_max: 3.0

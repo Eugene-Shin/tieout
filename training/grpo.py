@@ -26,6 +26,7 @@ from transformers import (
 )
 from trl import GRPOConfig, GRPOTrainer
 from trl.chat_template_utils import add_response_schema
+from trl.rewards import get_soft_overlong_punishment
 
 from training.courtesy import DEADLINE_CODE, YIELD_CODE, Courtesy, Pace, too_late
 from training.datasets.difficulty import ROLLOUTS
@@ -73,6 +74,10 @@ class RunConfig(BaseModel):
     # 짝이 있는 매핑 문제에서 "해당 없음"을 고른 비율이 첫 평가보다 이만큼 넘게 오른 평가는
     # 최고점으로 고르지 않는다. None이면 경고만 남긴다.
     missed_rise_limit: float | None = None
+    # 0이 아니면 답 길이 상한 앞 이만큼의 구간에서 길수록 점수를 깎는다(DAPO 식 13).
+    soft_overlong_cache: int = 0
+    # 생성 모델과 학습 모델의 확률 비로 손실을 보정한다(grpo의 vllm_importance_sampling_* 값).
+    importance_correction: bool = False
     lora: dict[str, Any]
     grpo: dict[str, Any]
 
@@ -134,11 +139,13 @@ class YieldGpu(TrainerCallback):  # type: ignore[misc]
 class Trainer(GRPOTrainer):  # type: ignore[misc]
     """생성 모델(vLLM NVFP4)과 학습 모델(전문가 층 nf4)이 같은 답 토큰에 주는 로그 확률 차이.
 
-    TRL은 use_vllm이 꺼진 rollout_func 경로에서 이 차이를 재지 않는다. 보정은 하지 않고 기록만
-    한다(training/rollout.py). 크면 생성과 학습의 정책이 달라 GRPO 신호가 흐려진다.
+    TRL은 use_vllm이 꺼진 rollout_func 경로에서 이 차이를 재지 않는다. 기본은 기록만 하고
+    (training/rollout.py), correct_importance가 켜지면 TRL의 vLLM 확률 비 보정을 그대로 쓴다.
+    크면 생성과 학습의 정책이 달라 GRPO 신호가 흐려진다.
     """
 
     _last_logps: torch.Tensor | None = None
+    correct_importance = False
 
     def _get_per_token_logps_and_entropies(self, *args: Any, **kwargs: Any) -> Any:  # noqa: ANN401
         result = super()._get_per_token_logps_and_entropies(*args, **kwargs)
@@ -146,8 +153,14 @@ class Trainer(GRPOTrainer):  # type: ignore[misc]
         return result
 
     def _compute_loss(self, model: Any, inputs: dict[str, Any]) -> Any:  # noqa: ANN401
-        loss = super()._compute_loss(model, inputs)
         sampling = inputs.get("sampling_per_token_logps")
+        # TRL은 보정을 use_vllm일 때만 한다. 손실을 구하는 동안만 켠다.
+        before: bool = self.use_vllm  # type: ignore[has-type]
+        self.use_vllm = before or (self.correct_importance and sampling is not None)
+        try:
+            loss = super()._compute_loss(model, inputs)
+        finally:
+            self.use_vllm = before
         if sampling is not None and self._last_logps is not None:
             delta = (self._last_logps.detach() - sampling).abs()
             delta = delta[inputs["completion_mask"].bool() & ~torch.isnan(delta)]
@@ -292,7 +305,7 @@ class BestAdapter(TrainerCallback):  # type: ignore[misc]
 # 한 역할의 평가 보상이 그 역할의 최고점보다 이만큼 넘게 떨어지면 경고를 남긴다.
 ROLE_DROP = 0.05
 # 짝 있는 매핑에서 "해당 없음" 비율이 첫 평가보다 이만큼 넘게 오르면 경고를 남긴다.
-MISSED_WARNING = 0.10
+MISSED_WARNING = 0.06
 
 
 def missed_share(metrics: dict[str, float], prefix: str = "eval_") -> float | None:
@@ -377,9 +390,16 @@ def build_trainer(config: RunConfig, mode: str) -> GRPOTrainer:
     best = BestAdapter(
         config.output_dir, config.patience, config.min_delta, shares, config.missed_rise_limit
     )
-    return Trainer(
+    rewards: list[Any] = [timing]
+    if config.soft_overlong_cache:
+        rewards.append(
+            get_soft_overlong_punishment(
+                settings["max_completion_length"], config.soft_overlong_cache
+            )
+        )
+    trainer = Trainer(
         model=model,
-        reward_funcs=timing,
+        reward_funcs=rewards,
         callbacks=[timing, best, YieldGpu()],
         args=GRPOConfig(output_dir=str(config.output_dir), **settings),
         train_dataset=dataset(train),
@@ -388,6 +408,8 @@ def build_trainer(config: RunConfig, mode: str) -> GRPOTrainer:
         peft_config=peft,
         rollout_func=rollout,
     )
+    trainer.correct_importance = config.importance_correction
+    return trainer
 
 
 def yielded(trainer: Any) -> int:  # noqa: ANN401

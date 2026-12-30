@@ -155,6 +155,33 @@ def test_grpo_trains_on_answers_from_the_generator(
     assert all(d > 0 for d in differences)
 
 
+def test_the_sampling_difference_is_corrected_and_long_answers_lose_points(
+    tiny: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """본 학습 설정: 토큰마다 확률 비로 손실을 보정하고(상한 3), 상한 직전 답의 점수를 깎는다."""
+    fake_vllm(tiny, monkeypatch)
+    path = config_file(
+        tmp_path,
+        tiny,
+        eval_strategy="no",
+        eval_on_start=False,
+        vllm_importance_sampling_mode="token_truncate",
+        vllm_importance_sampling_clip_max=3.0,
+        mask_truncated_completions=False,
+    )
+    extra = "generator: vllm\nimportance_correction: true\nsoft_overlong_cache: 4\n"
+    path.write_text(path.read_text(encoding="utf-8") + extra, encoding="utf-8")
+    assert main(["train", str(path)]) == 0
+    metrics = [
+        json.loads(line) for line in (tmp_path / "run/metrics.jsonl").read_text().splitlines()
+    ]
+    steps = [m for m in metrics if "sampling/importance_sampling_ratio/mean" in m]
+    assert len(steps) == 2
+    assert all(0 <= m["sampling/frac_modified_importance_sampling_ratio"] <= 1 for m in steps)
+    # 가짜 답 "{}"와 끝 토큰은 상한(8) 안이라 깎이지 않는다.
+    assert all(m["rewards/soft_overlong_punishment_reward/mean"] <= 0 for m in steps)
+
+
 def test_training_continues_from_a_given_adapter(
     tiny: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
