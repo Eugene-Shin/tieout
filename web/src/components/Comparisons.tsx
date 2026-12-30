@@ -118,7 +118,9 @@ export function ConsistentList({ details }: { details: Details }) {
               <b className="num">{items.length.toLocaleString("en-US")}</b>
               <Chevron dim />
             </summary>
-            <ItemList key={text} items={items} />
+            <div className="sub">
+              <ItemList key={text} items={items} />
+            </div>
           </details>
         ))}
         {found.length === 0 && <p className="empty">{consistent.length ? "검색한 계정과목이 없습니다." : "일치한 비교가 없습니다."}</p>}

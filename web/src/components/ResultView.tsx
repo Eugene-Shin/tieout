@@ -367,21 +367,23 @@ function Unverifiable({ result, details }: { result: Result; details: DetailsSta
             <b className="num">{formatAmount(String(row.count))}</b>
             <Chevron dim />
           </summary>
-          {details.has ? (
-            details.data ? (
-              <ItemList
-                first={FIRST_UNVERIFIABLE}
-                items={details.data.items.filter((item) => item.verdict === "검증 불가" && item.rule === row.rule && item.reason === row.reason)}
-              />
+          <div className="sub">
+            {details.has ? (
+              details.data ? (
+                <ItemList
+                  first={FIRST_UNVERIFIABLE}
+                  items={details.data.items.filter((item) => item.verdict === "검증 불가" && item.rule === row.rule && item.reason === row.reason)}
+                />
+              ) : (
+                <Loading details={details} />
+              )
             ) : (
-              <Loading details={details} />
-            )
-          ) : (
-            <p>
-              {row.items.join(", ")}
-              {row.count > row.items.length && ` 외 ${row.count - row.items.length}건`}
-            </p>
-          )}
+              <p>
+                {row.items.join(", ")}
+                {row.count > row.items.length && ` 외 ${row.count - row.items.length}건`}
+              </p>
+            )}
+          </div>
         </details>
       ))}
       {unused.length > 0 && (
