@@ -3,6 +3,8 @@ import type { Page } from "@playwright/test";
 import { ANONYMOUS, CODE_RESULT, expect, type FakeApi, MEMBER, problem, RESULT, test, UNMATCHED_RESULT, verification } from "./api";
 
 const JOB = `/api/verifications/${verification().id}`;
+const company = (name: string, stockCode: string, delisted = false) => ({ corpCode: `00${stockCode}`, name, stockCode, delisted });
+const EMPTY_LIST = () => ({ items: [], total: 0, size: 20 });
 
 test("회사 이름을 골라 검증을 요청한다", async ({ page, api }) => {
   api
@@ -30,7 +32,7 @@ test("접수번호가 짧으면 보내지 않고, 서버가 거절하면 이유�
   await page.getByRole("button", { name: "접수번호" }).click();
   await page.getByRole("textbox", { name: "접수번호" }).fill("2026");
   await page.getByRole("button", { name: "검증하기" }).click();
-  await expect(page.getByText("접수번호 14자리를 입력해 주세요.")).toBeVisible();
+  await expect(page.getByText("접수번호는 14자리입니다. 지금 4자리입니다.")).toBeVisible();
   expect(api.sent).toEqual([]);
   await page.getByRole("textbox", { name: "접수번호" }).fill("20260318000001");
   await page.getByRole("button", { name: "검증하기" }).click();
@@ -39,7 +41,9 @@ test("접수번호가 짧으면 보내지 않고, 서버가 거절하면 이유�
 
 test("1분기, 반기, 3분기보고서도 올해 것까지 고른다", async ({ page, api }) => {
   await page.clock.setFixedTime("2026-12-29T03:00:00Z");
-  api.on("POST /api/verifications", () => problem(422, "공시를 찾을 수 없습니다."));
+  api
+    .on("POST /api/companies/check", () => [{ company: company("예시전자", "000001"), candidates: [] }])
+    .on("POST /api/verifications", () => problem(422, "공시를 찾을 수 없습니다."));
   await page.goto("/");
   const report = page.locator("select").nth(1);
   await expect(report.locator("option")).toHaveText(["사업보고서", "1분기보고서", "반기보고서", "3분기보고서"]);
@@ -49,88 +53,182 @@ test("1분기, 반기, 3분기보고서도 올해 것까지 고른다", async ({
   await page.locator("select").first().selectOption("2026");
   await page.getByRole("button", { name: "검증하기" }).click();
   await expect(page.getByText("공시를 찾을 수 없습니다.")).toBeVisible();
-  expect(api.sent[0]!.body).toMatchObject({ company: "예시전자", year: 2026, report: "HALF" });
+  expect(api.sent[1]!.body).toMatchObject({ company: "예시전자", corpCode: "00000001", year: 2026, report: "HALF" });
 });
 
-const company = (name: string, stockCode: string, delisted = false) => ({ corpCode: `00${stockCode}`, name, stockCode, delisted });
-const EMPTY_LIST = () => ({ items: [], total: 0, size: 20 });
+/** 클립보드에 있던 글을 칸에 붙여 넣는다. */
+const paste = (page: Page, name: string, text: string) =>
+  page.getByLabel(name, { exact: true }).evaluate((input, text) => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData("text", text);
+    input.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }));
+  }, text);
+const written = (page: Page) => page.locator(".request-line input").evaluateAll((all) => all.map((one) => (one as HTMLInputElement).value));
 
-test("여러 건은 로그인한 뒤에 이어서 확인하고 등록한다", async ({ page, api }) => {
-  api
-    .on("POST /api/companies/check", () => [
-      { company: company("예시전자", "000001"), candidates: [] },
-      { company: company("예시화학", "000002"), candidates: [] },
-    ])
-    .on("POST /api/verifications/batch", () => undefined)
-    .on("GET /api/verifications", EMPTY_LIST);
-  await page.goto("/?tab=many");
-  await page.getByLabel("회사명 또는 종목코드").fill("예시전자\n예시화학\n예시전자\n");
+test("로그인하지 않고 +를 누르면 로그인하러 가고, 돌아오면 적던 것과 새 줄을 보인다", async ({ page, api }) => {
+  await page.goto("/");
+  await page.getByLabel("회사명", { exact: true }).fill("예시전자");
   await page.getByLabel("사업연도").selectOption("2023");
-  await page.getByRole("button", { name: "2건 검증하기" }).click();
+  await page.getByRole("button", { name: "회사 추가" }).click();
   await expect(page.getByText("여러 건을 검증하려면 로그인이 필요합니다.")).toBeVisible();
-  expect(api.sent).toEqual([]);
+  // 로그인하지 않고 돌아와도 적던 것은 남는다.
+  await page.goBack();
+  await expect(page.getByLabel("회사명", { exact: true })).toHaveValue("예시전자");
+  await page.getByRole("button", { name: "회사 추가" }).click();
+  await expect(page).toHaveURL(/\/login/);
   api.session(MEMBER);
-  await page.goto("/?tab=many");
-  await expect(page).toHaveURL(/\/list/);
-  await expect(page.getByText("2건을 등록했습니다.")).toBeVisible();
-  expect(api.sent.map(({ path }) => path)).toEqual(["/api/companies/check", "/api/verifications/batch"]);
-  expect(api.sent[1]!.body).toMatchObject({ targets: [{ company: "예시전자", corpCode: "00000001", year: 2023 }, { company: "예시화학" }] });
+  await page.goto("/login?next=/");
+  await expect(page.getByLabel("회사명 2", { exact: true })).toBeFocused();
+  expect(await written(page)).toEqual(["예시전자", ""]);
+  await expect(page.getByLabel("사업연도")).toHaveValue("2023");
+  expect(api.sent).toEqual([]);
 });
 
-test("로그인했는지 읽기 전에는 여러 건을 보내지 않는다", async ({ page, api }) => {
+test("로그인하지 않고 여러 줄을 붙여 넣어도 로그인한 뒤에 이어진다", async ({ page, api }) => {
+  await page.goto("/");
+  await expect(page.getByText("두 건부터는 로그인이 필요합니다.")).toBeVisible();
+  await paste(page, "회사명", "예시전자\n예시화학");
+  await expect(page).toHaveURL(/\/login/);
+  api.session(MEMBER);
+  await page.goto("/");
+  await expect(page.getByLabel("회사명 3", { exact: true })).toBeFocused();
+  expect(await written(page)).toEqual(["예시전자", "예시화학", ""]);
+});
+
+test("로그인 서비스가 없으면 로그인하러 보내지 않고 이유를 보인다", async ({ page, api }) => {
+  api.session({ ...ANONYMOUS, providers: [] });
+  await page.goto("/");
+  await page.getByLabel("회사명", { exact: true }).fill("예시전자");
+  await page.getByRole("button", { name: "회사 추가" }).click();
+  await expect(page.getByText("지금은 로그인을 이용할 수 없어 한 건씩만 검증할 수 있습니다.")).toBeVisible();
+  await expect(page.getByLabel("회사명", { exact: true })).toHaveValue("예시전자");
+  await expect(page).toHaveURL("/");
+});
+
+test("로그인했는지 읽기 전에는 줄을 더하지 않는다", async ({ page, api }) => {
   let open = () => undefined as void;
   const read = new Promise<void>((resolve) => (open = resolve));
-  api.on("GET /api/session", () => read.then(() => MEMBER)).on("POST /api/companies/check", () => [{ company: null, candidates: [] }]);
-  await page.goto("/?tab=many");
-  await page.getByLabel("회사명 또는 종목코드").fill("없는회사");
-  await expect(page.getByRole("button", { name: "1건 검증하기" })).toBeDisabled();
+  api.on("GET /api/session", () => read.then(() => MEMBER));
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: "회사 추가" })).toBeDisabled();
   open();
-  await page.getByRole("button", { name: "1건 검증하기" }).click();
-  await expect(page.getByText("1건 중 0건 확인, 1건 확인 필요")).toBeVisible();
+  await page.getByRole("button", { name: "회사 추가" }).click();
+  await expect(page.getByLabel("회사명 2", { exact: true })).toBeFocused();
 });
 
-test("찾지 못한 줄은 후보에서 고르고, 고르지 않은 줄은 빼고 등록한다", async ({ page, api }) => {
+test("틀린 줄마다 이유와 추천을 보이고, 모두 고쳐야 등록한다", async ({ page, api }) => {
   api
     .session(MEMBER)
     .on("POST /api/companies/check", () => [
       { company: company("예시전자", "000001"), candidates: [] },
-      { company: null, candidates: [company("예시화학", "000002"), company("예시화학", "000003", true)] },
+      { company: null, candidates: [company("예시화학", "000002")] },
+      { company: null, candidates: [company("같은이름", "000004"), company("같은이름", "000005", true)] },
       { company: null, candidates: [] },
       { company: company("예시전자", "000001"), candidates: [] },
     ])
     .on("POST /api/verifications/batch", () => undefined)
     .on("GET /api/verifications", EMPTY_LIST);
-  await page.goto("/?tab=many");
-  await page.getByLabel("회사명 또는 종목코드").fill("예시전자\n예시화확\n없는회사\n예시 전자");
+  await page.goto("/");
+  await paste(page, "회사명", "예시 전자\r\n예시화확\t000002\r\n\r\n같은이름\r\n없는회사\r\n000001\r\n예시화확\r\n");
+  expect(await written(page)).toEqual(["예시 전자", "예시화확", "같은이름", "없는회사", "000001"]);
+  await page.getByRole("button", { name: "5건 검증하기" }).click();
+  await expect(page.getByText("5건 중 3건을 고쳐 주세요.")).toBeVisible();
+  await expect(page.getByLabel("회사명 2", { exact: true })).toBeFocused();
+  await expect(page.getByLabel("회사명 2", { exact: true })).toHaveAccessibleDescription("찾을 수 없습니다. 이 회사를 찾으시나요?");
+  await expect(page.getByLabel("회사명 3", { exact: true })).toHaveAccessibleDescription(/이름이 같은 회사가 여러 곳/);
+  await expect(page.getByText("종목코드로 적어 주세요.")).toBeVisible();
+  await page.getByRole("button", { name: /예시화학/ }).click();
+  await expect(page.getByLabel("회사명 2", { exact: true })).toHaveValue("예시화학");
+  await page.getByRole("button", { name: /같은이름 000004/ }).click();
+  await page.getByRole("button", { name: "회사명 4 지우기" }).click();
+  expect(await written(page)).toEqual(["예시전자", "예시화학", "같은이름", "예시전자"]);
   await page.getByRole("button", { name: "4건 검증하기" }).click();
-  await expect(page.getByText("4건 중 2건 확인, 2건 확인 필요")).toBeVisible();
-  await expect(page.getByText("상장사 목록에서 찾을 수 없습니다.")).toBeVisible();
-  await expect(page.getByRole("button", { name: "확인된 1건 검증하기" })).toBeVisible();
-  await expect(page.getByRole("radio", { checked: true })).toHaveCount(0);
-  await page.getByRole("group", { name: "예시화확" }).getByLabel(/예시화학.*000002/).check();
-  await page.getByRole("button", { name: "확인된 2건 검증하기" }).click();
-  await expect(page.getByText("4건 중 2건을 등록했습니다.")).toContainText("등록하지 않은 1건: 없는회사");
-  expect(api.sent.at(-1)!.body).toMatchObject({
-    targets: [{ corpCode: "00000001" }, { corpCode: "00000002" }, { corpCode: "00000001" }],
-  });
+  await expect(page.getByText("3건을 등록했습니다. 같은 회사를 적은 줄은 한 건으로 합쳤습니다.")).toBeVisible();
+  expect(api.sent.map(({ path }) => path)).toEqual(["/api/companies/check", "/api/verifications/batch"]);
+  expect(api.sent[1]!.body).toMatchObject({ targets: [{ corpCode: "00000001" }, { corpCode: "00000002" }, { corpCode: "00000004" }] });
   await page.reload();
   await expect(page.getByRole("heading", { name: "검증 목록" })).toBeVisible();
   await expect(page.getByText("등록했습니다.")).toHaveCount(0);
+  await page.getByRole("link", { name: "새 검증 등록" }).click();
+  await expect(page.getByLabel("회사명", { exact: true })).toBeVisible();
 });
 
-test("자릿수가 틀린 접수번호를 모두 알려 주고 나머지만 등록할 수 있다", async ({ page, api }) => {
+test("추가 버튼은 넓은 화면에서 마지막 줄 오른쪽에, 좁은 화면에서 아래에 있다", async ({ page, api }) => {
+  api.session(MEMBER).on("POST /api/companies/check", () => [{ company: null, candidates: [] }]);
+  await page.goto("/");
+  const add = page.getByRole("button", { name: "회사 추가" });
+  const place = async (name: string) => ({ input: (await page.getByLabel(name, { exact: true }).boundingBox())!, button: (await add.boundingBox())! });
+  const isWide = page.viewportSize()!.width > 700;
+  const beside = ({ input, button }: Awaited<ReturnType<typeof place>>) => button.x >= input.x + input.width && button.y < input.y + input.height;
+  const one = await place("회사명");
+  await expect(add).toHaveText("");
+  expect(Math.min(one.button.width, one.button.height)).toBeGreaterThanOrEqual(44);
+  expect(beside(one)).toBe(isWide);
+  await page.getByLabel("회사명", { exact: true }).fill("없는회사");
+  await page.getByRole("button", { name: "검증하기" }).click();
+  await expect(page.getByText("종목코드로 적어 주세요.")).toBeVisible();
+  if (isWide) expect((await place("회사명")).button).toEqual(one.button);
+  await add.click();
+  const two = await place("회사명 2");
+  expect(beside(two)).toBe(isWide);
+  if (isWide) {
+    const remove = (await page.getByRole("button", { name: "회사명 2 지우기" }).boundingBox())!;
+    expect(remove.x + remove.width).toBeLessThanOrEqual(two.button.x);
+    expect(two.button.x).toBe(one.button.x);
+  }
+});
+
+test("한 건도 이름이 틀리면 검증하지 않고 추천을 보인다", async ({ page, api }) => {
+  api
+    .on("POST /api/companies/check", () => [{ company: null, candidates: [company("예시전자", "000001")] }])
+    .on("POST /api/verifications", () => ({ id: verification().id }))
+    .on(`GET ${JOB}`, () => verification())
+    .on(`GET ${JOB}/result`, () => RESULT);
+  await page.goto("/");
+  await page.getByLabel("회사명", { exact: true }).fill("예시젼자");
+  await page.getByRole("button", { name: "검증하기" }).click();
+  await expect(page.getByText("찾을 수 없습니다. 이 회사를 찾으시나요?")).toBeVisible();
+  await page.getByRole("button", { name: /예시전자 000001/ }).click();
+  await expect(page.getByText("찾을 수 없습니다.")).toHaveCount(0);
+  await page.getByRole("button", { name: "검증하기" }).click();
+  await expect(page).toHaveURL(/\/results\//);
+  expect(api.sent.map(({ path }) => path)).toEqual(["/api/companies/check", "/api/verifications"]);
+});
+
+test("접수번호도 여러 줄을 붙여 넣고, 자릿수가 틀린 줄을 고쳐야 등록한다", async ({ page, api }) => {
   api.session(MEMBER).on("POST /api/verifications/batch", () => undefined).on("GET /api/verifications", EMPTY_LIST);
-  await page.goto("/?tab=many");
-  await page.getByRole("button", { name: "접수번호" }).click();
-  await page.getByLabel("접수번호 (한 줄에 하나)").fill("20260310002820\n2026031000282\n202603100028201");
+  await page.goto("/");
+  await page.getByRole("button", { name: "접수번호", exact: true }).click();
+  await paste(page, "접수번호", "20260310002820\n2026031000282\n202603100028201");
   await page.getByRole("button", { name: "3건 검증하기" }).click();
   await expect(page.getByText("지금 13자리입니다.")).toBeVisible();
   await expect(page.getByText("지금 15자리입니다.")).toBeVisible();
-  await page.getByRole("button", { name: "확인된 1건 검증하기" }).click();
+  expect(api.sent).toEqual([]);
+  await page.getByLabel("접수번호 2", { exact: true }).fill("20260310002821");
+  await page.getByRole("button", { name: "접수번호 3 지우기" }).click();
+  await page.getByRole("button", { name: "2건 검증하기" }).click();
   await expect(page).toHaveURL(/\/list/);
-  expect(api.sent).toHaveLength(1);
-  expect(api.sent[0]!.body).toMatchObject({ targets: [{ rceptNo: "20260310002820" }] });
+  expect(api.sent[0]!.body).toMatchObject({ targets: [{ rceptNo: "20260310002820" }, { rceptNo: "20260310002821" }] });
 });
+
+for (const session of [MEMBER, ANONYMOUS]) {
+  test(`50건이 넘으면 앞의 50건만 넣고 알린다: ${session.logins ? "로그인한 뒤" : "로그인하기 전"}`, async ({ page, api }) => {
+    api.session(session);
+    await page.goto("/");
+    await expect(page.getByRole("button", { name: "회사 추가" })).toBeEnabled();
+    await paste(page, "회사명", Array.from({ length: 53 }, (_, index) => `회사${index}`).join("\n"));
+    if (!session.logins) {
+      await expect(page).toHaveURL(/\/login/);
+      api.session(MEMBER);
+      await page.goto("/");
+    }
+    await expect(page.getByText("50건까지 등록할 수 있어 3건은 넣지 않았습니다.")).toBeVisible();
+    expect(await written(page)).toHaveLength(50);
+    await expect(page.getByRole("button", { name: "회사 추가" })).toHaveCount(0);
+    await page.getByRole("button", { name: "회사명 50 지우기" }).click();
+    await expect(page.getByRole("button", { name: "회사 추가" })).toBeEnabled();
+  });
+}
 
 test("공시 전 파일은 결과를 보여 주고 화면을 떠나면 남기지 않는다", async ({ page, api }) => {
   api.on("POST /api/uploads", () => RESULT);
@@ -196,7 +294,6 @@ test("외부 모델을 쓰는 동안 공시 내용이 어디로 전송되는지 
   await expect(page.getByText(/AI 분석 수행 시 .+외부\(Google\)로 전송.+공시 전 파일은 Google에 전송하지 않습니다\./)).toBeVisible();
   api.session({ ...MEMBER, modelProvider: "Google", draftAnalysis: true });
   await page.goto("/");
-  await page.getByRole("button", { name: "여러 건" }).click();
   await expect(page.getByText(/공시 전 파일은 따로 동의할 때만 Google에 전송합니다\./)).toBeVisible();
   api.session(MEMBER);
   await page.goto("/");

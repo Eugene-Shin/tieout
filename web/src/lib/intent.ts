@@ -1,10 +1,12 @@
-import type { ReportType } from "./api";
+import type { Company, ReportType } from "./api";
 
-/** 여러 건에 적던 내용. */
+/** 새 검증에 적던 내용. */
 export interface Batch {
   kind: "batch";
   mode: "company" | "number";
-  text: string;
+  lines: { text: string; company: Company | null }[];
+  /** 한 번에 받는 수를 넘어 넣지 못한 줄의 수. */
+  left: number;
   year: number;
   report: ReportType;
 }

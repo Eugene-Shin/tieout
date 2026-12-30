@@ -47,16 +47,14 @@ export default function Page() {
         <h1 className="page-title">
           검증 목록 {shown && <span className="num">{shown.total}</span>}
         </h1>
-        <Link href="/?tab=many" className="button">
-          여러 건 등록
+        <Link href="/" className="button">
+          새 검증 등록
         </Link>
       </div>
       {registered && (
         <p role="status" className="registered">
-          {registered.left.length > 0 && `${registered.lines}건 중 `}
           {registered.added}건을 등록했습니다.
-          {registered.added + registered.left.length < registered.lines && " 같은 회사를 적은 줄은 한 건으로 합쳤습니다."}
-          {registered.left.length > 0 && ` 등록하지 않은 ${registered.left.length}건: ${registered.left.join(", ")}`}
+          {registered.added < registered.lines && " 같은 회사를 적은 줄은 한 건으로 합쳤습니다."}
         </p>
       )}
       <Tabs

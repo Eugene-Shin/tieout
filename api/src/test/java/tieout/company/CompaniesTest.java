@@ -95,10 +95,13 @@ class CompaniesTest {
     }
 
     @Test
-    void checkingNeedsALoginAndHasLimits() {
+    void checkingManyNeedsALoginAndHasLimits() {
         real();
         String names = "{\"names\": [\"삼성전저\", \"현대차\", \"없는회사이름\"]}";
         assertThat(check(null, names)).hasStatus(401);
+        assertThat(check(null, "{\"names\": [\"현대차\"]}")).hasStatusOk().bodyJson().isLenientlyEqualTo("""
+                [{"company": {"name": "현대자동차"}, "candidates": []}]
+                """);
         UUID me = UUID.randomUUID();
         assertThat(check(me, names)).hasStatusOk().bodyJson().isLenientlyEqualTo("""
                 [{"company": null, "candidates": [{"name": "삼성전자", "stockCode": "005930"}, {"name": "삼성전기"}]},
