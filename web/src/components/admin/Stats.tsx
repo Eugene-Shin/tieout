@@ -28,6 +28,7 @@ const SCREENS: Record<string, string> = {
   "/filings": "공시별 결과",
   "/file": "공시 전 파일 결과",
   "/rules": "규칙",
+  "/external-ai": "외부 AI 연결",
   "/notices": "공지사항",
   "/login": "로그인",
   "/account": "계정",

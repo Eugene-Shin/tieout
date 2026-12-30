@@ -2,7 +2,7 @@ import { expect, test } from "./api";
 import { ANONYMOUS } from "./api";
 
 const SITE = "https://tieout.kr";
-const PUBLIC = ["/", "/example", "/rules", "/terms", "/privacy"];
+const PUBLIC = ["/", "/example", "/rules", "/external-ai", "/terms", "/privacy"];
 const PRIVATE = ["/list", "/login", "/account", "/connect", "/file", "/file/x", "/results/x", "/filings/20260310002820"];
 
 test("검색 로봇에 사이트맵을 알리고, 사이트맵에는 누구나 볼 화면만 적는다", async ({ request }) => {
@@ -37,4 +37,15 @@ test("이용자마다 다른 화면은 검색에 나오지 않게 한다", async
     expect(html, path).toMatch(/<title>.+ \| Tieout<\/title>/);
     expect(html, path).not.toContain('rel="canonical"');
   }
+});
+
+test("외부 AI 연결 안내는 로그인하지 않아도 보이고, 연결 주소와 영어 설명이 있다", async ({ page, api }) => {
+  api.session(ANONYMOUS);
+  await page.goto("/rules");
+  await page.getByRole("contentinfo").getByRole("link", { name: "외부 AI 연결" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("외부 AI 연결");
+  await expect(page.locator("code").first()).toHaveText(`${SITE}/mcp`);
+  const english = page.locator('[lang="en"]').filter({ hasText: "Connect Tieout" });
+  await expect(english).toContainText(`${SITE}/mcp`);
+  await expect(english).toContainText("verify_filing");
 });
