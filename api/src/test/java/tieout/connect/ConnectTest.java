@@ -163,7 +163,8 @@ class ConnectTest {
     void anAppNameCannotChangeTheScreenAroundIt() throws Exception {
         String id = "https://app.example.com/name";
         when(documents.fetch(any())).thenReturn("""
-                {"client_id": "%s", "client_name": "\\u202eedualC\\u0000\\n<b>'; DROP TABLE account; --</b>\\u200b\\u3164",
+                {"client_id": "%s", "client_name": "\\u202eedualC\\u0000\\n\
+                <b>'; DROP TABLE account; --</b>\\u200b\\u3164",
                  "redirect_uris": ["%s"]}
                 """.formatted(id, HOSTED).getBytes(StandardCharsets.UTF_8));
         assertThat(location(ask(me, request(id, HOSTED)))).contains("/connect?scope");
