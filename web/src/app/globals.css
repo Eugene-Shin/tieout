@@ -400,7 +400,7 @@ a.item:hover { background: #f3f6f6; }
 .login form .button { width: 100%; margin-top: 10px; }
 .app-address { padding: 16px 0; font-size: 15px; word-break: keep-all; }
 .app-address code { display: block; margin-top: 6px; font-weight: 600; overflow-wrap: anywhere; user-select: all; }
-.account { max-width: 640px; }
+.account { max-width: 640px; margin: 0 auto; }
 .setting-title { margin-top: 22px; padding-bottom: 10px; border-bottom: 1.5px solid var(--ink); font-size: 16px; font-weight: 750; }
 .setting-title ~ .setting-title { margin-top: 36px; }
 .setting { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 76px; padding: 12px 0; border-bottom: 1px solid var(--line); font-size: 16px; word-break: keep-all; }
