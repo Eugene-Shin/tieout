@@ -46,6 +46,9 @@ class Apps implements RegisteredClientRepository {
     private static final Pattern DOCUMENT = Pattern.compile("https://[a-z0-9.-]+\\.[a-z]{2,}/[\\w.~%/-]+");
     private static final Pattern DOTS = Pattern.compile("(?i)/(\\.|%2e){1,2}(/|$)");
 
+    /** 제어 문자, 방향을 바꾸는 문자, 빈칸, 빈칸처럼 보이는 한글 채움 문자와 점자. */
+    private static final String UNSEEN = "[\\p{C}\\p{Z}\\u115F\\u1160\\u2800\\u3164\\uFFA0]+";
+
     private static final int MAX_ADDRESS = 500;
     private static final int MAX_NAME = 80;
     private static final int MAX_REDIRECTS = 20;
@@ -122,7 +125,7 @@ class Apps implements RegisteredClientRepository {
     private App read(String id, byte[] content) throws UnknownApp {
         JsonNode document = json.readTree(content);
         // 글의 방향을 바꾸거나 보이지 않는 글자로 연결 화면의 다른 글처럼 보이게 하지 못한다.
-        String name = document.path("client_name").asString("").replaceAll("\\p{C}+|\\p{Z}+", " ").strip();
+        String name = document.path("client_name").asString("").replaceAll(UNSEEN, " ").strip();
         List<String> redirects = new ArrayList<>();
         document.path("redirect_uris").forEach(uri -> redirects.add(uri.asString("")));
         if (!id.equals(document.path("client_id").asString("")) || name.isEmpty() || redirects.isEmpty()
