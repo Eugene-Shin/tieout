@@ -247,3 +247,27 @@ test("신고를 확인하고 마쳤다고 적는다", async ({ page, api }) => {
   await page.getByRole("tab", { name: "확인한 것" }).or(page.getByRole("button", { name: "확인한 것" })).click();
   await expect(page.getByRole("button", { name: "다시 확인하기" })).toBeVisible();
 });
+
+test("실패한 작업을 이유별로 보고 다시 돌린다", async ({ page, api }) => {
+  const failure = { id: "f1", at: "2026-12-30T01:00:00Z", rceptNo: "20260318000001", company: "으라차차전자", title: "사업보고서 (2025.12)", year: null, report: null, ai: false, reason: "읽지 못했습니다." };
+  let left = [failure, { ...failure, id: "f2", rceptNo: null, title: null, year: 2025, report: "ANNUAL", ai: true, reason: "끝내지 못했습니다." }];
+  enter(api)
+    .on("GET /api/admin/failures", (request) => {
+      const reason = new URL(request.url()).searchParams.get("reason");
+      const items = left.filter((row) => !reason || row.reason === reason);
+      return { reasons: left.map((row) => ({ reason: row.reason, ai: row.ai, count: 1 })), items, total: items.length, size: 50 };
+    })
+    .on("POST /api/admin/failures/f1/retry", () => {
+      left = left.slice(1);
+    })
+    .on("POST /api/admin/failures/f2/retry", () => problem(409, "한도에 닿아 다시 돌릴 수 없습니다."));
+  await page.goto("/admin/failures");
+  await expect(page.getByRole("cell", { name: "으라차차전자 2025 사업보고서", exact: true })).toBeVisible();
+  await page.getByLabel("실패한 이유").selectOption("읽지 못했습니다.");
+  await expect(page.getByRole("row")).toHaveCount(2);
+  await page.getByLabel("실패한 이유").selectOption("");
+  await page.getByRole("button", { name: /2025\.12.* 다시 돌리기/ }).click();
+  await expect(page.getByRole("row")).toHaveCount(2);
+  await page.getByRole("button", { name: /다시 돌리기/ }).click();
+  await expect(page.getByText("한도에 닿아 다시 돌릴 수 없습니다.")).toBeVisible();
+});
