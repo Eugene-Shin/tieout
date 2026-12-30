@@ -543,15 +543,12 @@ a.item:hover { background: #f3f6f6; }
 .past-notice h2 { font-size: 18px; font-weight: 700; }
 .past-notice small { color: var(--muted); font-size: 14px; }
 .past-notice p { margin: 8px 0; font-size: 16px; line-height: 1.6; white-space: pre-line; }
-/* 넓은 화면에서는 본문 밖에 띄운다. 좁으면 금액을 가리지 않게 맨 아래에 줄을 따로 낸다. */
-.report-bar { position: fixed; right: calc(50vw - 660px); bottom: 20px; z-index: 4; display: flex; justify-content: flex-end; }
-.report { display: grid; place-items: center; width: 56px; height: 56px; padding: 0; border: 0; background: var(--ink); color: var(--paper); }
+/* 넓은 화면에서는 본문 밖에 뜬다. 좁은 화면에서는 끝까지 내리면 가리는 것이 없게 맨 아래에 자리를 남긴다. */
+.report-bar { position: fixed; right: max(16px, calc(50vw - 664px)); bottom: 20px; z-index: 4; display: flex; align-items: center; gap: 10px; }
+.report { flex: none; display: grid; place-items: center; width: 56px; height: 56px; padding: 0; border: 0; border-radius: 50%; background: var(--ink); color: var(--paper); box-shadow: 0 0 0 2px var(--paper), 0 3px 12px 2px rgb(11 22 32 / .3); }
 .report:hover { background: #24333f; }
-.report-sent { padding: 14px 18px; background: var(--ink); color: var(--paper); font-size: 15px; word-break: keep-all; }
-@media (max-width: 1339px) {
-  .report-bar { right: 0; bottom: 0; left: 0; border-top: 1px solid var(--line); background: var(--paper); }
-  body:has(.report-bar) { padding-bottom: 57px; }
-}
+.report-sent { padding: 12px 16px; background: var(--ink); color: var(--paper); font-size: 15px; word-break: keep-all; }
+@media (max-width: 1339px) { body:has(.report-bar) { padding-bottom: 92px; } }
 .report-note textarea { display: block; width: 100%; }
 .matched-sheet { margin-top: 22px; }
 .report-note { margin-block: 16px; }
