@@ -85,7 +85,7 @@ journalctl CONTAINER_NAME=tieout-api-1 --since "2 days ago"
 
 ## 장애 알림
 
-GitHub Actions의 watch가 15분마다 첫 화면과 `/api/status`를 본다. 네 번 이어서 열리지 않거나, 검증이 10분 넘게 멈췄거나, 한 시간 동안 우리 쪽 문제로 절반 이상(5건부터) 실패하면 작업이 실패로 끝나고 GitHub가 저장소 소유자에게 메일을 보낸다. 고쳐질 때까지 두 시간에 한 번만 다시 보낸다.
+GitHub Actions의 watch가 15분마다 화면 서버(`/robots.txt`)와 `/api/status`를 본다. 네 번 이어서 열리지 않거나, 검증이 10분 넘게 멈췄거나, 한 시간 동안 우리 쪽 문제로 절반 이상(5건부터) 실패하면 작업이 실패로 끝나고 GitHub가 저장소 소유자에게 메일을 보낸다. 고쳐질 때까지 두 시간에 한 번만 다시 보낸다.
 
 - 메일을 받으려면 GitHub의 [알림 설정](https://github.com/settings/notifications)에서 Actions의 메일을 켜 둔다.
 - GitHub가 붐비면 몇 분에서 몇십 분 늦게 돌 수 있다.

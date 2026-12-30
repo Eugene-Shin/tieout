@@ -35,7 +35,10 @@
   </Match>
   <!-- 세션 번호를 바꾸는 것이 하는 일이다. -->
   <Match>
-    <Class name="tieout.account.AccountController"/>
+    <Or>
+      <Class name="tieout.account.AccountController"/>
+      <Class name="tieout.admin.AdminController"/>
+    </Or>
     <Bug pattern="RV_RETURN_VALUE_IGNORED_NO_SIDE_EFFECT"/>
   </Match>
 </FindBugsFilter>

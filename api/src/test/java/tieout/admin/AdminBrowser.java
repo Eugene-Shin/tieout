@@ -1,10 +1,12 @@
 package tieout.admin;
 
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 
 import jakarta.servlet.http.Cookie;
 import java.time.Instant;
+import java.util.Base64;
 import java.util.UUID;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -53,6 +55,11 @@ public final class AdminBrowser {
 
     UUID account() {
         return account;
+    }
+
+    /** 이 세션의 쿠키를 들고 있게 한다. */
+    void use(String sessionId) {
+        session = new Cookie("SESSION", Base64.getEncoder().encodeToString(sessionId.getBytes(UTF_8)));
     }
 
     /** 같은 세션에서 다른 계정으로 로그인한다. */

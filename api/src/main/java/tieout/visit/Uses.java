@@ -3,6 +3,9 @@ package tieout.visit;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.Set;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -22,6 +25,8 @@ public class Uses {
             Set.of(Use.EXCEL, Use.MATRIX, Use.CONSISTENT, Use.UNVERIFIABLE, Use.SUGGESTION);
     /** 계정마다의 수를 request에서 세는 것. */
     private static final Set<Use> IN_REQUESTS = Set.of(Use.VERIFY, Use.BATCH, Use.AI, Use.SIGN_UP);
+
+    private static final Logger LOG = LoggerFactory.getLogger(Uses.class);
 
     private final JdbcClient jdbc;
     private final Visits visits;
@@ -49,16 +54,29 @@ public class Uses {
 
     /** 검증을 맡겼다. withModel은 AI 분석까지 맡겼는지. */
     public void verified(HttpServletRequest request, UUID account, Use use, int count, boolean withModel) {
-        add(account, use, count);
-        step(request, "VERIFY");
+        keep(() -> {
+            add(account, use, count);
+            step(request, "VERIFY");
+        });
         if (withModel) {
             analyzed(request, account, Use.AI, count);
         }
     }
 
     public void analyzed(HttpServletRequest request, UUID account, Use use, int count) {
-        add(account, use, count);
-        step(request, "AI");
+        keep(() -> {
+            add(account, use, count);
+            step(request, "AI");
+        });
+    }
+
+    /** 세지 못했다고 이미 끝난 검증까지 실패로 답하지 않는다. */
+    private static void keep(Runnable counting) {
+        try {
+            counting.run();
+        } catch (DataAccessException e) {
+            LOG.warn("이용 수를 적지 못함: {}", e.getClass().getSimpleName());
+        }
     }
 
     private void step(HttpServletRequest request, String step) {

@@ -91,6 +91,16 @@ class ReportTest {
     }
 
     @Test
+    void oneNetworkHasItsOwnDailyShare() {
+        for (int count = 0; count < 4; count++) {
+            assertThat(send("2001:db8:1:2::" + count, "{\"note\": \"가\"}")).hasStatus(204);
+        }
+        assertThat(send("2001:db8:1:2:ffff::1", "{\"note\": \"가\"}")).hasStatus(204);
+        assertThat(send("2001:db8:1:2:ffff::2", "{\"note\": \"가\"}")).hasStatus(429);
+        assertThat(send("2001:db8:1:3::1", "{\"note\": \"가\"}")).hasStatus(204);
+    }
+
+    @Test
     void reportsAreKeptForAYear() {
         jdbc.sql("""
                 INSERT INTO report (at, note) VALUES (now() - interval '1 year 1 day', '옛것'),

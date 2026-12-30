@@ -20,6 +20,8 @@ public class Operators {
 
     static final int TRIES = 5;
     static final Duration IDLE = Duration.ofMinutes(30);
+    /** 계속 쓰고 있어도 이만큼 지나면 다시 묻는다. */
+    static final Duration LONGEST = Duration.ofHours(12);
 
     private static final String KEY = "operator.entered";
 
@@ -33,13 +35,14 @@ public class Operators {
         this.log = log;
     }
 
-    /** 이 세션에서 인증번호를 넣은 계정과 마지막으로 쓴 때. */
-    record Entered(UUID account, Instant at) implements Serializable {
+    /** 이 세션에서 인증번호를 넣은 계정, 넣은 때, 마지막으로 쓴 때. */
+    record Entered(UUID account, Instant since, Instant at) implements Serializable {
 
         private static final long serialVersionUID = 1L;
 
         boolean isFor(UUID operator) {
-            return account.equals(operator) && Instant.now().isBefore(at.plus(IDLE));
+            Instant now = Instant.now();
+            return account.equals(operator) && now.isBefore(at.plus(IDLE)) && now.isBefore(since.plus(LONGEST));
         }
     }
 
@@ -63,12 +66,13 @@ public class Operators {
         if (session == null || !(session.getAttribute(KEY) instanceof Entered entered) || !entered.isFor(account)) {
             return false;
         }
-        session.setAttribute(KEY, new Entered(account, Instant.now()));
+        session.setAttribute(KEY, new Entered(account, entered.since(), Instant.now()));
         return true;
     }
 
     void remember(HttpServletRequest request, UUID account) {
-        request.getSession().setAttribute(KEY, new Entered(account, Instant.now()));
+        Instant now = Instant.now();
+        request.getSession().setAttribute(KEY, new Entered(account, now, now));
     }
 
     /** 맞는 번호인지. 틀려도 기록이 남아야 해서 던지지 않고 답한다. */

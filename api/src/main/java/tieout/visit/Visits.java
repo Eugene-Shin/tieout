@@ -4,6 +4,7 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.Duration;
 import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -11,7 +12,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Repository;
-import tieout.usage.MinuteLimit;
+import tieout.usage.AddressLimit;
 
 /** 어느 화면을 누가(IP 주소) 언제 열었는지. 쿠키를 쓰지 않는다. */
 @Repository
@@ -31,7 +32,7 @@ class Visits {
     private final JdbcClient jdbc;
     private final Countries countries;
     private final String own;
-    private final MinuteLimit limit = new MinuteLimit(A_MINUTE);
+    private final AddressLimit limit = new AddressLimit(A_MINUTE, Duration.ofMinutes(1));
 
     Visits(JdbcClient jdbc, Countries countries, @Value("${tieout.login.base-url}") String baseUrl) {
         this.jdbc = jdbc;
@@ -63,10 +64,13 @@ class Visits {
                 .update();
     }
 
-    /** 방문이 이어진 일. */
+    /** 방문이 이어진 일. 요청을 넣은 시각과 맞춰 계정을 알아내지 못하게 날까지만 적는다. */
     void addStep(String address, String browser, String step) {
         if (isPerson(browser)) {
-            jdbc.sql("INSERT INTO visit_step (address, browser, step) VALUES (CAST(:address AS inet), :browser, :step)")
+            jdbc.sql("""
+                    INSERT INTO visit_step
+                    VALUES (date_trunc('day', now(), 'Asia/Seoul'), CAST(:address AS inet), :browser, :step)
+                    """)
                     .param("address", address)
                     .param("browser", hash(browser))
                     .param("step", step)

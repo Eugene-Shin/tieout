@@ -1,6 +1,7 @@
 package tieout.admin;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -35,6 +36,11 @@ class NoticeAdminController {
     record Post(@NotNull AdminNotices.Kind kind, @Pattern(regexp = "[0-9a-f]{8}") String number,
             @NotBlank @Size(max = 100) String title, @NotBlank @Size(max = 1000) String body,
             @Pattern(regexp = "/[a-z]+(/[a-z0-9-]+)*") String link, @NotNull LocalDate from, @NotNull LocalDate until) {
+
+        @AssertTrue
+        boolean isRestrictionForOneAccount() {
+            return kind != AdminNotices.Kind.RESTRICTION || number != null;
+        }
     }
 
     record Withdrawn(@NotNull Boolean withdrawn) {

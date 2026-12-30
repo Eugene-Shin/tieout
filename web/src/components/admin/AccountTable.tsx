@@ -71,7 +71,7 @@ export function AccountTable() {
                 <tr key={account.id} className="num">
                   <td>{account.number}</td>
                   <td>{momentText(account.createdAt)}</td>
-                  <td>{momentText(account.lastAt)}</td>
+                  <td>{momentText(account.lastAt).slice(0, 10)}</td>
                   {[account.verifications, account.analyses, account.files, account.downloads, account.views, account.limits].map((count, index) => (
                     <td key={index} className="right">
                       {countText(count)}
