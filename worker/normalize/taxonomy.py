@@ -37,6 +37,8 @@ class Taxonomy(_Strict):
     renamed: dict[NonEmpty, NonEmpty]
     not_in_reference: frozenset[NonEmpty]
     definition_differs: frozenset[NonEmpty]
+    # 기준 버전에는 없지만 규칙이 찾는 항목이라 공시에 적힌 이름을 그대로 쓴다.
+    added: frozenset[NonEmpty] = frozenset()
 
     @model_validator(mode="after")
     def _is_one_to_one(self) -> Self:
