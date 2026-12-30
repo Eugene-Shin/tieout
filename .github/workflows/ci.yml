@@ -106,7 +106,7 @@ jobs:
       - run: terraform fmt -check -recursive infra
       - run: terraform -chdir=infra/aws init -backend=false -lockfile=readonly
       - run: terraform -chdir=infra/aws validate
-      - run: shellcheck -x infra/server/*.sh infra/aws/secrets.sh
+      - run: shellcheck -x infra/server/*.sh infra/aws/secrets.sh infra/watch.sh
       # 서버에 보내는 파일만으로 구성이 맞춰지는지 본다(deploy.yml의 git archive와 같은 목록).
       - run: |
           mkdir "$RUNNER_TEMP/release"
