@@ -32,7 +32,7 @@
 | 켜고 끄기 | `stop`, `start`. 평소에는 계속 켜 둔다 |
 | 설정 바꾸기 | `infra/server/service.env`를 고쳐 올린다 |
 | 비밀 값 바꾸기 | `secrets.sh`를 다시 돌리고 `release`. DB 비밀번호 세 개와 `TIEOUT_TOKEN_KEY`는 바꾸지 않는다 |
-| 도메인 붙이기 | 저장소 변수 `TIEOUT_DOMAIN`을 넣고 `apply`. 나온 IP로 A 레코드를 만든 뒤 `release` |
+| 도메인 붙이기 | 저장소 변수 `TIEOUT_DOMAIN`을 넣고 `apply`. 나온 IP로 도메인과 `www`의 A 레코드를 만든 뒤 `release`. `www`는 도메인으로 넘긴다 |
 | 서버에 들어가기 | 콘솔의 Session Manager. SSH는 열지 않았다 |
 
 버전을 되돌려도 DB 구조는 되돌아가지 않는다. 옛 버전이 새 구조에서 돌지 않으면 배포 직전 백업으로 DB도 되돌린다.

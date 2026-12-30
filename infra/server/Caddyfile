@@ -12,6 +12,10 @@
 	}
 }
 
+www.{$TIEOUT_DOMAIN} {
+	redir https://{$TIEOUT_DOMAIN}{uri} permanent
+}
+
 {$TIEOUT_DOMAIN} {
 	header Strict-Transport-Security "max-age=31536000"
 	header X-Robots-Tag "noindex"
