@@ -308,7 +308,7 @@ function Matched({ result }: { result: Result }) {
   return (
     <>
       <h2 className="section-title">
-        일치한 계정과목 <span className="ai-mark">AI 매칭</span> <span className="num">{matched.length}</span>
+        AI가 찾은 일치 항목 <span className="num">{matched.length}</span>
       </h2>
       {matched.map((row, index) => (
         <div key={index} className="matched">
