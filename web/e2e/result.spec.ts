@@ -175,7 +175,7 @@ test("AI가 이어서 일치한 계정과목에 AI 매칭이라고 적는다", a
   await expect(page.getByText("현금 및 현금성자산과 단기예금")).toHaveCount(0);
   await page.getByRole("tab", { name: "대조표" }).or(page.getByRole("button", { name: "대조표" })).first().click();
   await expect(page.getByRole("row", { name: /^현금및현금성자산/ })).toContainText("AI 매칭");
-  await expect(page.getByRole("heading", { name: "AI 매칭 항목 1" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "AI가 찾은 일치 항목 1" })).toBeVisible();
   await expect(page.getByText("현금 및 현금성자산과 단기예금")).toBeVisible();
 });
 
