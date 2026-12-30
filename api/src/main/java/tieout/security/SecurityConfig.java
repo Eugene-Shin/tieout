@@ -105,7 +105,8 @@ class SecurityConfig {
                 // 새 주소를 만들고 여기에 적지 않으면 막힌다.
                 .authorizeHttpRequests(requests -> requests
                         .requestMatchers(HttpMethod.GET, "/actuator/health", "/api/session", "/api/companies",
-                                "/api/rules", "/api/verifications/{id}", "/api/verifications/{id}/result",
+                                "/api/rules", "/api/notices",
+                                "/api/verifications/{id}", "/api/verifications/{id}/result",
                                 "/api/verifications/{id}/details", "/api/filings/{rceptNo}/details",
                                 "/api/filings/{rceptNo}", "/api/filings/{rceptNo}/result",
                                 "/.well-known/oauth-protected-resource", "/.well-known/oauth-protected-resource/mcp",

@@ -50,19 +50,8 @@
 - 운영 화면(`/admin`)은 지정한 계정(`operator` 표)이 `TIEOUT_OPERATOR_KEY`로 만든 인증번호를 넣어야 열린다([운영 화면 열기](deploy.md#운영-화면-열기)). 한 일은 `operator_log`에 3년 동안 남는다.
 - 화면을 열 때마다 `visit` 표에 IP 주소, 화면의 종류, 들어온 사이트의 도메인, 홍보 링크의 `utm_source`·`utm_medium`·`utm_campaign`, 기기 종류, 나라를 적고 3개월 뒤에 지운다. 계정과 잇지 않고, 접수번호·검색어·주소의 뒷부분은 적지 않는다. 나라는 서버가 받아 둔 목록(`blocked.sh`)에서 찾아 IP를 밖으로 보내지 않는다. 적는 것을 바꾸면 개인정보 처리방침도 함께 바꾼다.
 - 기능을 쓴 수는 날마다 `daily_count`에, 계정마다 `account_use`에 더한다. 검증과 AI 분석은 `request`에 있어 계정 쪽에는 다시 적지 않는다. 무엇을 검증했는지, 올린 파일의 이름과 내용은 적지 않는다. 계정을 지우면 `daily_count`만 남는다. 공시별 AI 분석이 걸린 시간과 계정별 수는 남아 있는 요청으로 센다.
-- 약관 변경, 이용 제한, 장애 같은 알림은 `notice` 표에 넣으면 모든 화면 위에 보인다. `account_id`를 비우면 모두에게, 적으면 그 계정에만 보인다. `link`에는 `/terms`처럼 우리 화면만 적는다.
-  ```sql
-  INSERT INTO notice (title, body, link, shown_from, shown_until)
-  VALUES ('2027년 2월 1일부터 이용약관이 바뀝니다.', '바뀌는 내용: …', '/terms', '2027-01-01 00:00+09', '2027-02-08 00:00+09');
-  ```
-- 약관을 어긴 계정은 `account.suspended_until`에 끝나는 시각을 넣어 정지한다. 그때까지 새 검증, 파일 올리기, AI 분석을 거절하고, 저장된 결과를 보거나 계정을 지우는 것은 막지 않는다. 이미 맡긴 분석은 끝까지 한다. 지우고 다시 가입해도 정지는 이어진다. 약관 제12조에 따라 이유, 기간, 이의를 제기하는 방법을 그 계정에 알리는 `notice`를 함께 넣는다.
-  ```sql
-  UPDATE account SET suspended_until = now() + interval '30 days' WHERE id = '계정';
-  -- 풀기. 끝나는 시각이 같은 것이 한 정지다. 지웠거나 해제한 로그인에 남긴 것까지 함께 푼다.
-  WITH lifted AS (SELECT suspended_until AS until FROM account WHERE id = '계정'),
-       kept AS (UPDATE deleted_usage SET suspended_until = NULL FROM lifted WHERE suspended_until = until)
-  UPDATE account SET suspended_until = NULL FROM lifted WHERE suspended_until = until;
-  ```
+- 공지는 운영 화면에서 올리고 내린다(`notice` 표). 계정 번호를 적으면 그 계정에만 보인다. 메뉴 아래에 두 개까지 띄우고, 지난 것은 공지사항 화면에 남는다. 보통 공지는 이용자가 닫을 수 있고(닫은 것은 그 브라우저에만 남는다), 약관 변경과 이용 제한은 닫을 수 없다. 링크는 `/terms`처럼 우리 화면만 적는다.
+- 약관을 어긴 계정은 운영 화면의 계정에서 정지하고 푼다(`account.suspended_until`). 그때까지 새 검증, 파일 올리기, AI 분석을 거절하고, 저장된 결과를 보거나 계정을 지우는 것은 막지 않는다. 이미 맡긴 분석은 끝까지 한다. 지우고 다시 가입해도 정지는 이어진다. 정지하면 약관 제12조에 따라 이유, 기간, 이의를 제기하는 방법을 그 계정에 알린다. 긴급한 차단이 아니면 먼저 그 계정에 이용 제한 공지를 올려 미리 알린다.
 - `TIEOUT_DRAFT_ANALYSIS=true`이면 공시 전 파일도 이용자가 파일마다 동의할 때 AI로 분석한다. 파일은 `reader`에서 지우고, 뽑은 질문만 `worker`가 모델에 보낸다. 질문과 답은 `worker`의 메모리에만 있어 다시 띄우면 사라진다.
 - `TIEOUT_SERVER_LOCATION`에 서버가 있는 곳을 적는다(예: `호주 시드니`). 공시 전 파일을 올리기 전에 어디로 전송되는지 알리고, 확인란을 체크해야 올릴 수 있다. 서버를 옮기면 함께 바꾼다.
 - 받는 보고서를 줄이려면 `TIEOUT_REPORTS`에 받을 것만 쉼표로 적는다(`ANNUAL`, `HALF`, `Q1`, `Q3`). 적지 않으면 모두 받는다.

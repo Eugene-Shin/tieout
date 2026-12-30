@@ -28,8 +28,8 @@ export interface Session {
   appsOpen: boolean;
   /** 올린 파일이 전송되는 서버가 있는 곳. */
   serverLocation: string | null;
-  /** 운영자의 알림. link는 자세한 내용이 있는 화면. */
-  notices: { id: number; title: string; body: string; link: string | null }[];
+  /** 운영자의 알림. link는 자세한 내용이 있는 화면, closable은 이용자가 닫을 수 있는지. */
+  notices: { id: number; title: string; body: string; link: string | null; closable: boolean }[];
   reports: ReportType[];
   code: Usage;
   model: Usage | null;

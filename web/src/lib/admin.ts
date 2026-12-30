@@ -39,3 +39,6 @@ export function spanText(seconds: number): string {
   const hours = Math.floor(minutes / 60);
   return [hours && `${hours}시간`, minutes % 60 && `${minutes % 60}분`].filter(Boolean).join(" ");
 }
+
+/** 한국의 오늘. 예: 2026-12-30 */
+export const today = () => momentText(new Date().toISOString()).slice(0, 10);

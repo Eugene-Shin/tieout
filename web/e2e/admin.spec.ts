@@ -27,6 +27,7 @@ const ACCOUNT = {
   downloads: 4,
   views: 7,
   limits: 1,
+  suspendedUntil: null as string | null,
 };
 const VISITS = {
   visitors: 41,
@@ -162,4 +163,66 @@ test("계정은 번호로 찾는다", async ({ page, api }) => {
   await expect(page.getByRole("row", { name: /1a2b3c4d/ })).toContainText("2026-12-30 18:00");
   await page.getByRole("searchbox").fill("1A2B ");
   await expect.poll(() => asked.at(-1)).toBe("1a2b");
+});
+
+test("계정은 까닭을 적고 한 번 더 확인해야 정지한다", async ({ page, api }) => {
+  let until: string | null = null;
+  enter(api)
+    .on("GET /api/admin/accounts", () => ({ items: [{ ...ACCOUNT, suspendedUntil: until }], total: 1, size: 50 }))
+    .on(`POST /api/admin/accounts/${ACCOUNT.id}/suspend`, () => {
+      until = "2027-01-06T09:00:00Z";
+    })
+    .on(`POST /api/admin/accounts/${ACCOUNT.id}/unsuspend`, () => {
+      until = null;
+    });
+  await page.goto("/admin/accounts");
+  await page.getByRole("button", { name: "1a2b3c4d 정지하기" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("button", { name: "7일 정지하기" })).toBeDisabled();
+  await dialog.getByLabel(/사유/).fill("자동화 도구로 한도를 피함");
+  await dialog.getByRole("button", { name: "7일 정지하기" }).click();
+  await expect(page.getByText("2027-01-06 18:00까지")).toBeVisible();
+  expect(api.sent.at(-1)?.body).toEqual({ days: 7, reason: "자동화 도구로 한도를 피함" });
+  await page.getByRole("button", { name: "1a2b3c4d 정지 풀기" }).click();
+  await dialog.getByRole("button", { name: "취소" }).click();
+  await expect(page.getByText("2027-01-06 18:00까지")).toBeVisible();
+  await page.getByRole("button", { name: "1a2b3c4d 정지 풀기" }).click();
+  await dialog.getByRole("button", { name: "정지 풀기" }).click();
+  await expect(page.getByRole("button", { name: "1a2b3c4d 정지하기" })).toBeVisible();
+});
+
+test("공지는 미리 보고 확인한 뒤에 올리고, 내릴 수 있다", async ({ page, api }) => {
+  const posted: Record<string, unknown>[] = [];
+  enter(api)
+    .on("GET /api/admin/notices", () => ({
+      items: posted.map((notice) => ({ ...notice, id: 1, account: null, shownFrom: "2026-12-29T15:00:00Z", shownUntil: "2099-12-30T15:00:00Z", withdrawn: false })),
+      total: posted.length,
+      size: 50,
+    }))
+    .on("POST /api/admin/notices", (request) => {
+      if (posted.length === 0 && request.postDataJSON().title === "안 됨") return problem(400, "끝나는 날을 확인해 주세요.");
+      posted.push(request.postDataJSON());
+    })
+    .on("POST /api/admin/notices/1/withdrawn", () => undefined);
+  await page.goto("/admin/notices");
+  await page.getByLabel("제목").fill("안 됨");
+  await page.getByLabel("내용").fill("첫 줄\n둘째 줄");
+  await page.getByLabel("자세히 보기").selectOption("이용약관");
+  await page.getByLabel(/끝나는 날/).fill("2099-12-30");
+  await expect(page.getByRole("link", { name: "자세히 보기" })).toHaveAttribute("href", "/terms");
+  await page.getByRole("button", { name: "공지 올리기" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("모든 이용자에게");
+  await dialog.getByRole("button", { name: "올리기" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("끝나는 날을 확인");
+  await dialog.getByRole("button", { name: "취소" }).click();
+  await page.getByLabel("제목").fill("점검 안내");
+  await page.getByRole("button", { name: "공지 올리기" }).click();
+  await dialog.getByRole("button", { name: "올리기" }).click();
+  await expect(page.getByText(/띄우는 중, 보통, 모두에게/)).toBeVisible();
+  expect(posted[0]).toMatchObject({ kind: "GENERAL", number: null, link: "/terms", until: "2099-12-30" });
+  await page.getByRole("button", { name: "점검 안내 내리기" }).click();
+  await dialog.getByRole("button", { name: "내리기" }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(api.sent.at(-1)?.body).toEqual({ withdrawn: true });
 });
