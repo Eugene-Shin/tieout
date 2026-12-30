@@ -20,7 +20,7 @@ export function SuspendDialog({ account, onDone, onClose }: { account: { id: str
       }}
       onClose={onClose}
     >
-      <p>새 검증, 파일 올리기, AI 분석이 바로 막힙니다. 급한 일이 아니면 먼저 공지에서 이 계정에 이용 제한을 알려 주세요.</p>
+      <p>새 검증, 파일 올리기, AI 분석이 바로 막히고, 이 계정의 화면에 사유와 기간을 알리는 공지가 자동으로 뜹니다. 급한 일이 아니면 먼저 공지로 알려 주세요.</p>
       <div className="admin-form">
         <label className="field">
           기간

@@ -28,7 +28,6 @@ export function AddressTable() {
           setPage(0);
         }}
       />
-      <p className="fine">IP 주소는 3개월 뒤 자동으로 삭제됩니다. 이 화면을 연 것은 운영 기록에 남습니다.</p>
       {error && (
         <p role="alert" className="problem admin-gap">
           {error.message}

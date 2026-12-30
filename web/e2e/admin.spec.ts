@@ -207,9 +207,9 @@ test("공지는 미리 보고 확인한 뒤에 올리고, 내릴 수 있다", as
   await page.goto("/admin/notices");
   await page.getByLabel("제목").fill("안 됨");
   await page.getByLabel("내용").fill("첫 줄\n둘째 줄");
-  await page.getByLabel("자세히 보기").selectOption("이용약관");
+  await page.getByLabel("링크").selectOption("이용약관");
   await page.getByLabel(/끝나는 날/).fill("2099-12-30");
-  await expect(page.getByRole("link", { name: "자세히 보기" })).toHaveAttribute("href", "/terms");
+  await expect(page.getByRole("link", { name: "자세히 보기" })).toHaveAttribute("href", "/notices");
   await page.getByRole("button", { name: "공지 올리기" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toContainText("모든 이용자에게");
@@ -219,7 +219,7 @@ test("공지는 미리 보고 확인한 뒤에 올리고, 내릴 수 있다", as
   await page.getByLabel("제목").fill("점검 안내");
   await page.getByRole("button", { name: "공지 올리기" }).click();
   await dialog.getByRole("button", { name: "올리기" }).click();
-  await expect(page.getByText(/띄우는 중, 보통, 모두에게/)).toBeVisible();
+  await expect(page.getByText(/띄우는 중, 일반, 모두에게/)).toBeVisible();
   expect(posted[0]).toMatchObject({ kind: "GENERAL", number: null, link: "/terms", until: "2099-12-30" });
   await page.getByRole("button", { name: "점검 안내 내리기" }).click();
   await dialog.getByRole("button", { name: "내리기" }).click();

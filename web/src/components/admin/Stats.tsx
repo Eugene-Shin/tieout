@@ -96,9 +96,6 @@ export function Stats() {
             <NameList title="기기" unit="방문자" items={visits.devices} />
             <NameList title="나라" unit="방문자" items={visits.countries} nameOf={countryName} />
           </div>
-          <p className="fine">
-            IP 주소와 브라우저가 같으면 한 방문자로 셉니다. 검색 로봇과 운영자의 방문은 세지 않습니다. 나라는 IPv4 주소만 알 수 있습니다.
-          </p>
         </>
       )}
     </>

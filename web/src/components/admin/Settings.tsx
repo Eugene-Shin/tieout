@@ -68,7 +68,6 @@ function Form({ shown, onSaved }: { shown: Shown; onSaved: () => void }) {
             <input className="num" type="number" min={0} max={10_000} value={account} placeholder={`기본값 ${shown.defaultAccountModelDaily}`} onChange={(event) => setAccount(event.target.value)} />
           </label>
         </div>
-        <p className="fine">비워 두면 서버의 기본값을 씁니다. 0을 적으면 받지 않습니다.</p>
         <button className="button button-solid">한도 바꾸기</button>
       </form>
       {change && (
@@ -97,10 +96,6 @@ function Form({ shown, onSaved }: { shown: Shown; onSaved: () => void }) {
 
 const numberOf = (text: string) => (text === "" ? null : Number(text));
 
-/** OpenDART의 하루 한도와, 워커가 스스로 멈추는 수(worker/collectors/opendart.py). */
-const DART_LIMIT = 20_000;
-const DART_STOP = 18_000;
-
 function Outside() {
   const { data, previous, error } = useAdmin<{ days: { day: string; counts: Record<string, number> }[] }>("/api/admin/uses?days=7");
   const days = (data ?? previous)?.days;
@@ -115,7 +110,7 @@ function Outside() {
               <th>날짜</th>
               <th className="right">OpenDART 호출</th>
               <th className="right">AI에 보낸 질문</th>
-              <th className="right">답을 받지 못함</th>
+              <th className="right">거절·무응답</th>
               <th className="right">비율</th>
             </tr>
           </thead>
@@ -136,10 +131,6 @@ function Outside() {
           </tbody>
         </table>
       </div>
-      <p className="fine">
-        OpenDART는 하루 {countText(DART_LIMIT)}건까지 부를 수 있고, 서비스는 {countText(DART_STOP)}건에서 스스로 멈춥니다. 1분쯤 늦게 반영됩니다. 답을 받지 못한 질문은 서버가 붐벼
-        거절된 것까지 다시 보낸 횟수마다 셉니다.
-      </p>
     </>
   );
 }

@@ -24,7 +24,7 @@ function Band({ notices }: { notices: Session["notices"] }) {
     <section className="notices" aria-label="알림">
       <div className="wrap">
         {open.slice(0, MOST).map((notice) => (
-          <NoticeLine key={notice.id} {...notice} onClose={notice.closable ? () => setClosed(closeNotice(notice.id)) : undefined} />
+          <NoticeLine key={notice.id} title={notice.title} onClose={notice.closable ? () => setClosed(closeNotice(notice.id)) : undefined} />
         ))}
         {open.length > MOST && (
           <Link href="/notices" className="notices-more">
@@ -36,13 +36,13 @@ function Band({ notices }: { notices: Session["notices"] }) {
   );
 }
 
-/** 띠의 한 줄. 운영 화면의 미리 보기도 이것을 쓴다. */
-export function NoticeLine({ title, body, link, onClose }: { title: string; body: string; link: string | null; onClose?: () => void }) {
+/** 띠의 한 줄. 내용은 공지사항 화면에서 본다. 운영 화면의 미리 보기도 이것을 쓴다. */
+export function NoticeLine({ title, onClose }: { title: string; onClose?: () => void }) {
   return (
     <div className="notices-line">
       <Megaphone />
       <p>
-        <b>{title}</b> {body} {link && <Link href={link}>자세히 보기</Link>}
+        <b>{title}</b> <Link href="/notices">자세히 보기</Link>
       </p>
       {onClose && (
         <button type="button" className="step-button" aria-label={`${title} 닫기`} onClick={onClose}>

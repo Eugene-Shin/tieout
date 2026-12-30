@@ -68,7 +68,7 @@ export function UseStats() {
           <div className="name-lists">
             <Funnel {...uses.funnel} />
             <NameList
-              title="쓴 기능"
+              title="사용한 기능"
               unit="횟수"
               items={Object.entries(FEATURES)
                 .map(([name, label]) => ({ name: label, count: total(name) }))
@@ -104,7 +104,6 @@ export function UseStats() {
               </table>
             </div>
           </details>
-          <p className="fine">AI 분석은 맡긴 날과 끝난 날이 다를 수 있습니다. 저장된 결과를 다시 연 것은 AI 분석 완료에 세지 않습니다.</p>
         </>
       )}
     </>

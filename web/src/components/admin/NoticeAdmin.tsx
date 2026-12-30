@@ -22,8 +22,8 @@ interface Notice {
   withdrawn: boolean;
 }
 
-const KINDS: Record<Kind, string> = { GENERAL: "보통", TERMS: "약관 변경", RESTRICTION: "이용 제한" };
-/** 자세히 보기로 보낼 수 있는 화면. */
+const KINDS: Record<Kind, string> = { GENERAL: "일반", TERMS: "약관 변경", RESTRICTION: "이용 제한" };
+/** 공지사항 화면의 자세히 보기로 보낼 수 있는 화면. */
 const LINKS = { "": "없음", "/terms": "이용약관", "/privacy": "개인정보 처리방침", "/rules": "규칙", "/notices": "공지사항", "/account": "계정" };
 
 const EMPTY = { kind: "GENERAL" as Kind, number: "", title: "", body: "", link: "", from: "", until: "" };
@@ -130,7 +130,7 @@ function NoticeForm({ onPosted }: { onPosted: () => void }) {
         <textarea rows={3} value={draft.body} maxLength={1000} required onChange={(event) => change({ body: event.target.value })} />
       </label>
       <label className="field">
-        자세히 보기
+        링크
         <select value={draft.link} onChange={(event) => change({ link: event.target.value })}>
           {Object.entries(LINKS).map(([path, name]) => (
             <option key={path} value={path}>
@@ -149,16 +149,12 @@ function NoticeForm({ onPosted }: { onPosted: () => void }) {
           <input type="date" value={draft.until} min={from} required onChange={(event) => change({ until: event.target.value })} />
         </label>
       </div>
-      {(draft.title || draft.body) && (
+      {draft.title && (
         <div>
           <p className="muted">미리 보기</p>
           <div className="notices notices-preview">
-            <NoticeLine title={draft.title} body={draft.body} link={draft.link || null} />
+            <NoticeLine title={draft.title} />
           </div>
-          <p className="fine">
-            {draft.kind === "GENERAL" ? "이용자가 닫을 수 있습니다." : "이용자가 닫을 수 없습니다."}
-            {draft.kind === "TERMS" && " 약관과 처리방침은 7일 전부터, 이용자에게 불리하거나 중요한 변경은 30일 전부터 알려야 합니다."}
-          </p>
         </div>
       )}
       <button className="button button-solid">공지 올리기</button>

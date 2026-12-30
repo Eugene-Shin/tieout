@@ -66,7 +66,6 @@ export function ReportList() {
         </article>
       ))}
       {shown && <Pager page={page} total={shown.total} size={shown.size} onMove={setPage} />}
-      <p className="fine">누가 보냈는지는 기록하지 않습니다. 신고는 1년 뒤에 지워집니다.</p>
     </>
   );
 }
