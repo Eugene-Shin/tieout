@@ -543,7 +543,17 @@ a.item:hover { background: #f3f6f6; }
 .past-notice h2 { font-size: 18px; font-weight: 700; }
 .past-notice small { color: var(--muted); font-size: 14px; }
 .past-notice p { margin: 8px 0; font-size: 16px; line-height: 1.6; white-space: pre-line; }
-.report-line { margin-top: 18px; }
+/* 넓은 화면에서는 본문 밖에 띄운다. 좁으면 금액을 가리지 않게 맨 아래에 줄을 따로 낸다. */
+.report-bar { position: fixed; right: calc(50vw - 660px); bottom: 20px; z-index: 4; display: flex; justify-content: flex-end; }
+.report { display: grid; place-items: center; width: 56px; height: 56px; padding: 0; border: 0; background: var(--ink); color: var(--paper); }
+.report:hover { background: #24333f; }
+.report-sent { padding: 14px 18px; background: var(--ink); color: var(--paper); font-size: 15px; word-break: keep-all; }
+@media (max-width: 1339px) {
+  .report-bar { right: 0; bottom: 0; left: 0; border-top: 1px solid var(--line); background: var(--paper); }
+  body:has(.report-bar) { padding-bottom: 57px; }
+}
+.report-note textarea { display: block; width: 100%; }
+.matched-sheet { margin-top: 22px; }
 .report-note { margin-block: 16px; }
 .admin-report .button { margin-top: 6px; }
 /* 좁은 휴대폰에서도 위쪽 메뉴가 한 줄에 들어간다. */

@@ -254,11 +254,7 @@ export function ResultView({ result, info }: { result: Result; info: ResultInfo 
             <Chevron />
           </Link>
         )}
-        {!info.isExample && (
-          <div className="report-line">
-            <ReportButton rceptNo={info.rceptNo} />
-          </div>
-        )}
+        {!info.isExample && <ReportButton rceptNo={info.rceptNo} />}
       </main>
       {asking && <LoginDialog isFile={!info.rceptNo} onLogin={remember} onClose={() => setAsking(false)} />}
     </>
