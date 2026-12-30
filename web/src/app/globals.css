@@ -48,6 +48,7 @@ h1, .ad-title { font-family: var(--title); font-weight: 700; }
 .nav:hover { color: #fff; }
 .nav-on { color: #fff; font-weight: 700; box-shadow: inset 0 -3px #fff; }
 .nav-end { margin-left: auto; }
+.nav-icon { display: grid; place-items: center; width: 44px; height: 52px; margin-right: -11px; }
 
 /* 영수증 */
 .slot { height: 12px; margin: 0 -12px; background: var(--ink); }
