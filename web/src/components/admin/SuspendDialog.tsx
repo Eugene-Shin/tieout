@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { call } from "@/lib/api";
-import { ConfirmDialog } from "./ConfirmDialog";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 
 const DAYS = [1, 7, 30, 90, 365];
 

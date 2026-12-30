@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { countText, momentText } from "@/lib/admin";
 import { call } from "@/lib/api";
-import { ConfirmDialog } from "./ConfirmDialog";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Pager } from "./Pager";
 import { SuspendDialog } from "./SuspendDialog";
 import { useAdmin } from "./useAdmin";

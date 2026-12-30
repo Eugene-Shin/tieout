@@ -4,7 +4,7 @@ import { type FormEvent, useState } from "react";
 import { NoticeLine } from "@/components/Notices";
 import { call } from "@/lib/api";
 import { momentText, today } from "@/lib/admin";
-import { ConfirmDialog } from "./ConfirmDialog";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Pager } from "./Pager";
 import { useAdmin } from "./useAdmin";
 

@@ -18,7 +18,8 @@ class OperatorLog {
     /** 화면(web/src/app/admin)에 이름이 있다. GRANT와 REVOKE는 operator.sh가 적는다. */
     enum Action {
         CODE_ENTERED, CODE_FAILED, ADDRESSES_SEEN, ACCOUNTS_SEEN,
-        NOTICE_POSTED, NOTICE_WITHDRAWN, NOTICE_RESTORED, SUSPENDED, UNSUSPENDED
+        NOTICE_POSTED, NOTICE_WITHDRAWN, NOTICE_RESTORED, SUSPENDED, UNSUSPENDED,
+        REPORT_DONE, REPORT_REOPENED
     }
 
     private final JdbcClient jdbc;

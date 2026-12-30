@@ -14,7 +14,7 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import tieout.account.AccountAuthentication;
 
 /** 세션 쿠키를 들고 운영 화면을 쓰는 브라우저. */
-final class AdminBrowser {
+public final class AdminBrowser {
 
     /** application-test.yaml의 열쇠. */
     static final OperatorCode CODE = new OperatorCode("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ");
@@ -28,24 +28,24 @@ final class AdminBrowser {
         this.account = account;
     }
 
-    static UUID account(JdbcClient jdbc) {
+    public static UUID account(JdbcClient jdbc) {
         UUID id = UUID.randomUUID();
         jdbc.sql("INSERT INTO account VALUES (:id, '2020-01-01', 0, 0)").param("id", id).update();
         return id;
     }
 
-    static UUID operator(JdbcClient jdbc) {
+    public static UUID operator(JdbcClient jdbc) {
         UUID id = account(jdbc);
         jdbc.sql("INSERT INTO operator (account_id) VALUES (:id)").param("id", id).update();
         return id;
     }
 
-    static AdminBrowser of(MockMvcTester mvc, UUID account) {
+    public static AdminBrowser of(MockMvcTester mvc, UUID account) {
         return new AdminBrowser(mvc, account);
     }
 
     /** 인증번호까지 넣은 운영자. */
-    static AdminBrowser entered(MockMvcTester mvc, JdbcClient jdbc) {
+    public static AdminBrowser entered(MockMvcTester mvc, JdbcClient jdbc) {
         AdminBrowser browser = of(mvc, operator(jdbc));
         browser.enter(CODE.at(Instant.now()));
         return browser;
@@ -64,16 +64,16 @@ final class AdminBrowser {
         return post("/code", "{\"code\":\"" + code + "\"}");
     }
 
-    MvcTestResult get(String path) {
+    public MvcTestResult get(String path) {
         return send(mvc.get().uri("/api/admin" + path));
     }
 
-    MvcTestResult post(String path, String json) {
+    public MvcTestResult post(String path, String json) {
         return send(mvc.post().uri("/api/admin" + path).with(csrf())
                 .contentType(MediaType.APPLICATION_JSON).content(json));
     }
 
-    MvcTestResult send(MockMvcRequestBuilder request) {
+    public MvcTestResult send(MockMvcRequestBuilder request) {
         if (session != null) {
             request.cookie(session);
         }

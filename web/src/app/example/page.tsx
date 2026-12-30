@@ -10,6 +10,6 @@ export const metadata: Metadata = {
 };
 
 export default function Page() {
-  const info = { company: "으라차차전자", rceptNo: null, tag: "가상 회사", note: null, canAnalyze: false };
+  const info = { company: "으라차차전자", rceptNo: null, tag: "가상 회사", note: null, canAnalyze: false, isExample: true };
   return <ResultView result={sample as Result} info={info} />;
 }

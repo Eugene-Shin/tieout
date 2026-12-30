@@ -226,3 +226,24 @@ test("공지는 미리 보고 확인한 뒤에 올리고, 내릴 수 있다", as
   await expect(dialog).toHaveCount(0);
   expect(api.sent.at(-1)?.body).toEqual({ withdrawn: true });
 });
+
+test("신고를 확인하고 마쳤다고 적는다", async ({ page, api }) => {
+  let done = false;
+  enter(api)
+    .on("GET /api/admin/reports", (request) => {
+      const items = new URL(request.url()).searchParams.get("done") === String(done)
+        ? [{ id: 7, at: "2026-12-30T01:00:00Z", rceptNo: null, company: null, rule: "cal-sum", verdict: "오류", item: null, note: "<b>이상합니다</b>", done }]
+        : [];
+      return { items, total: items.length, size: 50 };
+    })
+    .on("POST /api/admin/reports/7/done", () => {
+      done = true;
+    });
+  await page.goto("/admin/reports");
+  await expect(page.getByRole("article")).toContainText("공시 전 파일");
+  await expect(page.getByText("<b>이상합니다</b>")).toBeVisible();
+  await page.getByRole("button", { name: "확인 마침" }).click();
+  await expect(page.getByText("확인할 신고가 없습니다.")).toBeVisible();
+  await page.getByRole("tab", { name: "확인한 것" }).or(page.getByRole("button", { name: "확인한 것" })).click();
+  await expect(page.getByRole("button", { name: "다시 확인하기" })).toBeVisible();
+});
