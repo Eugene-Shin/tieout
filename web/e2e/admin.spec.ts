@@ -271,3 +271,26 @@ test("실패한 작업을 이유별로 보고 다시 돌린다", async ({ page, 
   await page.getByRole("button", { name: /다시 돌리기/ }).click();
   await expect(page.getByText("한도에 닿아 다시 돌릴 수 없습니다.")).toBeVisible();
 });
+
+test("AI 분석을 끄고 켜고 한도를 바꾼다", async ({ page, api }) => {
+  let given: { modelOpen: boolean; modelDaily: number | null; accountModelDaily: number | null } = { modelOpen: true, modelDaily: null, accountModelDaily: null };
+  enter(api)
+    .on("GET /api/admin/settings", () => ({ ...given, defaultModelDaily: 50, defaultAccountModelDaily: 10, usedToday: 3, withinSpending: true }))
+    .on("GET /api/admin/uses", () => ({ days: [{ day: "2026-12-30", counts: { DART_CALL: 1234, MODEL_SENT: 200, MODEL_REFUSED: 150 } }] }))
+    .on("POST /api/admin/settings", (request) => {
+      given = request.postDataJSON();
+    });
+  await page.goto("/admin/settings");
+  await expect(page.getByRole("row", { name: /1,234 200 150 75%/ })).toBeVisible();
+  await page.getByRole("button", { name: "끄기" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "끄기" }).click();
+  await expect(page.getByText("AI 분석 꺼짐")).toBeVisible();
+  expect(api.sent.at(-1)?.body).toEqual({ modelOpen: false, modelDaily: null, accountModelDaily: null });
+  await page.getByLabel("하루 전체 한도").fill("30");
+  await page.getByRole("button", { name: "한도 바꾸기" }).click();
+  await expect(dialog).toContainText("전체 30건, 계정마다 10건");
+  await dialog.getByRole("button", { name: "바꾸기" }).click();
+  await expect(page.getByText("하루 한도 30건")).toBeVisible();
+  expect(api.sent.at(-1)?.body).toEqual({ modelOpen: false, modelDaily: 30, accountModelDaily: null });
+});

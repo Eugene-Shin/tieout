@@ -10,10 +10,12 @@ public class ModelBudget {
 
     private final JdbcClient jdbc;
     private final Limits.Model limits;
+    private final ModelSettings settings;
 
-    ModelBudget(JdbcClient jdbc, Limits limits) {
+    ModelBudget(JdbcClient jdbc, Limits limits, ModelSettings settings) {
         this.jdbc = jdbc;
         this.limits = limits.model();
+        this.settings = settings;
     }
 
     /** 여러 계정이 동시에 물어도 한도를 넘지 않게 줄을 세운다. 요청을 넣는 트랜잭션 안에서 부른다. */
@@ -25,11 +27,13 @@ public class ModelBudget {
     }
 
     public boolean isOpen() {
-        return isWithinSpending() && countToday() < limits.daily();
+        ModelSettings.Given given = settings.given();
+        int daily = given.modelDaily() == null ? limits.daily() : given.modelDaily();
+        return given.modelOpen() && isWithinSpending() && countToday() < daily;
     }
 
     /** 저장된 AI 분석을 다시 연 것은 세지 않는다. 공시 전 파일의 분석은 계정에 센 수만 있다. */
-    private int countToday() {
+    public int countToday() {
         return jdbc.sql("""
                 SELECT count(*) + (SELECT coalesce(sum(carried_model), 0) FROM account
                                    WHERE carried_on = (now() AT TIME ZONE 'Asia/Seoul')::date)
@@ -42,7 +46,7 @@ public class ModelBudget {
     }
 
     /** 이미 쓴 시간에, 받아 두고 아직 끝나지 않은 분석이 쓸 시간을 어림해 더한다. */
-    private boolean isWithinSpending() {
+    public boolean isWithinSpending() {
         double seconds = jdbc.sql("""
                 SELECT (SELECT coalesce(sum(seconds), 0) FROM model_usage
                         WHERE day >= date_trunc('month', now() AT TIME ZONE 'Asia/Seoul'))

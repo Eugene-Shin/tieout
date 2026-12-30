@@ -54,7 +54,7 @@ sh infra/server/operator.sh grant 계정번호    # 지정. 푸는 것은 revoke
 
 ### 모델 바꾸기
 
-`service.env`의 `TIEOUT_MODEL`(이름은 `worker/harness/models.yaml`)과 한도 값을 바꾸고, `secrets.sh`로 `TIEOUT_MODEL_KEY`를 바꾼 뒤 `release`한다. 코드는 고치지 않는다. AI 분석만 끄려면 `TIEOUT_MODEL_MONTHLY_USD=0`으로 두고 `release`한다.
+`service.env`의 `TIEOUT_MODEL`(이름은 `worker/harness/models.yaml`)과 한도 값을 바꾸고, `secrets.sh`로 `TIEOUT_MODEL_KEY`를 바꾼 뒤 `release`한다. 코드는 고치지 않는다. AI 분석만 끄려면 운영 화면의 설정에서 끈다. 배포로도 끄려면 `TIEOUT_MODEL_MONTHLY_USD=0`으로 두고 `release`한다.
 
 ## 백업과 복구
 
