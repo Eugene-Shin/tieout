@@ -188,9 +188,10 @@ describe("지적 하나", () => {
     expect(view.documents[0]!.rows[0]).toMatchObject({ label: "자본변동표 이익잉여금", values: ["78,935", "70,510"], marked: true });
   });
 
-  it("읽은 줄이 많으면 줄이고, 그 서류에서 읽지 않은 기간은 뺀다", () => {
+  it("읽은 줄이 많으면 줄이고, 서류마다 같은 기간을 같은 자리에 놓는다", () => {
     const [xbrl, body] = describeIssue(issue(1)).documents;
-    expect(body!.columns).toEqual(["당기말(2025.12.31)"]);
+    expect(body!.columns).toEqual(xbrl!.columns);
+    expect(body!.rows[0]!.values.at(-1)).toBe("");
     expect(xbrl!.lines).toBe("412, 1311행");
     expect(describeIssue(issue(2)).documents[0]!.lines).toBe("871, 879, 887, 895행 외 1곳");
   });

@@ -441,17 +441,15 @@ function documentsOf(issue: Issue, shown: Comparison, sides: [string, string], u
     put(line, line.label, 0, true, formatAmount(line.value, unit));
   }
 
-  return [...documents].map(([file, { rows, lines }]) => {
-    // 이 서류에서 읽지 않은 기간은 뺀다.
-    const read = ends.map((_, column) => [...rows.values()].some((row) => row.values[column]));
-    return {
-      name: names.get(file)!,
-      file,
-      lines: linesText([...lines].sort((a, b) => a - b)),
-      columns: ends.map((end) => nameOf(periods.find((p) => p.period === end)!) || "금액").filter((_, column) => read[column]),
-      rows: [...rows.values()].map((row) => ({ ...row, values: row.values.filter((_, column) => read[column]) })),
-    };
-  });
+  // 서류를 위아래로 견줄 수 있게 모든 표에 같은 기간을 같은 순서로 놓는다. 어느 서류에서도 읽지 않은 기간만 뺀다.
+  const read = ends.map((_, column) => [...documents.values()].some(({ rows }) => [...rows.values()].some((row) => row.values[column])));
+  return [...documents].map(([file, { rows, lines }]) => ({
+    name: names.get(file)!,
+    file,
+    lines: linesText([...lines].sort((a, b) => a - b)),
+    columns: ends.map((end) => nameOf(periods.find((p) => p.period === end)!) || "금액").filter((_, column) => read[column]),
+    rows: [...rows.values()].map((row) => ({ ...row, values: row.values.filter((_, column) => read[column]) })),
+  }));
 }
 
 const SHOWN_LINES = 4;

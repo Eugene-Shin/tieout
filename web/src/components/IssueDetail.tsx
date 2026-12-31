@@ -118,6 +118,8 @@ export function IssueDetail({ issue, result, rule, company, rceptNo, canReport, 
 }
 
 function Documents({ view, rceptNo }: { view: IssueView; rceptNo: string | null }) {
+  // 모든 표의 열을 가장 긴 금액에 맞춰 위아래 금액이 한 줄로 이어지게 한다.
+  const digits = Math.max(...view.documents.flatMap(({ rows }) => rows.flatMap(({ values }) => values.map((value) => value.length))), 0);
   return (
     <>
       {view.documents.map((document) => (
@@ -128,7 +130,7 @@ function Documents({ view, rceptNo }: { view: IssueView; rceptNo: string | null 
             {document.lines && `, ${document.lines}`}
           </p>
           <div className="scroll">
-            <table className="lines">
+            <table className="lines same-columns" style={{ "--digits": digits } as CSSProperties}>
               <thead>
                 <tr>
                   <th scope="col">{view.expression ? "인증" : "계정과목"}</th>
