@@ -1,6 +1,7 @@
 import json
 from collections.abc import Sequence
 from dataclasses import replace
+from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
@@ -14,7 +15,12 @@ from worker.parsing.model import Scope
 from worker.parsing.notes import load_notes
 from worker.parsing.xbrl import load_report
 from worker.verifier.finding import Cause, Finding, Verdict
-from worker.verifier.note_amount import DISCONTINUED, verify_note_amounts
+from worker.verifier.note_amount import (
+    DISCONTINUED,
+    comparable_tables,
+    read_amounts,
+    verify_note_amounts,
+)
 from worker.verifier.rule import Check, Rule, load_rules
 
 INVENTORIES, RECEIVABLES, TAX = (
@@ -214,6 +220,15 @@ def test_sign_is_ignored(tmp_path: Path, rule: Rule) -> None:
     facts = _facts(INVENTORIES, "-900000", "700000")
     grid = table(HEADER, ("합계", "900,000", "(700,000)"))
     assert _verdicts(_verify(tmp_path, rule, facts, HEADING, unit(), grid)) == MATCHING
+
+
+def test_tells_the_note_and_the_place_of_the_amount(tmp_path: Path, rule: Rule) -> None:
+    grid = table(HEADER, ("합계", "900,000", "700,000"))
+    blocks = [statement(INVENTORY_FACTS), HEADING, unit(), grid]
+    notes = load_notes(build_notes(tmp_path / "b.zip", *blocks))
+    (read,) = comparable_tables(notes, rule, Scope.SEPARATE)
+    amount = next(read_amounts(read, date(2025, 12, 31)))
+    assert amount.path == ("주석 1. 재고자산", "합계", "당기말")
 
 
 @pytest.mark.parametrize(

@@ -331,19 +331,42 @@ def _matched(
     links: Iterable[Link], checks: Mapping[str, Check], ids: Mapping[Finding, int]
 ) -> list[Json]:
     """모델이 이은 두 줄의 금액이 일치한 것. 지적이 된 것은 그 지적에 적혀 있어 뺀다."""
-    return [
-        {
-            "rule": first.rule_id,
-            "account": clean_label(first.total_label),
-            "statement": first.statement.split("|")[0].strip(),
-            "scope": first.scope,
-            "target": _linked_name(link, checks[first.rule_id]),
-        }
-        for link in links
-        if link.state is LinkState.LINKED
-        and not any(finding in ids for finding in link.findings)
-        and (first := next((f for f in link.findings if f.verdict is Verdict.CONSISTENT), None))
-    ]
+    matched = []
+    for link in links:
+        if link.state is not LinkState.LINKED or any(f in ids for f in link.findings):
+            continue
+        first = next((f for f in link.findings if f.verdict is Verdict.CONSISTENT), None)
+        if first is None:
+            continue
+        name = _linked_name(link, checks[first.rule_id])
+        matched.append(
+            {
+                "rule": first.rule_id,
+                "account": clean_label(first.total_label),
+                "statement": first.statement.split("|")[0].strip(),
+                "scope": first.scope,
+                "target": name,
+                "path": [_joined(part) for part in link.path] or ["감사보고서", name],
+                # 두 금액을 화면에서 맞춰 볼 수 있게 비교한 기간마다 적는다.
+                "periods": [
+                    {
+                        "period": _period(finding.period),
+                        "reported": _amount(result.reported),
+                        "computed": _amount(result.computed),
+                        "difference": _amount(result.difference),
+                    }
+                    for finding in link.findings
+                    if finding.verdict is Verdict.CONSISTENT and (result := finding.recalculation)
+                ],
+            }
+        )
+    return matched
+
+
+def _joined(name: str) -> str:
+    """칸을 채우려고 벌려 적은 이름을 붙인다. `당 기 말`은 `당기말`이다."""
+    parts = name.split()
+    return "".join(parts) if all(len(part) == 1 for part in parts) else name
 
 
 # ── 대조표 ────────────────────────────────────────────────

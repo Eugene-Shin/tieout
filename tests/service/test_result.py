@@ -160,6 +160,7 @@ def test_a_match_made_by_the_model_is_told(tmp_path: Path) -> None:
     assert (item["link"], item["verdict"]) == (TRADE[0], "일치")
     (matched,) = asked["matched"]
     assert (matched["account"], matched["target"]) == (RECEIVABLE[0], TRADE[0])
+    assert matched["path"] == ["감사보고서", TRADE[0]]
     assert (matched["rule"], matched["scope"]) == ("audited-statement-amount", "별도")
     (shown,) = asked["matrix"]["rows"]
     assert shown["cells"]["audited"] == {
@@ -176,6 +177,26 @@ def test_an_account_linked_to_a_note_is_shown_with_the_name_in_the_note(tmp_path
     (linked,) = [issue for issue in asked["issues"] if issue["link"]]
     assert (linked["account"], linked["verdict"]) == ("상품", "불일치 가능성")
     assert linked["link"]["target"] == "주석 0 팔 물건 / 당기말"
+
+
+def test_a_match_in_a_note_tells_where_it_is_and_how_much(tmp_path: Path) -> None:
+    goods = table(
+        [("구분", "당 기 말", "전기말")],
+        ("팔 물건", "3,000,003", "2,000,004"),
+        ("보관료", "11,111", "22,222"),
+    )
+    notes = paragraph("1. 창고당기말 현재 창고의 내역은 다음과 같습니다.") + goods
+    file, source = files(tmp_path, [NOTE_CASH, STOCK, OTHER], notes)
+    result = to_json(verify_filing(file, source, Trace(), Named(note_picks("C02"))), RULES)
+    (matched,) = result["matched"]
+    assert matched["path"] == ["주석 1. 창고", "팔 물건", "당기말"]
+    assert matched["periods"] == [
+        {"period": f"{year}-12-31", "reported": printed, "computed": noted, "difference": gap}
+        for year, printed, noted, gap in (
+            (2025, "3000003", "3000003", "0"),
+            (2024, "2000004", "2000004", "0"),
+        )
+    ]
 
 
 def test_note_details_are_shown_as_a_sum_with_the_name_of_their_table(tmp_path: Path) -> None:

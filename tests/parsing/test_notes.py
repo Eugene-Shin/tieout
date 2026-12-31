@@ -15,6 +15,7 @@ from worker.parsing.notes import (
     NoteTable,
     PrintedItem,
     load_notes,
+    note_title,
     read_caption_period,
     read_period,
 )
@@ -285,3 +286,25 @@ def test_reads_the_summary_apart_from_the_notes(tmp_path: Path) -> None:
     (found,) = notes.summary
     assert (found.scope, found.precision) == (None, Precision(-6))
     assert notes.tables == ()
+
+
+@pytest.mark.parametrize(
+    ("heading", "title"),
+    [
+        ("퇴직급여", "퇴직급여"),
+        ("재고자산당기말 현재 재고자산의 내역은 다음과 같습니다.", "재고자산"),
+        ("무형자산14.1 당기말 및 전기말 현재 무형자산의 내역", "무형자산"),
+        ("리스가. 사용권자산", "리스"),
+        ("유형자산 :12.1 유형자산 내역", "유형자산"),
+        ("당기손익-공정가치측정금융자산(1) 보고기간 종료일 현재", "당기손익-공정가치측정금융자산"),
+        ("고객과의 계약에서 생기는 수익(1) 당사는", "고객과의 계약에서 생기는 수익"),
+        ("주당이익주당이익은 보통주 1주에 대한 이익입니다.", "주당이익"),
+        ("연결회사의 차입금", "연결회사의 차입금"),
+        ("법인세비용과 당기법인세자산", "법인세비용과 당기법인세자산"),
+        ("재고자산연결회사는 재고자산을", "재고자산"),
+        # 제목이 어디서 끝나는지 모르면 비운다.
+        ("일반사항 이 재무제표는 원가를 기준으로 작성하였습니다.", ""),
+    ],
+)
+def test_a_note_title_is_cut_from_the_text_after_it(heading: str, title: str) -> None:
+    assert note_title(heading) == title
