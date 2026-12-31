@@ -27,7 +27,7 @@ from worker.parsing.document import (
     read_cover,
     read_document,
 )
-from worker.parsing.model import NoteTagging, ReportMetadata, XbrlReport
+from worker.parsing.model import NoteTagging, ReportMetadata, Scope, XbrlReport
 from worker.parsing.notes import FilingNotes, load_notes
 from worker.parsing.statements import FilingStatements, load_statements
 from worker.parsing.xbrl import load_report
@@ -94,6 +94,8 @@ class Verification:
     # 코드가 감사보고서나 주석에서 짝을 찾지 못한 줄을 모델에 물은 결과. findings에는 넣지 않는다.
     links: tuple[Link, ...] = ()
     gaps: tuple[Gap, ...] = ()
+    # (범위, 항목)마다 회사가 재무제표에 적은 이름. 이름이 둘 이상이면 없다.
+    printed_names: Mapping[tuple[Scope, str], str] = field(default_factory=dict)
 
 
 def verify_filing(
@@ -150,6 +152,7 @@ def verify_filing(
         explanations,
         tuple(link for _, link in links),
         _gaps(source) if body else (),
+        _printed_names(normalized.report, source.notes) if source.notes else {},
     )
 
 
@@ -205,6 +208,16 @@ def _report_without_xbrl(body: Path) -> XbrlReport:
     title = REPORT_NAMES.get(cover.code or "")
     metadata = ReportMetadata(title, None, cover.period, NoteTagging.ABSENT)
     return XbrlReport(cover.company or "", "", (), (), {}, {}, metadata)
+
+
+def _printed_names(report: XbrlReport, notes: FilingNotes) -> dict[tuple[Scope, str], str]:
+    # 공시 원본에는 표준 이름으로 바꾸기 전의 항목 이름이 적혀 있다.
+    standard = {fact.location.concept: fact.concept for fact in report.facts}
+    return {
+        (scope, standard.get(concept, concept)): next(iter(item.labels))
+        for (scope, concept), item in notes.printed.items()
+        if len(item.labels) == 1
+    }
 
 
 def _gaps(source: _Source) -> tuple[Gap, ...]:
