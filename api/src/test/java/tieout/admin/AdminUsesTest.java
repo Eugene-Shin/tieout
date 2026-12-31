@@ -80,8 +80,9 @@ class AdminUsesTest {
                     (gen_random_uuid(), :id, '20260310000001', '예시전자', false, false)
                 """).param("id", account).update();
         jdbc.sql("""
-                INSERT INTO account_use VALUES (:id, 'FILE', 3, now()), (:id, 'EXCEL', 4, now()),
-                    (:id, 'MATRIX', 1, now()), (:id, 'CONSISTENT', 1, now()), (:id, 'LIMIT', 2, now())
+                INSERT INTO account_use VALUES (:id, 'FILE', 2, now()), (:id, 'MCP_FILE', 1, now()),
+                    (:id, 'EXCEL', 4, now()), (:id, 'MATRIX', 1, now()),
+                    (:id, 'CONSISTENT', 1, now()), (:id, 'LIMIT', 2, now())
                 """).param("id", account).update();
         String number = Operators.number(account);
         var answer = operator.get("/accounts?number=" + number);

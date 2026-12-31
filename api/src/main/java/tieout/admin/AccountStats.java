@@ -54,7 +54,7 @@ class AccountStats {
                            max(created_at) AS last_at
                     FROM request WHERE account_id = a.id) r
                 CROSS JOIN LATERAL (
-                    SELECT coalesce(sum(count) FILTER (WHERE name = 'FILE'), 0) AS files,
+                    SELECT coalesce(sum(count) FILTER (WHERE name IN ('FILE', 'MCP_FILE')), 0) AS files,
                            coalesce(sum(count) FILTER (WHERE name = 'EXCEL'), 0) AS downloads,
                            coalesce(sum(count) FILTER (WHERE name IN ('MATRIX', 'CONSISTENT', 'UNVERIFIABLE')), 0)
                                AS views,

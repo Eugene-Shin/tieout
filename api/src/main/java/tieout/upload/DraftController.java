@@ -1,5 +1,6 @@
 package tieout.upload;
 
+import jakarta.servlet.http.HttpServletRequest;
 import java.net.URI;
 import java.time.Instant;
 import java.util.List;
@@ -17,6 +18,8 @@ import tieout.Problem;
 import tieout.upload.Drafts.Draft;
 import tieout.upload.Drafts.State;
 import tieout.usage.AccountUsage;
+import tieout.visit.Uses;
+import tieout.visit.Uses.Use;
 
 /** 다른 앱이 준 올리기 링크의 화면이 부르는 것. 링크를 부탁한 계정으로 로그인한 사람만 쓴다. */
 @RestController
@@ -25,11 +28,13 @@ class DraftController {
     private final Drafts drafts;
     private final Reader reader;
     private final AccountUsage accounts;
+    private final Uses uses;
 
-    DraftController(Drafts drafts, Reader reader, AccountUsage accounts) {
+    DraftController(Drafts drafts, Reader reader, AccountUsage accounts, Uses uses) {
         this.drafts = drafts;
         this.reader = reader;
         this.accounts = accounts;
+        this.uses = uses;
     }
 
     /**
@@ -52,7 +57,8 @@ class DraftController {
     /** 올린 사람에게는 늘 모든 결과를 돌려준다. detailed는 앱에도 그렇게 할지다. */
     @PostMapping(value = "/api/drafts/{id}", produces = MediaType.APPLICATION_JSON_VALUE)
     String verify(@AuthenticationPrincipal UUID account, @PathVariable UUID id,
-            @RequestParam("file") List<MultipartFile> files, @RequestParam boolean detailed) {
+            @RequestParam("file") List<MultipartFile> files, @RequestParam boolean detailed,
+            HttpServletRequest request) {
         UploadController.check(files);
         drafts.start(account, id, detailed);
         boolean ended = false;
@@ -60,6 +66,7 @@ class DraftController {
             String result = reader.verify(files, accounts.take(account));
             drafts.finish(id, result);
             ended = true;
+            uses.verified(request, account, Use.MCP_FILE, 1, false);
             return result;
         } catch (Problem problem) {
             // 파일을 잘못 골랐거나 자리가 없었으면 같은 링크로 다시 올릴 수 있다.

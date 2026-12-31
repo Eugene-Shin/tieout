@@ -21,7 +21,7 @@ public record Target(
         return rceptNo != null || (company != null && !company.isBlank() && year != null && report != null);
     }
 
-    boolean wantsModel() {
+    public boolean wantsModel() {
         return Boolean.TRUE.equals(withModel);
     }
 }
