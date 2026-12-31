@@ -226,11 +226,10 @@ export function describeIssue(issue: Issue): IssueView {
   const matching = matchingOf(issue);
   const documents = documentsOf(issue, shown, sides, unit);
   const others = issue.periods.filter((p) => p !== shown);
-  const signed = computed.startsWith("−") ? `(${computed})` : computed;
   const log: [string, string][] = [
     ["자료 조회", documents.map((d) => d.name).join(", ")],
     ["계정 매칭", matching.mark ? `${matching.mark}. ${matching.text}` : matching.text],
-    days ? ["날짜 계산", shown.expression ?? ""] : ["금액 비교", `${reported} − ${signed} = ${amount(shown.difference)}`],
+    days ? ["날짜 계산", shown.expression ?? ""] : ["금액 비교", `${reported} − ${computed} = ${amount(shown.difference)}`],
     ["다른 기간", counted(others.map((p) => [periodText(p.period), p.noteTable, p.verdict].filter(Boolean).join(" ")))],
     ["원인 분석", cause.name ? (cause.estimated ? `AI 추정: ${cause.name}` : cause.name) : "원인 미확인"],
     ["판정", issue.verdict],
