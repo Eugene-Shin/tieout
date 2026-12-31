@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import sample from "@/lib/sample.json";
-import { byRule, describeItem, itemPlace, latestAmount, matches, tablesOf } from "./details";
+import { byRule, describeItem, foldPeriods, itemPlace, latestAmount, matches, tablesOf } from "./details";
 import { present } from "./present";
-import type { DetailItem, Result } from "./result";
+import type { DetailItem, Line, Result } from "./result";
 import { resultWorkbook } from "./workbook";
 import { adviceOf, relatedText } from "./unverified";
 
@@ -20,6 +20,23 @@ describe("일치와 검증 불가 목록", () => {
       ["감사보고서", "18,420", "연결감사보고서 303행"],
     ]);
     expect(view.notes).toEqual([]);
+  });
+
+  it("절을 알면 줄 번호 대신 DART 목차의 이름으로 위치를 적는다", () => {
+    const found = item("audited-statement-amount", "현금및현금성자산");
+    const [first, second] = found.lines as [Line, Line];
+    const view = describeItem({ ...found, lines: [{ ...first, section: "2-1. 연결 재무상태표" }, second] });
+    expect(view.rows.map((row) => row.place)).toEqual(["사업보고서 > 2-1. 연결 재무상태표", "연결감사보고서 303행"]);
+  });
+
+  it("같은 사유로 검증하지 못한 기간은 한 줄로 묶는다", () => {
+    const base = { rule: "equity-component-balance", kind: "pair", verdict: "검증 불가", account: "지배기업 소유주지분 기말 잔액", statement: "자본변동표 ↔ 재무상태표 - 연결", scope: "연결", reason: "재무상태표에 이 항목으로 태깅한 금액이 없음" } as DetailItem;
+    const years = ["전기말(2024.12.31)", "당기말(2025.12.31)"].map((periodName, index) => ({ ...base, period: `${2024 + index}-12-31`, periodName, amounts: [{ period: `${2024 + index}-12-31`, periodName, value: "1", file: "a.xbrl", line: 1 }] }));
+    const rows = foldPeriods([...years, { ...base, scope: "별도", periodName: "당기말" }]);
+    expect(rows.map(itemPlace)).toEqual(["연결 자본변동표 ↔ 재무상태표, 당기말(2025.12.31), 전기말(2024.12.31)", "별도 자본변동표 ↔ 재무상태표, 당기말"]);
+    expect(describeItem(rows[0]!).rows.map((row) => row.label)).toEqual(["당기말(2025.12.31)", "전기말(2024.12.31)"]);
+    // 이름이 같은 두 계정은 묶지 않는다.
+    expect(foldPeriods([...years, ...years])).toHaveLength(4);
   });
 
   it("합계는 더한 금액과 더한 결과를 모두 보인다", () => {

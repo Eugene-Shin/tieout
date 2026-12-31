@@ -5,7 +5,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { call, messageOf } from "@/lib/api";
 import { formatAmount, withoutSign } from "@/lib/amount";
-import { statementName } from "@/lib/details";
+import { foldPeriods, statementName } from "@/lib/details";
 import { type DetailsState, useDetails } from "@/lib/useDetails";
 import { saveIntent } from "@/lib/intent";
 import type { Issue, Result } from "@/lib/result";
@@ -446,7 +446,7 @@ function Unverifiable({ result, rceptNo, details }: { result: Result; rceptNo: s
               details.data ? (
                 <ItemList
                   first={FIRST_UNVERIFIABLE}
-                  items={details.data.items.filter((item) => item.verdict === "검증 불가" && item.rule === row.rule && item.reason === row.reason)}
+                  items={foldPeriods(details.data.items.filter((item) => item.verdict === "검증 불가" && item.rule === row.rule && item.reason === row.reason))}
                 />
               ) : (
                 <Loading details={details} />

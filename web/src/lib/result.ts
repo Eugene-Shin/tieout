@@ -22,6 +22,8 @@ export interface Line {
   line: number;
   /** 파일의 종류. present.ts가 붙인다. 예: "연결감사보고서" */
   source?: string;
+  /** DART 목차에서 이 줄이 있는 절. 찾지 못했거나 예전에 저장한 결과에는 없다. 예: "4-3. 자본변동표" */
+  section?: string;
 }
 
 export interface Coverage {
@@ -136,13 +138,15 @@ export interface DetailItem {
   noteTable?: string;
   lines?: Line[];
   /** 검증하지 못한 항목이 재무제표에 적힌 금액. 가장 최근 기간이 앞이다. */
-  amounts?: { period: string; periodName?: string; value: string; file: string; line: number; source?: string }[];
+  amounts?: { period: string; periodName?: string; value: string; file: string; line: number; source?: string; section?: string }[];
   /** 공시에 없어 비교하지 못한 항목. */
   missing?: string[];
   /** 여러 표를 이유마다 하나로 센 항목에서, 그 표들. */
-  tables?: { label: string; file: string; line: number; source?: string }[];
+  tables?: { label: string; file: string; line: number; source?: string; section?: string }[];
   /** AI가 같은 계정으로 이은 이름. */
   link?: string;
+  /** 같은 사유로 검증하지 못해 한 줄로 묶은 기간들. 최근 기간이 앞이다. 화면에서 붙인다. */
+  parts?: DetailItem[];
   /** 검증하지 못한 항목과 같은 계정을 다른 방법으로 비교한 결과. 화면에서 붙인다. */
   related?: { rule: string; verdict: Verdict; periods: string[] }[];
 }

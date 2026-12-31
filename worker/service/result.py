@@ -14,6 +14,7 @@ from worker.harness.link import Link, LinkState
 from worker.harness.patience import OVER_LIMIT
 from worker.harness.pipeline import Verification, unanswered
 from worker.parsing.model import Period, Scope
+from worker.parsing.section import Sections
 from worker.summary import Issue, issues, unverified
 from worker.verifier.confirmed_year import is_new_year
 from worker.verifier.finding import Evidence, Finding, Recalculation, Verdict
@@ -126,7 +127,38 @@ def to_json(
         "matched": _matched(verification.links, checks, ids),
         "matrix": matrix,
     }
-    return _with_details(result, _details(findings, checks, ids, linked, cells, report.label))
+    details = _details(findings, checks, ids, linked, cells, report.label)
+    if verification.sections:
+        sections = _section_names(findings, verification, verification.sections)
+        _add_sections([result, details], sections)
+    return _with_details(result, details)
+
+
+def _section_names(
+    findings: Sequence[Finding], verification: Verification, sections: Sections
+) -> dict[tuple[str, int], str]:
+    """근거로 쓴 줄마다 DART 목차에서 찾아갈 절의 이름."""
+    explanations = verification.explanations.values()
+    coverages = [f.coverage for f in findings] + [e.coverage for e in explanations]
+    evidence = [
+        *(item for finding in findings for item in finding.evidence),
+        *(item for coverage in coverages if coverage for item in coverage.evidence),
+    ]
+    places = [item.location for item in evidence]
+    places += [table.location for finding in findings for table in finding.tables]
+    return {(place.file, place.line): name for place in places if (name := sections.of(place))}
+
+
+def _add_sections(value: object, sections: Mapping[tuple[str, int], str]) -> None:
+    """파일과 줄이 적힌 곳마다 그 줄이 있는 절의 이름을 더한다."""
+    if isinstance(value, list):
+        for item in value:
+            _add_sections(item, sections)
+    elif isinstance(value, dict):
+        for item in value.values():
+            _add_sections(item, sections)
+        if name := sections.get((value.get("file", ""), value.get("line", 0))):
+            value["section"] = name
 
 
 def _with_printed_names(verification: Verification, checks: Mapping[str, Check]) -> Verification:
