@@ -8,7 +8,7 @@ check: cross_statement
 source:
   document: 기업회계기준서 제1007호 현금흐름표
   clause: 문단 28 (기초와 기말 현금의 조정. 전기 기말과의 일치를 직접 요구하지는 않음)
-  url: https://www.kasb.or.kr/front/board/ingAccountingList.do
+  url: https://www.kasb.or.kr/commonFile/fileDownload.do?fileNo=-49993478&fileSeq=2
 valid_from: 2011-01-01
 valid_to: null
 tolerance:
