@@ -172,6 +172,15 @@ def test_unusable_input_is_reported(
     assert reason in finding.reason
 
 
+def test_parts_without_a_total_are_kept(tmp_path: Path, rule: Rule) -> None:
+    """합계가 없어도 세부 금액은 남겨 사람이 더해 볼 수 있게 한다."""
+    facts = [FactSpec(CURRENT, "1000000"), FactSpec(NONCURRENT, "2000000")]
+    (finding,) = _verify(tmp_path, rule, ReportSpec(facts, [RELATION]))
+    assert finding.verdict is Verdict.NOT_VERIFIABLE
+    assert [e.concept for e in finding.evidence] == [CURRENT, NONCURRENT]
+    assert [e.value for e in finding.evidence] == [1_000_000, 2_000_000]
+
+
 @pytest.mark.parametrize("precise_first", [True, False])
 def test_consistent_duplicates_use_the_more_precise_value(
     tmp_path: Path, rule: Rule, precise_first: bool

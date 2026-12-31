@@ -99,6 +99,9 @@ def test_missing_counterpart_is_reported(tmp_path: Path) -> None:
     (finding,) = _verify(tmp_path, CLOSING, FactSpec(CLOSING_CASH, "1000000"))
     assert finding.verdict is Verdict.NOT_VERIFIABLE
     assert finding.missing == (CASH,)
+    # 찾은 쪽의 금액은 남긴다.
+    assert [e.concept for e in finding.evidence] == [CLOSING_CASH]
+    assert [e.value for e in finding.evidence] == [1_000_000]
     assert "재무상태표" in finding.reason
 
 
@@ -382,3 +385,4 @@ def test_prior_closing_absent_from_the_balance_sheet_is_not_compared(tmp_path: P
     )
     assert [f.verdict for f in findings] == [Verdict.NOT_VERIFIABLE]
     assert findings[0].reason == "재무상태표에 실리지 않은 시점"
+    assert [e.value for e in findings[0].evidence] == [1_779_602_185]

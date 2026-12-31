@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { call, messageOf } from "@/lib/api";
-import { formatAmount } from "@/lib/amount";
+import { formatAmount, withoutSign } from "@/lib/amount";
+import { statementName } from "@/lib/details";
 import { type DetailsState, useDetails } from "@/lib/useDetails";
 import { saveIntent } from "@/lib/intent";
 import type { Issue, Result } from "@/lib/result";
@@ -15,13 +16,16 @@ import {
   describeIssue,
   groupIssues,
   MATCHED_NOTE,
+  pathOf,
+  shownPeriod,
   reportName,
   summary,
   unmatchedOf,
   unusedRules,
   VERDICT_CLASS,
 } from "@/lib/view";
-import { resultWorkbook } from "@/lib/workbook";
+import { present } from "@/lib/present";
+import { dartUrl, resultWorkbook } from "@/lib/workbook";
 import { xlsx, XLSX_TYPE } from "@/lib/xlsx";
 import { ResultAiGuide, useCanAdvise } from "./AiGuide";
 import { ConsistentList, ItemList, Loading } from "./Comparisons";
@@ -46,6 +50,8 @@ export interface ResultInfo {
   rceptNo: string | null;
   /** 회사 이름 옆에 붙이는 짧은 글. 예: "2026. 12. 29. 검증" */
   tag: string | null;
+  /** 저장한 결과를 검증한 때. */
+  verifiedAt?: string;
   /** 가상 회사의 예시인지. 신고를 받지 않는다. */
   isExample?: boolean;
   /** 결과 위에 알릴 일. */
@@ -61,7 +67,8 @@ export interface ResultInfo {
   analysisFailed?: boolean;
 }
 
-export function ResultView({ result, info }: { result: Result; info: ResultInfo }) {
+export function ResultView({ result: raw, info }: { result: Result; info: ResultInfo }) {
+  const result = useMemo(() => present(raw), [raw]);
   const router = useRouter();
   const path = usePathname();
   const query = useSearchParams();
@@ -243,14 +250,14 @@ export function ResultView({ result, info }: { result: Result; info: ResultInfo 
         />
       </div>
       <main className="wrap result-body">
-        {tab === "issues" && <Issues result={result} hrefOf={(id) => address(tab, id)} />}
+        {tab === "issues" && <Issues result={result} rceptNo={info.rceptNo} hrefOf={(id) => address(tab, id)} />}
         {tab === "matrix" && <Matrix key={result.detailsKey} result={result} details={details} hrefOf={(id) => address(tab, id)} />}
         {tab === "matrix" && Boolean(result.matched?.length) && (
           <div className="tape sheet matched-sheet">
-            <Matched result={result} />
+            <Matched result={result} rceptNo={info.rceptNo} />
           </div>
         )}
-        {tab === "unverifiable" && <Unverifiable result={result} details={details} />}
+        {tab === "unverifiable" && <Unverifiable result={result} rceptNo={info.rceptNo} details={details} />}
         {tab !== "unverifiable" && details.has && counts.consistent > 0 && (
           <Link href={`${address(tab)}${tab === "issues" ? "?" : "&"}list=${CONSISTENT}`} className="list-link" onClick={() => reportUse("CONSISTENT")}>
             <span>
@@ -274,7 +281,7 @@ export function ResultView({ result, info }: { result: Result; info: ResultInfo 
   );
 }
 
-function Issues({ result, hrefOf }: { result: Result; hrefOf: (id: number) => string }) {
+function Issues({ result, rceptNo, hrefOf }: { result: Result; rceptNo: string | null; hrefOf: (id: number) => string }) {
   return (
     <>
       <div className="tape sheet">
@@ -302,7 +309,7 @@ function Issues({ result, hrefOf }: { result: Result; hrefOf: (id: number) => st
             ))}
           </>
         )}
-        {!result.matrix && <Matched result={result} />}
+        {!result.matrix && <Matched result={result} rceptNo={rceptNo} />}
       </div>
       <p className="fine">모든 서류에 똑같이 잘못 적힌 금액이나 검증 규칙에 없는 항목의 오류는 찾을 수 없습니다.</p>
     </>
@@ -310,7 +317,7 @@ function Issues({ result, hrefOf }: { result: Result; hrefOf: (id: number) => st
 }
 
 /** AI가 이름이 다른 두 줄을 이어 금액이 일치한 계정과목. */
-function Matched({ result }: { result: Result }) {
+function Matched({ result, rceptNo }: { result: Result; rceptNo: string | null }) {
   const matched = result.matched ?? [];
   if (matched.length === 0) return null;
   return (
@@ -321,18 +328,56 @@ function Matched({ result }: { result: Result }) {
       {matched.map((row, index) => (
         <div key={index} className="matched">
           <b>{row.account}</b>
-          <span>{row.target}</span>
-          <small>{[ruleText(row.rule).name, [row.scope, row.statement].filter(Boolean).join(" ")].join(", ")}</small>
+          <div className="matched-path">
+            {pathOf(row).map((part, place) => (
+              <Fragment key={place}>
+                {place > 0 && (
+                  <>
+                    &nbsp;<i>&gt;</i>{" "}
+                  </>
+                )}
+                {part}
+              </Fragment>
+            ))}
+          </div>
+          {row.periods?.map(({ period, periodName, reported, computed, difference }) => (
+            <dl key={period}>
+              <div>
+                <dt>{periodName}</dt>
+                <dd>
+                  <b>일치</b>
+                  {Number(difference) !== 0 && `, 단수차이 ${formatAmount(withoutSign(difference))}원`}
+                </dd>
+              </div>
+              <div>
+                <dt>재무제표</dt>
+                <dd className="num">{formatAmount(reported)}원</dd>
+              </div>
+              <div>
+                <dt>{row.rule.startsWith("note-amount") ? "주석" : "감사보고서"}</dt>
+                <dd className="num">{formatAmount(computed)}원</dd>
+              </div>
+            </dl>
+          ))}
+          <small>{[ruleText(row.rule).name, row.scope, statementName(row.statement)].filter(Boolean).join(", ")}</small>
         </div>
       ))}
       <p className="matched-note">{MATCHED_NOTE}.</p>
+      {rceptNo && (
+        <a className="link" href={dartUrl(rceptNo)} target="_blank" rel="noreferrer">
+          DART에서 원문 보기
+        </a>
+      )}
     </>
   );
 }
 
 function IssueRow({ issue, href }: { issue: Issue; href: string }) {
   const view = describeIssue(issue);
-  const long = Math.max(view.reported.length, view.computed.length) > 14;
+  // 목록에서는 단위를 원으로 통일한다. 계정마다 단위가 다르면 크기를 견줄 수 없다.
+  const { reported, computed, difference } = shownPeriod(issue);
+  const amount = (value: string | null) => (view.expression || value === null ? "" : formatAmount(value));
+  const long = Math.max(amount(reported).length, amount(computed).length) > 14;
   return (
     <Link href={href} className={long ? "issue issue-long" : "issue"}>
       <span className="verdict">
@@ -344,15 +389,15 @@ function IssueRow({ issue, href }: { issue: Issue; href: string }) {
       </span>
       <span className="amount side num">
         <small>{view.sides[0]}</small>
-        {view.reported}
+        {amount(reported)}
       </span>
       <span className="amount side num">
         <small>{view.sides[1]}</small>
-        {view.computed}
+        {amount(computed)}
       </span>
       <span className="amount">
-        {!view.expression && <small>차이({view.unit})</small>}
-        <b className="num">{view.difference}</b>
+        {!view.expression && <small>차이({issue.kind === "ratio" ? "%p" : "원"})</small>}
+        <b className="num">{amount(difference && withoutSign(difference))}</b>
       </span>
       <Chevron dim />
     </Link>
@@ -380,7 +425,7 @@ function Consistent({ details, count, place, back }: { details: DetailsState; co
 
 const FIRST_UNVERIFIABLE = 20;
 
-function Unverifiable({ result, details }: { result: Result; details: DetailsState }) {
+function Unverifiable({ result, rceptNo, details }: { result: Result; rceptNo: string | null; details: DetailsState }) {
   const unused = unusedRules(result);
   return (
     <div className="tape sheet">
@@ -415,6 +460,11 @@ function Unverifiable({ result, details }: { result: Result; details: DetailsSta
           </div>
         </details>
       ))}
+      {rceptNo && result.unverifiable.length > 0 && (
+        <a className="link" href={dartUrl(rceptNo)} target="_blank" rel="noreferrer">
+          DART에서 원문 보기
+        </a>
+      )}
       {unused.length > 0 && (
         <>
           <h2 className="section-title" style={{ paddingTop: 34 }}>

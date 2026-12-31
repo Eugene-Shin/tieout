@@ -50,6 +50,8 @@ class Link:
     # 모델이 쓴 문장. 확인하지 않는다.
     text: str = ""
     findings: tuple[Finding, ...] = ()
+    # 주석 표의 한 자리이면 화면에 보일 위치(주석의 번호와 제목, 줄과 열의 이름).
+    path: tuple[str, ...] = ()
     attempts: tuple[Attempt, ...] = ()
 
 

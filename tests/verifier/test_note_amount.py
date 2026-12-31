@@ -1,6 +1,7 @@
 import json
 from collections.abc import Sequence
 from dataclasses import replace
+from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
@@ -14,7 +15,12 @@ from worker.parsing.model import Scope
 from worker.parsing.notes import load_notes
 from worker.parsing.xbrl import load_report
 from worker.verifier.finding import Cause, Finding, Verdict
-from worker.verifier.note_amount import DISCONTINUED, verify_note_amounts
+from worker.verifier.note_amount import (
+    DISCONTINUED,
+    comparable_tables,
+    read_amounts,
+    verify_note_amounts,
+)
 from worker.verifier.rule import Check, Rule, load_rules
 
 INVENTORIES, RECEIVABLES, TAX = (
@@ -213,7 +219,23 @@ def test_rounding_of_added_lines_is_allowed(tmp_path: Path, rule: Rule) -> None:
 def test_sign_is_ignored(tmp_path: Path, rule: Rule) -> None:
     facts = _facts(INVENTORIES, "-900000", "700000")
     grid = table(HEADER, ("합계", "900,000", "(700,000)"))
-    assert _verdicts(_verify(tmp_path, rule, facts, HEADING, unit(), grid)) == MATCHING
+    found = _verify(tmp_path, rule, facts, HEADING, unit(), grid)
+    assert _verdicts(found) == MATCHING
+    # 비교는 크기로 하고, 원문의 부호는 따로 남긴다.
+    notes = [finding.evidence[1] for finding in found]
+    assert [(note.value, note.printed) for note in notes] == [
+        (Decimal(900_000), Decimal(900_000)),
+        (Decimal(700_000), Decimal(-700_000)),
+    ]
+
+
+def test_tells_the_note_and_the_place_of_the_amount(tmp_path: Path, rule: Rule) -> None:
+    grid = table(HEADER, ("합계", "900,000", "700,000"))
+    blocks = [statement(INVENTORY_FACTS), HEADING, unit(), grid]
+    notes = load_notes(build_notes(tmp_path / "b.zip", *blocks))
+    (read,) = comparable_tables(notes, rule, Scope.SEPARATE)
+    amount = next(read_amounts(read, date(2025, 12, 31)))
+    assert amount.path == ("주석 1. 재고자산", "합계", "당기말")
 
 
 @pytest.mark.parametrize(

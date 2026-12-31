@@ -20,6 +20,7 @@ export function commonUnit(values: (string | null)[]): Unit {
   return UNITS.find(({ zeros }) => amounts.every((v) => v?.endsWith("0".repeat(zeros)) && (zeros === 0 || !v.includes(".")))) ?? WON;
 }
 
+/** 음수는 공시 원문처럼 괄호로 묶는다. */
 export function formatAmount(value: string, unit: Unit = WON): string {
   const negative = value.startsWith("-");
   const [whole = "", fraction = ""] = value.replace("-", "").split(".");
@@ -27,7 +28,8 @@ export function formatAmount(value: string, unit: Unit = WON): string {
   const cut = digits.length - unit.zeros;
   const rest = (digits.slice(cut) + fraction).replace(/0+$/, "");
   const grouped = digits.slice(0, cut).replace(/\B(?=(\d{3})+$)/g, ",");
-  return (negative ? "−" : "") + grouped + (rest && `.${rest}`);
+  const amount = grouped + (rest && `.${rest}`);
+  return negative ? `(${amount})` : amount;
 }
 
 /** 한눈에 보는 표에서만 쓴다. 백만원보다 작은 자리는 반올림하고, 백만원이 안 되는 금액은 원으로 적는다. */

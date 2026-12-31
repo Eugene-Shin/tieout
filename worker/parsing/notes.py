@@ -49,6 +49,14 @@ _TRAILING_HEADING = re.compile(r".*(?:[^\d.]\.\s*|[^\d.]\s)(\d{1,2})\.\s*([가-�
 # 번호 하나를 건너뛴 공시까지 허용한다. 더 크면 본문 속 번호 목록일 수 있다.
 _MAX_HEADING_STEP = 2
 
+# 제목 뒤에 줄바꿈 없이 붙은 번호나 설명의 시작.
+_AFTER_TITLE = re.compile(
+    r"\s*(?:[:(\[<①-⑳]|[가-하]\.|\d+(?:\.\d+)*[).\s]|당기(?!손익|순|법인세)|당사(?!자)"
+    r"|전기[말와및 ]|보고기간|연결(?:회사|실체)|지배(?:기업|회사)(?!지분|주주)"
+    r"|(?<!관계)(?<!종속)(?<!투자)(?<!연결)회사[는의가]|다음|현재)"
+)
+_LONGEST_TITLE = 30
+
 _UNIT_MARK = re.compile(r"[(<\[]?\s*단위[^)\]>]*[)\]>]?")
 _FOOTNOTE = re.compile(r"\(?\s*(?:주\s*\d|\*|※|주\))")
 
@@ -99,6 +107,7 @@ class NoteProblem:
     number: int
     line: int
     reason: str
+    heading: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -150,6 +159,16 @@ class _Section:
             match = pattern.fullmatch(text)
             if match and 0 < int(match[1]) - self.number <= _MAX_HEADING_STEP:
                 self.number, self.heading = int(match[1]), match[2]
+
+
+def note_title(heading: str) -> str:
+    """주석의 첫 문단에서 제목만 뗀다. 어디까지가 제목인지 알 수 없으면 빈 글자."""
+    if repeated := re.match(r"(.{2,}?)\s*\1[은는의이가]", heading):
+        return repeated[1]
+    end = _AFTER_TITLE.search(heading, 1)
+    title = (heading[: end.start()] if end else heading).strip(" .,-ㆍ·")
+    is_sentence = re.search(r"니다|[은는을](?:\s|$)", title.replace("생기는 ", ""))
+    return "" if is_sentence or len(title) > _LONGEST_TITLE else title
 
 
 def load_notes(path: Path) -> FilingNotes:
@@ -223,7 +242,9 @@ def _read_section(
 ) -> Iterator[NoteTable | NoteProblem]:
     first_line = text.count("\n", 0, start) + 1
     if text.find(_TAGGED_NOTE, start, end) >= 0:
-        yield NoteProblem(section.scope, 0, first_line, "상세 태깅된 주석이라 XBRL 값을 써야 함")
+        yield NoteProblem(
+            section.scope, 0, first_line, "상세 태깅된 주석이라 XBRL 값을 써야 함", ""
+        )
         return
     line, position = first_line, start
     for block in _BLOCK.finditer(text, start, end):
@@ -233,7 +254,8 @@ def _read_section(
             element = parse_fragment(block[0])
         except etree.XMLSyntaxError:
             section.close()
-            yield NoteProblem(section.scope, section.number, line, "표의 XML 형식이 깨져 있음")
+            reason = "표의 XML 형식이 깨져 있음"
+            yield NoteProblem(section.scope, section.number, line, reason, section.heading)
             continue
         if element.tag == "P":
             paragraph = cell_text(element)
@@ -248,7 +270,8 @@ def _read_section(
         try:
             yield _read_table(element, section, line)
         except ValueError as problem:
-            yield NoteProblem(section.scope, section.number, line, str(problem))
+            reason = str(problem)
+            yield NoteProblem(section.scope, section.number, line, reason, section.heading)
         section.close()
 
 

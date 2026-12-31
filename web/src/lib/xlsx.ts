@@ -1,12 +1,14 @@
 /** 엑셀 파일을 만든다. 글과 숫자뿐인 표라 라이브러리 없이 압축하지 않은 zip으로 적는다. */
 
-export type Cell = string | { number: string };
+export type Cell = string | { number: string } | { link: string; text: string };
 
 export interface Sheet {
   name: string;
   widths: number[];
   /** 첫 줄은 머리글이다. */
   rows: Cell[][];
+  /** 첫 줄에서 거를 수 있게 하고, 표를 내려도 첫 줄이 보이게 한다. */
+  isList?: boolean;
 }
 
 const XML = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
@@ -40,23 +42,37 @@ export function xlsx(sheets: Sheet[]): Uint8Array<ArrayBuffer> {
     ],
     [
       "xl/styles.xml",
-      `${XML}<styleSheet xmlns="${MAIN}"><fonts count="2"><font><sz val="11"/><name val="맑은 고딕"/></font><font><b/><sz val="11"/><name val="맑은 고딕"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="3"><xf fontId="0" xfId="0"/><xf fontId="1" xfId="0" applyFont="1"/><xf fontId="0" xfId="0" numFmtId="3" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`,
+      `${XML}<styleSheet xmlns="${MAIN}"><numFmts count="2"><numFmt numFmtId="164" formatCode="${bracketed("#,##0")}"/><numFmt numFmtId="165" formatCode="${bracketed("#,##0.0#########")}"/></numFmts><fonts count="3"><font><sz val="11"/><name val="맑은 고딕"/></font><font><b/><sz val="11"/><name val="맑은 고딕"/></font><font><u/><sz val="11"/><name val="맑은 고딕"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="5">${format(0)}${format(1)}${format(0, 164)}${format(2)}${format(0, 165)}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`,
     ],
     ...sheets.map((sheet, index): [string, string] => [
       `xl/worksheets/sheet${index + 1}.xml`,
-      `${XML}<worksheet xmlns="${MAIN}"><cols>${sheet.widths.map((width, i) => `<col min="${i + 1}" max="${i + 1}" width="${width}" customWidth="1"/>`).join("")}</cols><sheetData>${sheet.rows.map(row).join("")}</sheetData></worksheet>`,
+      `${XML}<worksheet xmlns="${MAIN}">${sheet.isList ? FROZEN : ""}<cols>${sheet.widths.map((width, i) => `<col min="${i + 1}" max="${i + 1}" width="${width}" customWidth="1"/>`).join("")}</cols><sheetData>${sheet.rows.map(row).join("")}</sheetData>${sheet.isList ? `<autoFilter ref="A1:${place(sheet.widths.length - 1, sheet.rows.length)}"/>` : ""}</worksheet>`,
     ]),
   ]);
 }
+
+const FROZEN = '<sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>';
+
+/** 값은 음수 그대로 두고 보이는 모양만 괄호로 묶는다. */
+const bracketed = (digits: string) => `${digits}_);\\(${digits}\\)`;
+
+/** 긴 글은 칸 안에서 줄을 바꾸고, 줄이 높아져도 맨 위에 맞춘다. */
+function format(font: number, number = 0): string {
+  return `<xf fontId="${font}" xfId="0" numFmtId="${number}" applyFont="1" applyNumberFormat="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>`;
+}
+
+/** 표는 26열을 넘지 않는다. */
+const place = (column: number, number: number) => `${String.fromCharCode(65 + column)}${number}`;
 
 function row(cells: Cell[], index: number): string {
   const number = index + 1;
   return `<row r="${number}">${cells
     .map((cell, i) => {
-      const place = `${String.fromCharCode(65 + i)}${number}`;
-      return typeof cell === "string"
-        ? `<c r="${place}" t="inlineStr" s="${index ? 0 : 1}"><is><t xml:space="preserve">${escape(cell)}</t></is></c>`
-        : `<c r="${place}" s="${cell.number.includes(".") ? 0 : 2}"><v>${escape(cell.number)}</v></c>`;
+      const at = place(i, number);
+      if (typeof cell === "string") return `<c r="${at}" t="inlineStr" s="${index ? 0 : 1}"><is><t xml:space="preserve">${escape(cell)}</t></is></c>`;
+      if ("number" in cell) return `<c r="${at}" s="${cell.number.includes(".") ? 4 : 2}"><v>${escape(cell.number)}</v></c>`;
+      const [link, text] = [cell.link, cell.text].map((part) => escape(part.replaceAll('"', '""')));
+      return `<c r="${at}" t="str" s="3"><f>HYPERLINK("${link}","${text}")</f><v>${escape(cell.text)}</v></c>`;
     })
     .join("")}</row>`;
 }

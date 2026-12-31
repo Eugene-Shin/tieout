@@ -6,7 +6,7 @@ check: cross_statement
 source:
   document: 기업회계기준서 제1007호 현금흐름표
   clause: 문단 45
-  url: https://www.kasb.or.kr/front/board/ingAccountingList.do
+  url: https://www.kasb.or.kr/commonFile/fileDownload.do?fileNo=-49993478&fileSeq=2
 valid_from: 2011-01-01
 valid_to: null
 confirmed_through: 2025
@@ -32,7 +32,7 @@ allowed_difference:
   source:
     document: 기업회계기준서 제1007호 현금흐름표
     clause: 제1007호 문단 8, 45
-    url: https://www.kasb.or.kr/front/board/ingAccountingList.do
+    url: https://www.kasb.or.kr/commonFile/fileDownload.do?fileNo=-49993478&fileSeq=2
 tests:
   valid: tests/fixtures/closing-cash-balance/valid.json
   violation: tests/fixtures/closing-cash-balance/violation.json

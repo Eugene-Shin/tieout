@@ -97,7 +97,13 @@ def _ask(
     )
     amount = spot.amounts[0]
     link = Link(
-        statement, tables.scope, amount.place, amount.row.line, LinkState.UNCONFIRMED, len(offered)
+        statement,
+        tables.scope,
+        amount.place,
+        amount.row.line,
+        LinkState.UNCONFIRMED,
+        len(offered),
+        path=amount.path,
     )
     if failure:
         return replace(link, state=LinkState.FAILED, reason=failure)

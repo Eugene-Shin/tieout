@@ -18,10 +18,7 @@ def to_catalog(rules: Iterable[Rule]) -> list[dict[str, Any]]:
             "tier": rule.tier,
             "check": rule.check,
             "description": rule.description,
-            # 기준서가 차이를 허용하는 규칙은 등급과 관계없이 "오류"를 내지 않는다.
-            "highest": Verdict.POSSIBLE
-            if rule.allowed_difference and MISMATCH_VERDICT[rule.tier] is Verdict.ERROR
-            else MISMATCH_VERDICT[rule.tier],
+            "highest": _highest(rule),
             "source": {
                 "document": rule.source.document,
                 "clause": rule.source.clause,
@@ -38,6 +35,19 @@ def to_catalog(rules: Iterable[Rule]) -> list[dict[str, Any]]:
         }
         for rule in rules
     ]
+
+
+def _highest(rule: Rule) -> Verdict:
+    """기준서가 차이를 허용하거나, 확인을 통과한 사업연도가 없으면 "오류"를 내지 않는다."""
+    verdict = MISMATCH_VERDICT[rule.tier]
+    if verdict is not Verdict.ERROR:
+        return verdict
+    years = range(rule.valid_from.year, (rule.confirmed_through or 0) + 1)
+    confirmed = any(
+        not any(held.first <= year <= held.last for held in rule.unconfirmed_years)
+        for year in years
+    )
+    return Verdict.POSSIBLE if rule.allowed_difference or not confirmed else verdict
 
 
 def _validity(rule: Rule) -> dict[str, str | None]:

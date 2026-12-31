@@ -5,6 +5,7 @@ import json
 import re
 from collections import Counter, defaultdict
 from collections.abc import Callable, Hashable, Iterable, Mapping, Sequence
+from dataclasses import dataclass, field, replace
 from decimal import Decimal
 from typing import Any
 
@@ -15,7 +16,7 @@ from worker.harness.pipeline import Verification, unanswered
 from worker.parsing.model import Period, Scope
 from worker.summary import Issue, issues, unverified
 from worker.verifier.confirmed_year import is_new_year
-from worker.verifier.finding import Evidence, Finding, Verdict
+from worker.verifier.finding import Evidence, Finding, Recalculation, Verdict
 from worker.verifier.rule import Check, Report, Rule
 from worker.verifier.standard import OPERATING_PROFIT, in_force
 
@@ -238,6 +239,7 @@ def _issue(
         "statement": first.statement.split("|")[0].strip(),
         "scope": first.scope,
         "rule": first.rule_id,
+        "concept": None if _is_equity_cell(first) else _concept(first),
         "kind": "sum" if _note_table(first) else _KINDS.get(checks[first.rule_id], "pair"),
         "periods": [_finding(finding) for finding in (*issue, *others)],
         "coverage": {"note": coverage.note, "lines": _lines(coverage.evidence)}
@@ -257,7 +259,7 @@ def _same_row(finding: Finding) -> Hashable:
 
 
 def _finding(finding: Finding) -> Json:
-    result = finding.recalculation
+    result = _printed(finding)
     return {
         "rule": finding.rule_id,
         "period": _period(finding.period),
@@ -272,6 +274,17 @@ def _finding(finding: Finding) -> Json:
         "lines": _lines(finding.evidence),
         "missing": list(finding.missing),
     }
+
+
+def _printed(finding: Finding) -> Recalculation | None:
+    """부호를 떼고 비교한 금액을 원문에 적힌 부호로 되돌린다. 판정은 이미 끝나 바뀌지 않는다."""
+    result = finding.recalculation
+    part = finding.evidence[1] if len(finding.evidence) > 1 else None
+    if not result or not part or part.printed is None or part.printed == part.value:
+        return result
+    # 둘 다 음수로 적혔으면 차이도 부호를 살려 뺀 값이다. 부호가 서로 다르면 크기의 차이로 둔다.
+    difference = -result.difference if result.reported < 0 else result.difference
+    return replace(result, computed=part.printed, difference=difference)
 
 
 def _note_table(finding: Finding) -> str | None:
@@ -291,7 +304,7 @@ def _lines(evidence: Iterable[Evidence]) -> list[Json]:
         {
             "label": clean_label(item.label),
             "weight": _amount(item.weight),
-            "value": _amount(item.value),
+            "value": _amount(item.value if item.printed is None else item.printed),
             "file": item.location.file,
             "line": item.location.line,
         }
@@ -331,22 +344,62 @@ def _matched(
     links: Iterable[Link], checks: Mapping[str, Check], ids: Mapping[Finding, int]
 ) -> list[Json]:
     """모델이 이은 두 줄의 금액이 일치한 것. 지적이 된 것은 그 지적에 적혀 있어 뺀다."""
-    return [
-        {
-            "rule": first.rule_id,
-            "account": clean_label(first.total_label),
-            "statement": first.statement.split("|")[0].strip(),
-            "scope": first.scope,
-            "target": _linked_name(link, checks[first.rule_id]),
-        }
-        for link in links
-        if link.state is LinkState.LINKED
-        and not any(finding in ids for finding in link.findings)
-        and (first := next((f for f in link.findings if f.verdict is Verdict.CONSISTENT), None))
-    ]
+    matched = []
+    for link in links:
+        if link.state is not LinkState.LINKED or any(f in ids for f in link.findings):
+            continue
+        first = next((f for f in link.findings if f.verdict is Verdict.CONSISTENT), None)
+        if first is None:
+            continue
+        name = _linked_name(link, checks[first.rule_id])
+        matched.append(
+            {
+                "rule": first.rule_id,
+                "account": clean_label(first.total_label),
+                "statement": first.statement.split("|")[0].strip(),
+                "scope": first.scope,
+                "target": name,
+                "path": [_joined(part) for part in link.path] or ["감사보고서", name],
+                # 두 금액을 화면에서 맞춰 볼 수 있게 비교한 기간마다 적는다.
+                "periods": [
+                    {
+                        "period": _period(finding.period),
+                        "reported": _amount(result.reported),
+                        "computed": _amount(result.computed),
+                        "difference": _amount(result.difference),
+                    }
+                    for finding in link.findings
+                    if finding.verdict is Verdict.CONSISTENT and (result := _printed(finding))
+                ],
+            }
+        )
+    return matched
+
+
+def _joined(name: str) -> str:
+    """칸을 채우려고 벌려 적은 이름을 붙인다. `당 기 말`은 `당기말`이다."""
+    parts = name.split()
+    return "".join(parts) if all(len(part) == 1 for part in parts) else name
 
 
 # ── 대조표 ────────────────────────────────────────────────
+
+
+@dataclass(frozen=True)
+class _Table:
+    """한 재무제표의 당기 또는 그 앞 기간에서 계정마다 모은 비교."""
+
+    cells: dict[str, _Cells] = field(default_factory=lambda: defaultdict(lambda: defaultdict(list)))
+    names: dict[str, str] = field(default_factory=dict)
+    amounts: dict[str, Decimal] = field(default_factory=dict)
+
+    def put(self, column: str, finding: Finding) -> None:
+        concept = _concept(finding)
+        self.cells[concept][column].append(finding)
+        shown = next((e for e in finding.evidence if e.concept == concept), None)
+        if shown is not None:
+            self.amounts.setdefault(concept, shown.value)
+        self.names.setdefault(concept, clean_label(finding.total_label))
 
 
 def _matrix(
@@ -354,55 +407,67 @@ def _matrix(
     checks: Mapping[str, Check],
     ids: Mapping[Finding, int],
     linked: Mapping[Finding, Link],
-) -> tuple[Json | None, list[_Cells]]:
-    """연결(없으면 별도) 재무제표의 마지막 기간에서 계정마다 비교 방법별 판정을 모은다.
+) -> tuple[Json | None, list[tuple[_Cells, _Cells]]]:
+    """연결과 별도 재무제표마다 당기와 전기에서 계정마다 비교 방법별 판정을 모은다.
 
-    뒤의 값은 줄마다 칸에 모인 비교 전부다.
+    뒤의 값은 줄마다 당기와 전기의 칸에 모인 비교 전부다.
     """
-    compared = [f for f in findings if checks[f.rule_id] in _COLUMNS and f.scope and f.period]
-    if not compared:
+    compared = [f for f in findings if checks[f.rule_id] in _COLUMNS and f.scope]
+    ends = [f.period.end for f in compared if f.period]
+    if not ends:
         return None, []
-    scope = min((f.scope for f in compared if f.scope), key=list(Scope).index)
-    end = max(f.period.end for f in compared if f.period)
-    cells: dict[str, _Cells] = defaultdict(lambda: defaultdict(list))
-    names: dict[str, str] = {}
-    amounts: dict[str, Decimal] = {}
-    for finding in findings:
-        column = _COLUMNS.get(checks[finding.rule_id])
-        # 짝을 찾지 못한 줄에는 기간이 없다.
-        if column is None or finding.scope is not scope:
-            continue
-        if finding.period is not None and finding.period.end != end:
-            continue
-        concept = _concept(finding)
-        cells[concept][column].append(finding)
-        shown = next((e for e in finding.evidence if e.concept == concept), None)
-        if shown is not None:
-            amounts.setdefault(concept, shown.value)
-        names.setdefault(concept, clean_label(finding.total_label))
+    end = max(ends)
+    # 짝을 찾지 못한 줄에는 기간이 없어 당기에 둔다.
+    # 최근 기간을 앞에 두어 전기의 금액이 바로 앞 기간의 것이 되게 한다.
+    dated = sorted(
+        ((f.period.end if f.period else end, f) for f in compared), key=lambda p: p[0], reverse=True
+    )
+    tables: dict[Scope, tuple[_Table, _Table]] = {}
+    for day, finding in dated:
+        if finding.scope:
+            pair = tables.setdefault(finding.scope, (_Table(), _Table()))
+            pair[day != end].put(_COLUMNS[checks[finding.rule_id]], finding)
 
     rows = []
-    used: set[str] = set()
-    for name, candidates in _ACCOUNTS:
-        for candidate in [c for c in candidates if c in amounts][:1]:
-            rows.append((name, candidate))
-            used.add(candidate)
-    # 주요 계정이 아니어도 지적이 있으면 보인다.
-    for other, found in cells.items():
-        if other not in used and any(f in ids for together in found.values() for f in together):
-            rows.append((names[other], other))
-    shown_rows = [
-        {
-            "account": name,
-            "amount": _amount(amounts[concept]) if concept in amounts else None,
-            "cells": {
-                column: _cell(found, ids, linked) for column, found in cells[concept].items()
-            },
-        }
-        for name, concept in rows
-    ]
-    matrix = {"scope": scope, "period": str(end), "rows": shown_rows}
-    return matrix, [cells[concept] for _, concept in rows]
+    gathered = []
+    scopes = sorted(tables, key=list(Scope).index)
+    for scope in scopes:
+        now, before = tables[scope]
+        names = now.names | {c: n for c, n in before.names.items() if c not in now.names}
+        accounts = [
+            (name, found[0])
+            for name, candidates in _ACCOUNTS
+            if (found := [c for t in (now, before) for c in candidates if c in t.amounts])
+        ]
+        # 주요 계정이 아니어도 지적이 있으면 보인다.
+        used = {concept for _, concept in accounts}
+        accounts += [
+            (name, concept)
+            for concept, name in names.items()
+            if concept not in used
+            and any(f in ids for t in (now, before) for c in t.cells[concept].values() for f in c)
+        ]
+        for name, concept in accounts:
+            rows.append(
+                {
+                    "account": name,
+                    "scope": scope,
+                    **_side(now, concept, ids, linked),
+                    "before": _side(before, concept, ids, linked),
+                }
+            )
+            gathered.append((now.cells[concept], before.cells[concept]))
+    return {"scope": scopes[0], "period": str(end), "rows": rows}, gathered
+
+
+def _side(
+    table: _Table, concept: str, ids: Mapping[Finding, int], linked: Mapping[Finding, Link]
+) -> Json:
+    amount = table.amounts.get(concept)
+    return {
+        "amount": None if amount is None else _amount(amount),
+        "cells": {c: _cell(found, ids, linked) for c, found in table.cells[concept].items()},
+    }
 
 
 def _cell(
@@ -415,6 +480,7 @@ def _cell(
     return {
         "verdict": worst.verdict,
         "issue": ids.get(worst),
+        "issues": sorted({ids[f] for f in found if f in ids}),
         "linked": worst in linked,
         "others": len(reasons - {ids.get(worst, worst)}),
     }
@@ -424,7 +490,8 @@ def _concept(finding: Finding) -> str:
     """이 비교가 확인한 계정. 자본변동표의 열은 재무상태표 쪽 항목으로 센다."""
     concept = finding.total_concept
     moved = concept.endswith("Member") or concept == _CLOSING_CASH
-    return finding.evidence[1].concept if moved and len(finding.evidence) > 1 else concept
+    compared = finding.verdict is not Verdict.NOT_VERIFIABLE and len(finding.evidence) > 1
+    return finding.evidence[1].concept if moved and compared else concept
 
 
 # ── 일치와 검증 불가 ──────────────────────────────────────
@@ -459,13 +526,23 @@ def _details(
     checks: Mapping[str, Check],
     ids: Mapping[Finding, int],
     linked: Mapping[Finding, Link],
-    cells: Sequence[_Cells],
+    cells: Sequence[tuple[_Cells, _Cells]],
     label: Callable[[str], str],
 ) -> Json:
     """일치와 검증 불가를 한 건씩. 수천 건이라 결과와 따로 저장하고 볼 때만 읽는다."""
     known = _known_amounts(findings)
     listed = [finding for finding in findings if finding not in ids]
     places = {id(finding): place for place, finding in enumerate(listed)}
+
+    def opened(row: _Cells) -> Json:
+        return {
+            column: {
+                "issues": sorted({ids[f] for f in found if f in ids}),
+                "items": [places[id(f)] for f in found if f not in ids],
+            }
+            for column, found in row.items()
+        }
+
     return {
         "items": [
             _detail(finding, checks[finding.rule_id], known, label)
@@ -477,16 +554,7 @@ def _details(
             for finding in listed
         ],
         # 대조표의 줄마다 칸에 모인 지적의 번호와 위 목록의 자리.
-        "cells": [
-            {
-                column: {
-                    "issues": sorted({ids[f] for f in found if f in ids}),
-                    "items": [places[id(f)] for f in found if f not in ids],
-                }
-                for column, found in row.items()
-            }
-            for row in cells
-        ],
+        "cells": [opened(now) | {"before": opened(before)} for now, before in cells],
     }
 
 
@@ -503,7 +571,7 @@ def _detail(
     known: Mapping[tuple[str, Scope | None], Mapping[Period, Evidence]],
     label: Callable[[str], str],
 ) -> Json:
-    result = finding.recalculation
+    result = _printed(finding)
     amounts: Mapping[Period, Evidence] = {}
     if finding.verdict is Verdict.NOT_VERIFIABLE:
         amounts = known.get((finding.total_concept, finding.scope), {})
@@ -512,6 +580,8 @@ def _detail(
         "rule": finding.rule_id,
         "kind": "sum" if note_table else _KINDS.get(check, "pair"),
         "verdict": finding.verdict,
+        # 같은 계정의 다른 비교를 찾을 때 쓴다. 이름은 표마다 다르게 적기도 한다.
+        "concept": None if _is_equity_cell(finding) else _concept(finding) or None,
         "account": clean_label(finding.total_label),
         "statement": finding.statement.split("|")[0].strip(),
         "scope": finding.scope,
@@ -537,6 +607,10 @@ def _detail(
             if finding.period in (None, period)
         ],
         "missing": [clean_label(label(name)) for name in finding.missing],
+        "tables": [
+            {"label": place.label, "file": place.location.file, "line": place.location.line}
+            for place in finding.tables
+        ],
     }
     return {name: value for name, value in detail.items() if value not in (None, [])}
 
@@ -546,10 +620,17 @@ def _known_amounts(
 ) -> dict[tuple[str, Scope | None], dict[Period, Evidence]]:
     known: dict[tuple[str, Scope | None], dict[Period, Evidence]] = defaultdict(dict)
     for finding in findings:
+        if _is_equity_cell(finding):
+            continue
         first = finding.evidence[0] if finding.evidence else None
         if first and finding.period and first.concept and first.concept == finding.total_concept:
             known[finding.total_concept, finding.scope].setdefault(finding.period, first)
     return known
+
+
+def _is_equity_cell(finding: Finding) -> bool:
+    """자본변동표의 한 칸. 자본금 열에도 자본총계의 항목 이름이 붙어 그 계정의 금액이 아니다."""
+    return "자본변동표" in finding.statement and " / " in finding.total_label
 
 
 # ── 값 ────────────────────────────────────────────────────

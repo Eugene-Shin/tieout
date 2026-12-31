@@ -1,4 +1,7 @@
 import json
+from dataclasses import replace
+from datetime import date
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -12,6 +15,7 @@ from tests.notes_builder import build_notes, paragraph, table, unit
 from tests.statements_builder import Tagged, audited, build_filing, tagged
 from tests.xbrl_builder import (
     NAMESPACES,
+    ROLE,
     SEPARATE,
     FactSpec,
     NoteTableSpec,
@@ -23,7 +27,9 @@ from worker.harness.model import ModelError
 from worker.harness.patience import PatientModel
 from worker.harness.pipeline import ROOT, verify_filing
 from worker.harness.trace import Trace
-from worker.service.result import clean_label, to_json
+from worker.parsing.model import Period, Scope, SourceLocation
+from worker.service.result import _details, clean_label, to_json
+from worker.verifier.finding import Evidence, Finding, Verdict
 from worker.verifier.reconciliation_table import COMPONENTS_AXIS, NEW_MEMBER, OLD_MEMBER
 from worker.verifier.rule import load_rules
 from worker.verifier.standard import OPERATING_PROFIT
@@ -160,11 +166,13 @@ def test_a_match_made_by_the_model_is_told(tmp_path: Path) -> None:
     assert (item["link"], item["verdict"]) == (TRADE[0], "일치")
     (matched,) = asked["matched"]
     assert (matched["account"], matched["target"]) == (RECEIVABLE[0], TRADE[0])
+    assert matched["path"] == ["감사보고서", TRADE[0]]
     assert (matched["rule"], matched["scope"]) == ("audited-statement-amount", "별도")
     (shown,) = asked["matrix"]["rows"]
     assert shown["cells"]["audited"] == {
         "verdict": "일치",
         "issue": None,
+        "issues": [],
         "linked": True,
         "others": 0,
     }
@@ -176,6 +184,55 @@ def test_an_account_linked_to_a_note_is_shown_with_the_name_in_the_note(tmp_path
     (linked,) = [issue for issue in asked["issues"] if issue["link"]]
     assert (linked["account"], linked["verdict"]) == ("상품", "불일치 가능성")
     assert linked["link"]["target"] == "주석 0 팔 물건 / 당기말"
+
+
+def test_a_match_in_a_note_tells_where_it_is_and_how_much(tmp_path: Path) -> None:
+    goods = table(
+        [("구분", "당 기 말", "전기말")],
+        ("팔 물건", "3,000,003", "2,000,004"),
+        ("보관료", "11,111", "22,222"),
+    )
+    notes = paragraph("1. 창고당기말 현재 창고의 내역은 다음과 같습니다.") + goods
+    file, source = files(tmp_path, [NOTE_CASH, STOCK, OTHER], notes)
+    result = to_json(verify_filing(file, source, Trace(), Named(note_picks("C02"))), RULES)
+    (matched,) = result["matched"]
+    assert matched["path"] == ["주석 1. 창고", "팔 물건", "당기말"]
+    assert matched["periods"] == [
+        {"period": f"{year}-12-31", "reported": printed, "computed": noted, "difference": gap}
+        for year, printed, noted, gap in (
+            (2025, "3000003", "3000003", "0"),
+            (2024, "2000004", "2000004", "0"),
+        )
+    ]
+
+
+def test_the_sign_printed_in_a_note_is_shown(tmp_path: Path) -> None:
+    def verified(name: str, *amounts: str) -> dict[str, Any]:
+        (tmp_path / name).mkdir()
+        notes = table([("구분", "당기말", "전기말")], ("합계", *amounts))
+        tax = ("팔 물건", "-3,000,003", "2,000,004")
+        file, source = files(tmp_path / name, [NOTE_CASH, tax, OTHER], notes)
+        return to_json(verify_filing(file, source, Trace()), RULES)
+
+    plain = verified("plain", "3,500,003", "2,000,004")
+    result = verified("printed", "(3,500,003)", "(2,000,004)")
+    # 부호는 판정에 쓰지 않는다.
+    assert result["counts"] == plain["counts"]
+    (issue,), (same,) = result["issues"], plain["issues"]
+    assert [p["verdict"] for p in issue["periods"]] == [p["verdict"] for p in same["periods"]]
+    wrong, right = issue["periods"]
+    assert (wrong["reported"], wrong["computed"], wrong["difference"]) == (
+        "-3000003",
+        "-3500003",
+        "500000",
+    )
+    assert wrong["lines"][1]["value"] == "-3500003"
+    # 본문은 양수이고 주석은 음수이다. 크기만 비교한다.
+    assert (right["reported"], right["computed"], right["difference"]) == (
+        "2000004",
+        "-2000004",
+        "0",
+    )
 
 
 def test_note_details_are_shown_as_a_sum_with_the_name_of_their_table(tmp_path: Path) -> None:
@@ -234,10 +291,67 @@ def test_the_matrix_shows_main_accounts_and_every_account_with_an_issue(tmp_path
     assert rows["자산총계"]["cells"]["sum"] == {
         "verdict": "일치",
         "issue": None,
+        "issues": [],
         "linked": False,
         "others": 0,
     }
     assert rows["기타"]["cells"]["sum"]["issue"] == 1
+
+
+def test_the_matrix_shows_both_statements_and_the_year_before(tmp_path: Path) -> None:
+    """별도나 전기에만 있는 지적이 대조표에서 빠지지 않는다."""
+    assets, current, rest = (
+        f"ifrs-full_{name}" for name in ("Assets", "CurrentAssets", "NoncurrentAssets")
+    )
+    other = "entity00000001_Other"
+    facts = [
+        *(FactSpec(n, v, "0") for n, v in ((assets, "30"), (current, "10"), (rest, "20"))),
+        *(
+            FactSpec(n, v, "0", SEPARATE)
+            for n, v in ((assets, "900"), (current, "300"), (rest, "500"), (other, "300"))
+        ),
+        *(
+            FactSpec(n, v, "0", period="2024-12-31")
+            for n, v in ((assets, "70"), (current, "20"), (rest, "40"))
+        ),
+    ]
+    separate = "http://example.com/role/D210005"
+    relations = [
+        RelationSpec(assets, {current: "1", rest: "1"}),
+        RelationSpec(assets, {current: "1", rest: "1"}, separate),
+        RelationSpec(other, {current: "1"}, separate),
+    ]
+    roles = {
+        ROLE: "[D210000] 재무상태표 - 연결 | Statement",
+        separate: "[D210005] 재무상태표 - 별도 | Statement",
+    }
+    result = export(build(tmp_path / "r.zip", ReportSpec(facts, relations, roles=roles)))
+    matrix = result["matrix"]
+    assert (matrix["scope"], matrix["period"]) == ("연결", "2025-12-31")
+    shown = [
+        (
+            row["scope"],
+            row["account"],
+            *(
+                (side["amount"], side["cells"].get("sum", {}).get("verdict"))
+                for side in (row, row["before"])
+            ),
+        )
+        for row in matrix["rows"]
+    ]
+    assert shown[0] == ("연결", "자산총계", ("30", "일치"), ("70", "오류"))
+    assert shown[1][:3] == ("별도", "자산총계", ("900", "불일치 가능성"))
+    assert shown[1][3] == (None, None)
+    in_cells = {
+        number
+        for row in matrix["rows"]
+        for side in (row, row["before"])
+        for cell in side["cells"].values()
+        for number in cell["issues"]
+    }
+    assert in_cells == {issue["id"] for issue in result["issues"]}
+    before = result["details"]["cells"][0]["before"]["sum"]
+    assert before == {"issues": matrix["rows"][0]["before"]["cells"]["sum"]["issues"], "items": []}
 
 
 def test_a_filing_in_the_2027_taxonomy_shows_the_new_operating_profit(tmp_path: Path) -> None:
@@ -301,7 +415,7 @@ def test_a_cell_of_the_matrix_leads_to_everything_compared_there(tmp_path: Path)
     rows = result["matrix"]["rows"]
     assert len(rows) == len(details["cells"])
     for row, cells in zip(rows, details["cells"], strict=True):
-        assert row["cells"].keys() == cells.keys()
+        assert row["cells"].keys() == cells.keys() - {"before"}
         for column, cell in row["cells"].items():
             verdicts = {details["items"][place]["verdict"] for place in cells[column]["items"]}
             assert cell["issue"] in (cells[column]["issues"] or [None])
@@ -332,3 +446,34 @@ def test_a_cell_counts_the_other_reasons(tmp_path: Path) -> None:
     cell = result["details"]["cells"][0]["sum"]
     assert (len(cell["issues"]), len(cell["items"])) == (1, 1)
     assert result["details"]["items"][cell["items"][0]]["missing"] == ["entity00000001_B"]
+
+
+def test_an_equity_column_is_not_shown_as_the_amount_of_the_account() -> None:
+    period = Period(date(2025, 12, 31), date(2025, 1, 1))
+    opening = "dart_EquityAtBeginningOfPeriod"
+    place = SourceLocation("r.xbrl", 7, "")
+    column = Finding(
+        rule_id="xbrl-source-amount",
+        rule_version=1,
+        verdict=Verdict.CONSISTENT,
+        statement="XBRL과 자본변동표 - 연결",
+        scope=Scope.CONSOLIDATED,
+        period=period,
+        total_concept=opening,
+        total_label="2025.01.01 (기초자본) / 자본금",
+        reason="",
+        evidence=(Evidence(opening, "기초자본", Decimal(1), Decimal(17), place),),
+    )
+    absent = replace(
+        column,
+        rule_id="opening-equity-balance",
+        verdict=Verdict.NOT_VERIFIABLE,
+        statement="자본변동표 ↔ 전기 재무상태표 - 연결",
+        total_label="기초 자본총계",
+        evidence=(),
+    )
+    checks = {rule.id: rule.check for rule in RULES}
+    shown, missing = _details([column, absent], checks, {}, {}, [], str)["items"]
+    assert "concept" not in shown
+    assert missing["concept"] == opening
+    assert "amounts" not in missing

@@ -5,6 +5,7 @@ import { type CSSProperties, useEffect, useState } from "react";
 import type { Issue, Result } from "@/lib/result";
 import { type CatalogRule, ruleText } from "@/lib/rules";
 import { describeIssue, GROUP_NAME, type IssueView, reportName, VERDICT_CLASS } from "@/lib/view";
+import { dartUrl } from "@/lib/workbook";
 import { Chevron } from "./icons";
 import { ReportButton } from "./ReportButton";
 import { Tabs } from "./Tabs";
@@ -86,7 +87,7 @@ export function IssueDetail({ issue, result, rule, company, rceptNo, canReport, 
                   <span className={isError ? "num red" : "num"}>{view.difference}</span>
                 </div>
                 <p className="calc-note">
-                  단수차이 ±{view.tolerance} 허용, 단위: {view.unit}
+                  단수차이 ±{view.tolerance} 허용, 금액 단위: {view.unit}
                 </p>
               </>
             )}
@@ -117,6 +118,8 @@ export function IssueDetail({ issue, result, rule, company, rceptNo, canReport, 
 }
 
 function Documents({ view, rceptNo }: { view: IssueView; rceptNo: string | null }) {
+  // 모든 표의 열을 가장 긴 금액에 맞춰 위아래 금액이 한 줄로 이어지게 한다.
+  const digits = Math.max(...view.documents.flatMap(({ rows }) => rows.flatMap(({ values }) => values.map((value) => value.length))), 0);
   return (
     <>
       {view.documents.map((document) => (
@@ -127,7 +130,7 @@ function Documents({ view, rceptNo }: { view: IssueView; rceptNo: string | null 
             {document.lines && `, ${document.lines}`}
           </p>
           <div className="scroll">
-            <table className="lines">
+            <table className="lines same-columns" style={{ "--digits": digits } as CSSProperties}>
               <thead>
                 <tr>
                   <th scope="col">{view.expression ? "인증" : "계정과목"}</th>
@@ -155,7 +158,7 @@ function Documents({ view, rceptNo }: { view: IssueView; rceptNo: string | null 
         </div>
       ))}
       {rceptNo && (
-        <a className="link" href={`https://dart.fss.or.kr/dsaf001/main.do?rcpNo=${rceptNo}`} target="_blank" rel="noreferrer">
+        <a className="link" href={dartUrl(rceptNo)} target="_blank" rel="noreferrer">
           DART에서 원문 보기
         </a>
       )}

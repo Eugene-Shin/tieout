@@ -141,6 +141,16 @@ def test_unread_note_tables_are_counted(tmp_path: Path) -> None:
     assert (found.total_label, found.reason) == ("주석 표 1개", "금액 단위를 알 수 없음: USD")
 
 
+@pytest.mark.parametrize(("note", "unit"), [(DEBT, "USD"), (DEBT, "천원, 주")])
+def test_unread_note_tables_are_listed(
+    tmp_path: Path, note: Sequence[Sequence[str]], unit: str
+) -> None:
+    (found,) = _verify(tmp_path, note, unit)
+    (table,) = found.tables
+    assert table.label.startswith("주석 1")
+    assert table.location.line > 0
+
+
 def test_wrong_unit_of_the_statement_is_not_blamed_on_the_notes(tmp_path: Path) -> None:
     (found,) = _verify(tmp_path, DEBT, statement_unit="천원")
     assert found.reason == "본문 재무제표의 단위가 감사보고서와 달라 비교하지 않음"

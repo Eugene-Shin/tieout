@@ -43,7 +43,7 @@ const TEXTS: Record<string, RuleText> = {
     pair: "자본변동표 기말잔액 = 재무상태표의 같은 계정",
     sides: ["자본변동표", "재무상태표"],
     matching: "같은 표준계정 사용",
-    caution: '공시 본문에서도 두 금액이 다를 때만 "오류"로 판정합니다. 반기·분기보고서는 "불일치 가능성"으로 판정합니다.',
+    caution: '재무제표 본문에서도 두 금액이 다를 때만 "오류"로 판정합니다. 반기·분기보고서는 "불일치 가능성"으로 판정합니다.',
   },
   "audited-statement-amount": {
     name: "감사보고서 금액 대사",
@@ -70,8 +70,8 @@ const TEXTS: Record<string, RuleText> = {
   },
   "xbrl-source-amount": {
     name: "XBRL 금액 대사",
-    pair: "XBRL 금액 = 보고서 본문 금액",
-    sides: ["XBRL", "보고서 본문"],
+    pair: "XBRL 금액 = 재무제표 본문 금액",
+    sides: ["XBRL", "재무제표 본문"],
     matching: "같은 계정명 사용",
     caution:
       "두 금액이 같아야 한다고 정한 조항은 찾지 못했습니다. 이 비교만으로는 어느 쪽이 틀렸는지 알 수 없습니다.",

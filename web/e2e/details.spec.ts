@@ -8,14 +8,15 @@ test("대조표의 일치와 검증 불가 칸을 열면 비교한 금액과 위
   await page.goto("/example?tab=matrix");
   await page.getByRole("button", { name: "매출채권, 주석, 일치" }).click();
   const dialog = page.getByRole("dialog");
-  await expect(dialog.getByRole("heading")).toHaveText("매출채권 주석");
+  await expect(dialog.getByRole("heading")).toHaveText("매출채권 주석, 연결, 당기");
   await expect(dialog.getByRole("row", { name: /재무제표/ })).toContainText("31,745");
-  await expect(dialog).toContainText("주석 8 매출채권 / 당기말");
+  await expect(dialog).toContainText("주석 8 매출채권 > 당기말");
   await dialog.getByRole("button", { name: "닫기" }).click();
   await expect(dialog).toHaveCount(0);
   await page.getByRole("button", { name: "무형자산, 주석, 검증 불가" }).click();
-  await expect(dialog).toContainText("주석에서 해당 계정을 찾을 수 없음");
-  await expect(dialog.getByRole("row", { name: /2024년 말/ })).toContainText("11,960");
+  await expect(dialog).toContainText("XBRL로 태깅한 주석에서");
+  await expect(dialog).toContainText("XBRL 금액 대사 일치(당기말, 전기말)");
+  await expect(dialog.getByRole("row", { name: /전기말\(2024/ })).toContainText("11,960");
 });
 
 test("한 칸에 사유가 여럿이면 수를 보이고 모두 연다", async ({ page, api }) => {
@@ -66,12 +67,12 @@ test("검증 불가는 사유를 열면 금액과 위치를 보이고 나머지�
   // 커서 볼 때만 읽는다.
   expect(read).toBe(0);
   await page.getByRole("button", { name: /검증 불가/ }).click();
-  await page.getByText("주석에서 해당 계정을 찾을 수 없음").click();
+  await page.getByText("세부 금액을 주석에서 찾지 못함").click();
   await expect(page.locator(".item-detail:visible")).toHaveCount(20);
   await page.getByRole("button", { name: "더 보기 (3건 남음)" }).click();
   await expect(page.locator(".item-detail:visible")).toHaveCount(23);
   await page.locator(".item-detail:visible").first().click();
-  await expect(page.getByRole("row", { name: /2025년 말/ })).toContainText("XBRL 302행");
+  await expect(page.getByRole("row", { name: /당기말\(2025/ })).toContainText("XBRL 302행");
   expect(read).toBe(1);
 });
 
@@ -82,7 +83,7 @@ test("전에 저장한 결과에는 목록이 없어 이름만 보인다", async
   await expect(page.getByRole("button", { name: /, 일치$/ })).toHaveCount(0);
   await expect(page.getByRole("link", { name: /전체 보기/ })).toHaveCount(0);
   await page.getByRole("button", { name: /검증 불가 36/ }).click();
-  await page.getByText("주석에서 해당 계정을 찾을 수 없음").click();
+  await page.getByText("세부 금액을 주석에서 찾지 못함").click();
   await expect(page.getByText(/^현금및현금성자산 \(연결\), /)).toBeVisible();
 });
 

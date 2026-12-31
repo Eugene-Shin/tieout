@@ -20,6 +20,7 @@ from worker.parsing.notes import (
     NoteRow,
     NoteTable,
     PrintedItem,
+    note_title,
     read_caption_period,
     read_period,
 )
@@ -128,8 +129,19 @@ class NoteAmount:
 
     @property
     def place(self) -> str:
+        return f"주석 {self.table.number} {' / '.join(self._names)}"
+
+    @property
+    def path(self) -> tuple[str, ...]:
+        """화면에 보일 자리. 주석의 번호와 제목, 줄과 열의 이름 순서다."""
+        title = note_title(self.table.heading)
+        number = f"주석 {self.table.number}"
+        return (f"{number}. {title}" if title else number, *self._names)
+
+    @property
+    def _names(self) -> tuple[str, ...]:
         names = dict.fromkeys((*self.row.labels, *self.table.columns[self.column]))
-        return f"주석 {self.table.number} {' / '.join(name for name in names if name)}"
+        return tuple(name for name in names if name)
 
 
 @dataclass(frozen=True, slots=True)
@@ -679,6 +691,7 @@ def _finding(
                 Decimal(1),
                 amount.value,
                 SourceLocation(file, amount.row.line, ""),
+                printed=amount.row.cells[amount.column].value,
             ),
         ),
         cause=cause,
