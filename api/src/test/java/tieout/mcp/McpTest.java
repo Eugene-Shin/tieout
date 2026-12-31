@@ -257,6 +257,22 @@ class McpTest {
         assertThat(upload(id, me, true)).hasStatus(404);
     }
 
+    @Test
+    void whatTheAppAskedForIsCountedApart() throws Exception {
+        jdbc.sql("DELETE FROM daily_count").update();
+        answer(call(Spec.CURRENT, mine, "verify_filing", BY_NUMBER));
+        answer(call(Spec.CURRENT, mine, "verify_filing", "{\"rcept_no\": \"20260399000002\", \"ai\": false}"));
+        doReturn("{}").when(reader).verify(any(), any());
+        String app = token(me, "draft");
+        String id = answer(call(Spec.CURRENT, app, "verify_draft", "{}")).path("filing").asString();
+        assertThat(upload(id, me, false).header("User-Agent", "Mozilla/5.0 Chrome/140.0")).hasStatusOk();
+        assertThat(jdbc.sql("SELECT name || ' ' || count FROM daily_count").query(String.class).list())
+                .containsExactlyInAnyOrder("MCP 2", "AI 1", "MCP_FILE 1");
+        assertThat(jdbc.sql("SELECT name FROM account_use").query(String.class).list()).containsExactly("MCP_FILE");
+        // 앱의 서버에서 온 요청이라 방문과 잇지 않고, 사람이 직접 올린 파일만 잇는다.
+        assertThat(jdbc.sql("SELECT step FROM visit_step").query(String.class).list()).containsExactly("VERIFY");
+    }
+
     private MockMvcTester.MockMultipartMvcRequestBuilder upload(String id, UUID account, boolean detailed) {
         var request = mvc.post().uri("/api/drafts/" + id + "?detailed=" + detailed).multipart()
                 .file(new MockMultipartFile("file", "a.zip", null, new byte[] {1})).with(csrf());

@@ -26,6 +26,7 @@ import tieout.verification.Requests.Saved;
 import tieout.verification.RuleController;
 import tieout.verification.Target;
 import tieout.verification.VerificationService;
+import tieout.visit.Uses;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ArrayNode;
@@ -57,6 +58,7 @@ class Tools {
     private final Validator validator;
     private final ConnectSettings settings;
     private final Drafts drafts;
+    private final Uses uses;
     private final JsonMapper json;
     private final List<Tool> all = List.of(
             new Tool("verify_filing", "공시 검증 요청", """
@@ -115,13 +117,14 @@ class Tools {
                     this::rules));
 
     Tools(Requests requests, VerificationService verifications, RuleController rules, Validator validator,
-            ConnectSettings settings, Drafts drafts, JsonMapper json) {
+            ConnectSettings settings, Drafts drafts, Uses uses, JsonMapper json) {
         this.requests = requests;
         this.verifications = verifications;
         this.rules = rules;
         this.validator = validator;
         this.settings = settings;
         this.drafts = drafts;
+        this.uses = uses;
         this.json = json;
     }
 
@@ -170,7 +173,9 @@ class Tools {
                     "rcept_no에 접수번호 14자리를 적거나, company에 상장사 이름과 year에 2011년 이후의 사업연도를 적어 주세요. "
                             + "report는 ANNUAL, HALF, Q1, Q3 가운데 하나입니다.");
         }
-        return status(find(access, verifications.request(access.account(), target)));
+        UUID id = verifications.request(access.account(), target);
+        uses.verifiedByApp(access.account(), target.wantsModel());
+        return status(find(access, id));
     }
 
     private static ReportType report(JsonNode input) {

@@ -17,6 +17,8 @@ public class Uses {
     /** 이름은 운영 화면(web/src/components/admin)에 있다. 워커(worker/service)도 더한다. */
     public enum Use {
         SIGN_UP, VERIFY, BATCH, AI, FILE, FILE_AI, LIMIT,
+        // 외부 AI 연결로 맡긴 공시와, 외부 AI가 준 링크로 올린 파일.
+        MCP, MCP_FILE,
         // 아래는 브라우저 안에서 일어나 화면이 알린다.
         EXCEL, MATRIX, CONSISTENT, UNVERIFIABLE, SUGGESTION
     }
@@ -24,7 +26,7 @@ public class Uses {
     static final Set<Use> ON_SCREEN =
             Set.of(Use.EXCEL, Use.MATRIX, Use.CONSISTENT, Use.UNVERIFIABLE, Use.SUGGESTION);
     /** 계정마다의 수를 request에서 세는 것. */
-    private static final Set<Use> IN_REQUESTS = Set.of(Use.VERIFY, Use.BATCH, Use.AI, Use.SIGN_UP);
+    private static final Set<Use> IN_REQUESTS = Set.of(Use.VERIFY, Use.BATCH, Use.MCP, Use.AI, Use.SIGN_UP);
 
     private static final Logger LOG = LoggerFactory.getLogger(Uses.class);
 
@@ -63,6 +65,16 @@ public class Uses {
         if (withModel) {
             analyzed(request, account, Use.AI, count);
         }
+    }
+
+    /** 외부 AI가 검증을 맡겼다. 이용자의 브라우저에서 온 요청이 아니라 방문과 잇지 않는다. */
+    public void verifiedByApp(UUID account, boolean withModel) {
+        keep(() -> {
+            add(account, Use.MCP, 1);
+            if (withModel) {
+                add(account, Use.AI, 1);
+            }
+        });
     }
 
     public void analyzed(HttpServletRequest request, UUID account, Use use, int count) {

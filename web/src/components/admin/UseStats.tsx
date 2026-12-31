@@ -17,6 +17,8 @@ const FEATURES: Record<string, string> = {
   VERIFY: "공시 조회 검증",
   BATCH: "여러 건 등록(공시 수)",
   FILE: "공시 전 파일 검증",
+  MCP: "외부 AI 검증",
+  MCP_FILE: "외부 AI로 올린 공시 전 파일",
   AI: "AI 분석 요청",
   FILE_AI: "공시 전 파일 AI 분석",
   EXCEL: "엑셀 내려받기",
