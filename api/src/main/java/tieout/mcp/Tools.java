@@ -94,9 +94,10 @@ class Tools {
                     matched는 AI가 이름이 다른 두 줄을 같은 계정으로 이어 금액이 일치한 항목이다.""",
                     null, schema(Map.of("filing", FILING), "filing"), this::coverage),
             new Tool("comparison_table", "대조표", """
-                    계정과목별로 당기 금액이 합계, 다른 표, 감사보고서, 주석, XBRL과 맞는지 한 줄씩 준다. \
+                    연결·별도 재무제표의 계정과목별로 금액이 합계, 다른 표, 감사보고서, 주석, XBRL과 맞는지 \
+                    한 줄씩 준다. cells는 당기, before는 전기와 그 이전 기간이다. \
                     cells의 sum은 합계 검산, cross는 표 사이, audited는 감사보고서, note는 주석, xbrl은 XBRL이다. \
-                    issue는 지적사항 번호다.""",
+                    issue는 지적사항 번호, issues는 그 칸에 모인 번호 전부다.""",
                     null, schema(Map.of("filing", FILING), "filing"), this::table),
             new Tool("list_verifications", "내 검증 목록", """
                     연결한 계정이 요청한 검증을 새것부터 20건씩 준다.""",

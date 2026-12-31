@@ -12,6 +12,7 @@ from tests.notes_builder import build_notes, paragraph, table, unit
 from tests.statements_builder import Tagged, audited, build_filing, tagged
 from tests.xbrl_builder import (
     NAMESPACES,
+    ROLE,
     SEPARATE,
     FactSpec,
     NoteTableSpec,
@@ -166,6 +167,7 @@ def test_a_match_made_by_the_model_is_told(tmp_path: Path) -> None:
     assert shown["cells"]["audited"] == {
         "verdict": "일치",
         "issue": None,
+        "issues": [],
         "linked": True,
         "others": 0,
     }
@@ -284,10 +286,67 @@ def test_the_matrix_shows_main_accounts_and_every_account_with_an_issue(tmp_path
     assert rows["자산총계"]["cells"]["sum"] == {
         "verdict": "일치",
         "issue": None,
+        "issues": [],
         "linked": False,
         "others": 0,
     }
     assert rows["기타"]["cells"]["sum"]["issue"] == 1
+
+
+def test_the_matrix_shows_both_statements_and_the_year_before(tmp_path: Path) -> None:
+    """별도나 전기에만 있는 지적이 대조표에서 빠지지 않는다."""
+    assets, current, rest = (
+        f"ifrs-full_{name}" for name in ("Assets", "CurrentAssets", "NoncurrentAssets")
+    )
+    other = "entity00000001_Other"
+    facts = [
+        *(FactSpec(n, v, "0") for n, v in ((assets, "30"), (current, "10"), (rest, "20"))),
+        *(
+            FactSpec(n, v, "0", SEPARATE)
+            for n, v in ((assets, "900"), (current, "300"), (rest, "500"), (other, "300"))
+        ),
+        *(
+            FactSpec(n, v, "0", period="2024-12-31")
+            for n, v in ((assets, "70"), (current, "20"), (rest, "40"))
+        ),
+    ]
+    separate = "http://example.com/role/D210005"
+    relations = [
+        RelationSpec(assets, {current: "1", rest: "1"}),
+        RelationSpec(assets, {current: "1", rest: "1"}, separate),
+        RelationSpec(other, {current: "1"}, separate),
+    ]
+    roles = {
+        ROLE: "[D210000] 재무상태표 - 연결 | Statement",
+        separate: "[D210005] 재무상태표 - 별도 | Statement",
+    }
+    result = export(build(tmp_path / "r.zip", ReportSpec(facts, relations, roles=roles)))
+    matrix = result["matrix"]
+    assert (matrix["scope"], matrix["period"]) == ("연결", "2025-12-31")
+    shown = [
+        (
+            row["scope"],
+            row["account"],
+            *(
+                (side["amount"], side["cells"].get("sum", {}).get("verdict"))
+                for side in (row, row["before"])
+            ),
+        )
+        for row in matrix["rows"]
+    ]
+    assert shown[0] == ("연결", "자산총계", ("30", "일치"), ("70", "오류"))
+    assert shown[1][:3] == ("별도", "자산총계", ("900", "불일치 가능성"))
+    assert shown[1][3] == (None, None)
+    in_cells = {
+        number
+        for row in matrix["rows"]
+        for side in (row, row["before"])
+        for cell in side["cells"].values()
+        for number in cell["issues"]
+    }
+    assert in_cells == {issue["id"] for issue in result["issues"]}
+    before = result["details"]["cells"][0]["before"]["sum"]
+    assert before == {"issues": matrix["rows"][0]["before"]["cells"]["sum"]["issues"], "items": []}
 
 
 def test_a_filing_in_the_2027_taxonomy_shows_the_new_operating_profit(tmp_path: Path) -> None:
@@ -351,7 +410,7 @@ def test_a_cell_of_the_matrix_leads_to_everything_compared_there(tmp_path: Path)
     rows = result["matrix"]["rows"]
     assert len(rows) == len(details["cells"])
     for row, cells in zip(rows, details["cells"], strict=True):
-        assert row["cells"].keys() == cells.keys()
+        assert row["cells"].keys() == cells.keys() - {"before"}
         for column, cell in row["cells"].items():
             verdicts = {details["items"][place]["verdict"] for place in cells[column]["items"]}
             assert cell["issue"] in (cells[column]["issues"] or [None])
