@@ -17,6 +17,23 @@ test("첫 화면의 head에 검색 등록의 소유 확인 값이 있다", async
   expect(head).toMatch(/<meta name="naver-site-verification" content="[0-9a-f]{40}"/);
 });
 
+test("첫 화면에만 검색용 사이트 정보가 있고, 다른 이름은 화면과 제목에 나오지 않는다", async ({ page, api }) => {
+  api.session(ANONYMOUS);
+  await page.goto("/");
+  const site = page.locator('script[type="application/ld+json"]');
+  expect(JSON.parse((await site.textContent())!)).toEqual({
+    "@context": "https://schema.org",
+    "@type": "WebSite",
+    name: "Tieout",
+    alternateName: ["타이아웃", "Tie out", "tieout.kr"],
+    url: `${SITE}/`,
+  });
+  await expect(page.locator("body")).not.toContainText("타이아웃", { useInnerText: true });
+  expect(await page.title()).not.toContain("타이아웃");
+  await page.goto("/rules");
+  await expect(site).toHaveCount(0);
+});
+
 test("누구나 볼 화면마다 제목과 설명이 다르고 대표 주소가 있다", async ({ page, api }) => {
   api.session(ANONYMOUS);
   const seen = new Set<string>();
