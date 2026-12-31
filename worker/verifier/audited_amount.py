@@ -6,12 +6,13 @@
 """
 
 from collections import Counter
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from dataclasses import replace
 from decimal import Decimal
 
 from worker.parsing.audited import YEARS, AuditedRow, AuditedStatements
 from worker.parsing.body import Statement
+from worker.parsing.model import SourceLocation
 from worker.parsing.statements import FilingStatements, PrintedRow
 from worker.parsing.table import PER_SHARE
 from worker.verifier.audited_table import (
@@ -26,8 +27,8 @@ from worker.verifier.audited_table import (
     unverifiable,
 )
 from worker.verifier.coverage import with_coverage
-from worker.verifier.finding import Cause, Finding, Verdict
-from worker.verifier.interval import total
+from worker.verifier.finding import Cause, Evidence, Finding, Recalculation, Verdict
+from worker.verifier.interval import Interval, total
 from worker.verifier.pairing import (
     cell_at,
     is_unreadable,
@@ -38,6 +39,10 @@ from worker.verifier.rule import Rule
 from worker.verifier.table_shift import is_opposite_amount, shift_finding, table_shifts
 
 _ZERO = Decimal(0)
+_BLANK_HEADING = (
+    "감사보고서의 이 줄은 빈칸이고, 아래 세부 금액의 합으로도 본문 금액을 확인하지 못함"
+)
+_UNREADABLE_PART = "감사보고서의 이 줄은 빈칸이고, 아래에 읽을 수 없는 금액이 있어 더하지 못함"
 
 type _Judgement = tuple[Verdict, str, Cause | None]
 
@@ -136,6 +141,14 @@ def _verify_row(table: Table, index: int, row: PrintedRow) -> Iterator[Finding]:
         if year.relation is Relation.UNREADABLE:
             yield unverifiable(table, row, year, _unreadable_reason(year))
             continue
+        if year.relation is Relation.DIFFERENT and _is_heading(pair):
+            parts, problem = _parts_below(table, pair)
+            if parts:
+                yield _compare_sum(table, pair, number, parts)
+                continue
+            if not year.audited.text:
+                yield unverifiable(table, row, year, problem)
+                continue
         others = [y.relation for n, y in pair.years.items() if n != number]
         judgement = _judge(table, pair, number, others[0] if others else Relation.EMPTY)
         yield compare(table, pair, year, *judgement)
@@ -259,6 +272,106 @@ def _is_itemized(table: Table, pair: Pair, number: int) -> bool:
         if abs(total(added)) <= year.tolerance * len(added):
             return True
     return False
+
+
+def _is_heading(pair: Pair) -> bool:
+    """감사보고서가 두 기간 모두 금액을 적지 않은 줄인지."""
+    cells = [cell for cell in pair.audited.cells if cell]
+    return not any(cell.value or is_unreadable(cell) for cell in cells)
+
+
+def _parts_below(table: Table, pair: Pair) -> tuple[Sequence[AuditedRow], str]:
+    """제목 줄 바로 아래부터 더해 본문 금액과 모든 기간이 맞는 줄들. 없으면 비우고 이유를 적는다.
+
+    세부 줄이 어디까지인지는 표에 적혀 있지 않아, 한 줄씩 더해 가며 맞는 곳을 찾는다.
+    """
+    # 본문의 같은 줄과 금액이 다른 줄은 더하지 않는다. 그 줄의 차이가 제목 줄의 근거가 될 수 없다.
+    differing = {
+        other.audited.line
+        for other in table.pairs.values()
+        if any(y.relation in (Relation.DIFFERENT, Relation.OPPOSITE) for y in other.years.values())
+    }
+    parts: list[AuditedRow] = []
+    i = next(i for i, row in enumerate(table.audited) if row is pair.audited) + 1
+    while i < len(table.audited):
+        row = table.audited[i]
+        if not _is_readable(row):
+            return (), _UNREADABLE_PART
+        if any(cell and cell.value for cell in row.cells):
+            if row.line in differing:
+                break
+            parts.append(row)
+            if all(
+                abs(total((year.printed.value or _ZERO, *(-v for v in _values(parts, number)))))
+                <= year.tolerance * len(parts)
+                for number, year in pair.years.items()
+            ):
+                return parts, ""
+        i = _after_children(table.audited, i)
+    return (), _BLANK_HEADING
+
+
+def _after_children(rows: Sequence[AuditedRow], index: int) -> int:
+    """바로 아래 줄들을 더한 소계이면 그 줄들을 건너뛴 자리. 아니면 다음 줄."""
+    row = rows[index]
+    if not any(cell and cell.value for cell in row.cells):
+        return index + 1
+    unit = Interval.of(_ZERO, row.precision).half_width * 2
+    children: list[AuditedRow] = []
+    for i in range(index + 1, len(rows)):
+        if not _is_readable(rows[i]):
+            break
+        if not any(cell and cell.value for cell in rows[i].cells):
+            continue
+        children.append(rows[i])
+        if all(
+            abs(total((*_values([row], n), *(-v for v in _values(children, n)))))
+            <= unit * len(children)
+            for n in range(YEARS)
+        ):
+            return i + 1
+    return index + 1
+
+
+def _is_readable(row: AuditedRow) -> bool:
+    return not any(cell and is_unreadable(cell) for cell in row.cells)
+
+
+def _values(rows: Sequence[AuditedRow], number: int) -> list[Decimal]:
+    return [(cell.value if (cell := row.cells[number]) else None) or _ZERO for row in rows]
+
+
+def _compare_sum(table: Table, pair: Pair, number: int, parts: Sequence[AuditedRow]) -> Finding:
+    """감사보고서의 세부 줄을 더한 금액과 나란히 적은 결과."""
+    year = pair.years[number]
+    reason = "감사보고서의 이 줄에는 금액이 없고, 아래 세부 금액을 더하면 같음"
+    found = compare(table, pair, year, Verdict.CONSISTENT, reason, None)
+    values = _values(parts, number)
+    printed, computed = year.printed.value or _ZERO, total(values)
+    names = " + ".join(part.label for part in parts)
+    return replace(
+        found,
+        recalculation=Recalculation(
+            reported=printed,
+            computed=computed,
+            difference=total((printed, -computed)),
+            tolerance=year.tolerance * len(parts),
+            expression=f"감사보고서 {names} = {computed:,f}",
+        ),
+        evidence=(
+            found.evidence[0],
+            *(
+                Evidence(
+                    pair.printed.concept,
+                    f"감사보고서 {part.label}",
+                    Decimal(1),
+                    value,
+                    SourceLocation(table.audited_file, part.line, ""),
+                )
+                for part, value in zip(parts, values, strict=True)
+            ),
+        ),
+    )
 
 
 def _is_taxed_apart(table: Table, pair: Pair) -> bool:

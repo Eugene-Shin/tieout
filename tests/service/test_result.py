@@ -235,6 +235,16 @@ def test_the_sign_printed_in_a_note_is_shown(tmp_path: Path) -> None:
     )
 
 
+def test_audited_details_are_shown_as_a_sum(tmp_path: Path) -> None:
+    printed = [CASH, ("매출채권", "3,000", "2,500")]
+    parts = [("국내채권", "1,000", "2,000"), ("해외채권", "2,000", "500")]
+    source = body(tmp_path, printed, [CASH, ("매출채권", "", "-"), *parts])
+    items = export(filing(tmp_path), source=source)["details"]["items"]
+    (item,) = [i for i in items if i["account"] == "매출채권" and i.get("computed") == "3000"]
+    assert (item["kind"], item["verdict"]) == ("sum", "일치")
+    assert [line["value"] for line in item["lines"]] == ["3000", "1000", "2000"]
+
+
 def test_note_details_are_shown_as_a_sum_with_the_name_of_their_table(tmp_path: Path) -> None:
     members = {"ifrs-full_PpeMember": ["ifrs-full_LandMember", "ifrs-full_BuildingsMember"]}
     facts = []

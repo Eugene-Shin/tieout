@@ -1,5 +1,6 @@
 import json
 from collections.abc import Sequence
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
@@ -524,6 +525,78 @@ def test_blank_line_itemized_below(tmp_path: Path, rule: Rule) -> None:
     printed[2] = ("기계장치의 취득", "", "(310)")
     found = _verify(tmp_path, rule, printed, report, code="CF_S")
     assert _brief(found)[1] == ("유형자산의 취득", PRIOR, DIFFERENT)
+
+
+PROFIT: Row = ("당기순이익", "9,000", "8,000")
+# 큰 제목은 비우고, 소계와 그 아래 세부 줄에 같은 금액을 다시 적는다.
+HEADED: list[Row] = [
+    PROFIT,
+    ("기타포괄손익", "", "-"),
+    ("재분류되지 않는 포괄손익:", "(180)", "(100)"),
+    ("공정가치평가손익", "-", "-"),
+    ("지분법자본변동", "(130)", "(100)"),
+    ("재측정요소", "(50)", "-"),
+    ("재분류되는 포괄손익:", "(270)", "400"),
+    ("해외사업환산손익", "(270)", "400"),
+    ("총포괄손익", "8,550", "8,300"),
+]
+
+
+def _headed(
+    tmp_path: Path, rule: Rule, amounts: tuple[str, str], report: list[Row]
+) -> list[Finding]:
+    printed = [PROFIT, ("기타포괄손익", *amounts), ("총포괄손익", "8,550", "8,300")]
+    found = _verify(tmp_path, rule, printed, report, code="IS_S")
+    return [f for f in found if f.total_label == "기타포괄손익"]
+
+
+def test_heading_without_amount_is_compared_by_the_sum_below(tmp_path: Path, rule: Rule) -> None:
+    current, prior = _headed(tmp_path, rule, ("(450)", "300"), HEADED)
+    assert (current.verdict, prior.verdict) == (OK, OK)
+    assert "아래 세부 금액을 더하면" in current.reason
+    assert current.recalculation
+    assert current.recalculation.computed == Decimal(-450)
+    assert current.recalculation.difference == Decimal(0)
+    # 소계에 이미 들어 있는 줄은 다시 더하지 않는다.
+    assert [e.label for e in current.evidence[1:]] == [
+        "감사보고서 재분류되지 않는 포괄손익:",
+        "감사보고서 재분류되는 포괄손익:",
+    ]
+
+
+@pytest.mark.parametrize("amounts", [("(450)", "200"), ("(550)", "300")])
+def test_sum_below_a_heading_must_match_in_both_years(
+    tmp_path: Path, rule: Rule, amounts: tuple[str, str]
+) -> None:
+    current, prior = _headed(tmp_path, rule, amounts, HEADED)
+    assert current.verdict is UNKNOWN
+    assert "빈칸" in current.reason
+    # `-`는 0이라고 적은 것이라 지금처럼 차이로 본다.
+    assert prior.verdict is REVIEW
+
+
+def test_unreadable_amount_below_a_heading(tmp_path: Path, rule: Rule) -> None:
+    details = [("지분법자본변동", "(180)", "(100)"), ("재측정요소", "1,2,3", "400")]
+    report = [*HEADED[:2], ("평가손익", "-", "-"), *details, HEADED[-1]]
+    current, _ = _headed(tmp_path, rule, ("(450)", "300"), report)
+    assert current.verdict is UNKNOWN
+    assert "읽을 수 없는 금액" in current.reason
+
+
+def test_empty_lines_below_a_heading_do_not_widen_the_tolerance(tmp_path: Path, rule: Rule) -> None:
+    empty: list[Row] = [(f"평가손익{i}", "-", "-") for i in range(5)]
+    report = [*HEADED[:2], *empty, *HEADED[2:]]
+    current, _ = _headed(tmp_path, rule, ("(455)", "300"), report)
+    assert current.verdict is UNKNOWN
+
+
+def test_line_with_its_own_mismatch_is_not_a_part_of_a_heading(tmp_path: Path, rule: Rule) -> None:
+    """세부 줄이 본문의 같은 줄과 다르면, 그 금액으로 위 제목 줄이 맞다고 하지 않는다."""
+    other: Row = ("해외사업환산손익", "300", "200")
+    printed = [PROFIT, ("기타포괄손익", "700", "300"), ("파생상품평가손익", "900", "100"), other]
+    report = [PROFIT, ("기타포괄손익", "", "-"), ("파생상품평가손익", "400", "100"), other]
+    found = _verify(tmp_path, rule, printed, report, code="IS_S")
+    assert OK not in [f.verdict for f in found if f.total_label == "기타포괄손익"]
 
 
 TAX: Row = ("법인세효과", "(300)", "(100)")
