@@ -23,7 +23,7 @@ import {
 } from "@/lib/view";
 import { resultWorkbook } from "@/lib/workbook";
 import { xlsx, XLSX_TYPE } from "@/lib/xlsx";
-import { ResultAd, useCanAdvise } from "./Ad";
+import { ResultAiGuide, useCanAdvise } from "./AiGuide";
 import { ConsistentList, ItemList, Loading } from "./Comparisons";
 import { Chevron } from "./icons";
 import { IssueDetail } from "./IssueDetail";
@@ -69,7 +69,7 @@ export function ResultView({ result, info }: { result: Result; info: ResultInfo 
   const { data: rules = [] } = useRules();
   const [asking, setAsking] = useState(false);
   // 지적을 열었다 돌아와도 닫은 안내가 다시 뜨지 않게 여기에 둔다.
-  const [adOpen, setAdOpen] = useState(true);
+  const [guideOpen, setGuideOpen] = useState(true);
   const canAdvise = useCanAdvise();
   const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState("");
@@ -150,7 +150,7 @@ export function ResultView({ result, info }: { result: Result; info: ResultInfo 
   const total = counts.compared.toLocaleString("en-US");
   const signedIn = Boolean(session?.logins);
   const canAnalyze = Boolean((info.canAnalyze || info.onAnalyze) && session?.modelReady);
-  const unmatched = canAnalyze && canAdvise && adOpen ? unmatchedOf(result) : null;
+  const unmatched = canAnalyze && canAdvise && guideOpen ? unmatchedOf(result) : null;
 
   return (
     <>
@@ -227,7 +227,7 @@ export function ResultView({ result, info }: { result: Result; info: ResultInfo 
           ))}
         </div>
         {unmatched && (
-          <ResultAd unmatched={unmatched} onStart={remember} onAsk={info.rceptNo ? undefined : () => setAsking(true)} onClose={() => setAdOpen(false)} />
+          <ResultAiGuide unmatched={unmatched} onStart={remember} onAsk={info.rceptNo ? undefined : () => setAsking(true)} onClose={() => setGuideOpen(false)} />
         )}
         <Tabs
           tabs={[
