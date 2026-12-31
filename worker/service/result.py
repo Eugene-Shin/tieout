@@ -299,6 +299,11 @@ def _note_table(finding: Finding) -> str | None:
     return result.expression.partition(f": {part.label} ")[0]
 
 
+def _is_audited_sum(finding: Finding, check: Check) -> bool:
+    """감사보고서의 세부 줄 여럿을 더해 비교했는지."""
+    return check is Check.AUDITED_AMOUNT and len(finding.evidence) > 2
+
+
 def _lines(evidence: Iterable[Evidence]) -> list[Json]:
     return [
         {
@@ -578,7 +583,9 @@ def _detail(
     note_table = _note_table(finding)
     detail = {
         "rule": finding.rule_id,
-        "kind": "sum" if note_table else _KINDS.get(check, "pair"),
+        "kind": "sum"
+        if note_table or _is_audited_sum(finding, check)
+        else _KINDS.get(check, "pair"),
         "verdict": finding.verdict,
         # 같은 계정의 다른 비교를 찾을 때 쓴다. 이름은 표마다 다르게 적기도 한다.
         "concept": None if _is_equity_cell(finding) else _concept(finding) or None,
