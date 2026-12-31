@@ -16,6 +16,8 @@ def test_every_rule_is_listed_with_its_source_and_highest_verdict() -> None:
     assert rules["note-amount"]["confirmedThrough"] is None
     # 기준서가 차이를 허용한다(제1007호 문단 45).
     assert highest["closing-cash-balance"] == "불일치 가능성"
+    # 확인한 사업연도 모두에서 오탐이 나와 "오류"를 낼 수 있는 해가 없다.
+    assert highest["audited-statement-amount"] == "불일치 가능성"
     assert highest["note-amount"] == "불일치 가능성"
     assert highest["opening-cash-balance"] == "검토 필요"
     # 제1118호의 규칙은 실제 공시로 오탐을 확인하기 전까지 "오류"를 내지 않는다.
