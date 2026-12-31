@@ -14,7 +14,8 @@ test("대조표의 일치와 검증 불가 칸을 열면 비교한 금액과 위
   await dialog.getByRole("button", { name: "닫기" }).click();
   await expect(dialog).toHaveCount(0);
   await page.getByRole("button", { name: "무형자산, 주석, 검증 불가" }).click();
-  await expect(dialog).toContainText("세부 금액을 주석에서 찾지 못함");
+  await expect(dialog).toContainText("XBRL로 태깅한 주석에서");
+  await expect(dialog).toContainText("XBRL 금액 대사 일치(당기말, 전기말)");
   await expect(dialog.getByRole("row", { name: /전기말\(2024/ })).toContainText("11,960");
 });
 

@@ -1,4 +1,4 @@
-import type { Details, Result } from "./result";
+import type { DetailItem, Details, Issue, Result } from "./result";
 import { documentName, type Fiscal, periodText, withoutCode } from "./view";
 
 /** 결과 JSON의 내부 이름과 말을 회계 실무에서 쓰는 말로 바꾼다. 판정과 금액은 그대로 둔다. */
@@ -71,10 +71,41 @@ function convert(value: unknown, key: string, fiscal: Fiscal): unknown {
 }
 
 export function present(result: Result): Result {
-  return convert(result, "", result) as Result;
+  const shown = convert(result, "", result) as Result;
+  return shown.details ? { ...shown, details: withRelated(shown.details, shown.issues) } : shown;
 }
 
 /** 따로 읽은 목록. 이미 바꾼 결과의 보고서와 사업연도로 바꾼다. */
 export function presentDetails(details: Details, result: Result): Details {
-  return convert(details, "", result) as Details;
+  return withRelated(convert(details, "", result) as Details, result.issues);
+}
+
+const yearOf = (periodName: string) => Number(/\d{4}/.exec(periodName)?.[0] ?? 0);
+
+type Related = NonNullable<DetailItem["related"]>;
+
+/** 검증하지 못한 항목마다 같은 계정을 다른 방법으로 비교한 결과를 붙인다. */
+function withRelated(details: Details, issues: Issue[]): Details {
+  const accounts = new Map<string, Related>();
+  const put = ({ concept, scope, rule, verdict }: Pick<Issue, "concept" | "rule" | "verdict"> & { scope?: string | null }, period = "") => {
+    if (!concept) return;
+    const account = `${concept} ${scope}`;
+    const found = accounts.get(account) ?? [];
+    accounts.set(account, found);
+    const same = found.find((one) => one.rule === rule && one.verdict === verdict);
+    if (!same) found.push({ rule, verdict, periods: period ? [period] : [] });
+    else if (period && !same.periods.includes(period)) same.periods.push(period);
+  };
+  for (const issue of issues) {
+    // 지적의 뒤에 붙은 기간은 맞은 것이고, 목록에도 있다.
+    for (const { verdict, periodName } of issue.periods) if (verdict !== "일치") put(issue, periodName);
+  }
+  for (const item of details.items) if (item.verdict === "일치") put(item, item.periodName);
+  for (const { periods } of [...accounts.values()].flat()) periods.sort((a, b) => yearOf(b) - yearOf(a));
+  return {
+    ...details,
+    items: details.items.map((item) =>
+      item.verdict === "검증 불가" ? { ...item, related: accounts.get(`${item.concept} ${item.scope}`) } : item,
+    ),
+  };
 }

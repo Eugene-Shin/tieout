@@ -1,9 +1,10 @@
-import { itemPeriod, placeOf, statementName } from "./details";
+import { itemPeriod, placeOf, statementName, tablesOf } from "./details";
 import type { DetailItem, Details, Line, Result } from "./result";
 import { type CatalogRule, ruleText } from "./rules";
+import { adviceOf, relatedText } from "./unverified";
 import { causeOf, dateText, describeIssue, GROUP_NAME, MATCHED_NOTE, pathOf, periodText, reportName, shownPeriod, summary } from "./view";
 import type { Cell, Sheet } from "./xlsx";
-import { withoutSign } from "./amount";
+import { formatAmount, withoutSign } from "./amount";
 
 export interface WorkbookInfo {
   company: string;
@@ -172,25 +173,33 @@ function consistentSheet(items: DetailItem[]): Sheet {
   };
 }
 
+/** 금액이 하나가 아닌 항목의 세부 계정이나 표. 금액은 화면과 달리 원 단위로 적는다. */
+function placesIn(item: DetailItem): string[] {
+  const parts = (item.lines ?? []).map((line) => `${line.label} ${line.weight.startsWith("-") ? "(−) " : ""}${formatAmount(line.value)}원, ${placeOf(line)}`);
+  return [...parts, ...tablesOf(item).map(([name, places]) => `${name}, ${places}`)];
+}
+
 function unverifiableSheet(items: DetailItem[]): Sheet {
   return {
     name: "검증 불가",
     isList: true,
-    widths: [24, 50, 30, 11, 32, 24, 20, 24, 40],
+    widths: [24, 50, 30, 11, 32, 24, 20, 44, 40, 44, 60],
     rows: [
-      ["규칙", "사유", "계정과목", "연결·별도", "재무제표", "기간", "재무제표 금액", "원문 위치", "공시에 없는 항목"],
+      ["규칙", "사유", "계정과목", "연결·별도", "재무제표", "기간", "재무제표 금액", "원문 위치", "공시에 없는 항목", "같은 계정의 다른 비교", "확인할 것"],
       ...items.map((item): Cell[] => {
-        const latest = item.amounts?.[0];
+        const latest = (item.kind === "pair" && item.lines?.[0]) || item.amounts?.[0];
         return [
           ruleText(item.rule).name,
           item.reason,
           item.account,
           item.scope ?? "",
           statementName(item.statement),
-          latest?.periodName ?? itemPeriod(item),
+          (latest && "periodName" in latest && latest.periodName) || itemPeriod(item),
           amount(latest?.value),
-          latest ? placeOf(latest) : "",
+          latest ? placeOf(latest) : placesIn(item).join("\n"),
           (item.missing ?? []).join(", "),
+          relatedText(item).join("\n"),
+          adviceOf(item).check,
         ];
       }),
     ],

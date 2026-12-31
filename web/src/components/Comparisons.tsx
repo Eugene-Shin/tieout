@@ -2,10 +2,11 @@
 
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { roundAmount } from "@/lib/amount";
-import { byRule, describeItem, itemPlace, latestAmount, matches } from "@/lib/details";
+import { byRule, describeItem, itemPlace, latestAmount, matches, tablesOf } from "@/lib/details";
 import type { DetailItem, Details } from "@/lib/result";
 import { ruleText } from "@/lib/rules";
 import type { DetailsState } from "@/lib/useDetails";
+import { adviceOf, relatedText } from "@/lib/unverified";
 import { VERDICT_CLASS } from "@/lib/view";
 import { Chevron } from "./icons";
 
@@ -28,7 +29,7 @@ export function ItemRow({ item, open = false, inCell = false }: { item: DetailIt
         <span className="num">{amount && roundAmount(amount)}</span>
         <Chevron dim />
       </summary>
-      {shown && <ItemBody item={item} />}
+      {shown && (item.verdict === "검증 불가" ? <UnverifiedBody item={item} /> : <ItemBody item={item} />)}
     </details>
   );
 }
@@ -67,6 +68,74 @@ function ItemBody({ item }: { item: DetailItem }) {
           {note}
         </p>
       ))}
+    </div>
+  );
+}
+
+/** 왜 검증하지 못했고, 그 계정을 달리 확인한 것이 있는지, 사람이 무엇을 보면 되는지. */
+function UnverifiedBody({ item }: { item: DetailItem }) {
+  const { heading, rows, unit, notes } = describeItem(item);
+  const { why, check } = adviceOf(item);
+  const related = relatedText(item);
+  return (
+    <div className="item-body">
+      <p>{why}</p>
+      {rows.length > 0 && (
+        <div className="scroll">
+          <table className="lines">
+            <thead>
+              <tr>
+                <th scope="col">{heading}</th>
+                <th scope="col">금액({unit})</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row, index) => (
+                <tr key={index}>
+                  <th scope="row">
+                    {row.label}
+                    <small title={row.file}>{[row.name, row.place].filter(Boolean).join(", ")}</small>
+                  </th>
+                  <td className="num">{row.value}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {notes.map((note) => (
+        <p key={note} className="item-note">
+          {note}
+        </p>
+      ))}
+      {item.tables && (
+        <ul className="note-tables" tabIndex={0} aria-label="해당하는 표">
+          {tablesOf(item).map(([name, places]) => (
+            <li key={name}>
+              {name}
+              <small>{places}</small>
+            </li>
+          ))}
+        </ul>
+      )}
+      <dl className="advice">
+        {related.length > 0 && (
+          <>
+            <dt>다른 비교</dt>
+            <dd>
+              {related.map((text) => (
+                <span key={text}>{text}</span>
+              ))}
+            </dd>
+          </>
+        )}
+        {check && (
+          <>
+            <dt>확인할 것</dt>
+            <dd>{check}</dd>
+          </>
+        )}
+      </dl>
     </div>
   );
 }

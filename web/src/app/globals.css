@@ -305,6 +305,14 @@ button.cell-plain:hover { box-shadow: inset 0 0 0 2px var(--edge); }
 .item-body p { padding: 10px 0 2px; border: 0; color: inherit; font-size: 14px; word-break: keep-all; }
 .item-body .item-note { padding: 6px 0 0; color: var(--muted); font-size: 13px; }
 .item-body { padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+.advice { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 8px 14px; margin: 14px 0 0; font-size: 14px; word-break: keep-all; }
+.advice dt { color: var(--muted); }
+.advice dd { margin: 0; }
+.advice dd span { display: block; }
+.note-tables { max-height: 320px; margin: 12px 0 0; padding: 0; overflow-y: auto; border-block: 1px solid var(--line); font-size: 14px; list-style: none; }
+.note-tables li { padding: 8px 0; }
+.note-tables li + li { border-top: 1px solid var(--line); }
+.note-tables small { display: block; color: var(--muted); font-size: 13px; }
 .item-body .lines { font-size: 14px; }
 .item-body .lines small { display: block; color: var(--muted); font-size: 13px; font-weight: 400; }
 .item-body .lines .marked td:first-of-type { text-decoration: none; }

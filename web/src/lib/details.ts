@@ -52,25 +52,47 @@ export function describeItem(item: DetailItem): ItemView {
 }
 
 function describeUnverified(item: DetailItem): ItemView {
-  const amounts = item.amounts ?? [];
-  const unit = commonUnit(amounts.map((amount) => amount.value));
-  const notes = [];
-  if (item.missing?.length) notes.push(`공시에 없는 항목: ${item.missing.join(", ")}`);
-  if (!amounts.length) notes.push("비교할 금액을 읽지 못했습니다.");
+  const notes = item.missing?.length ? [`공시에 없는 항목: ${item.missing.join(", ")}`] : [];
+  const lines = item.lines ?? [];
+  const isSum = lines.length > 0 && item.kind === "sum";
+  // 규칙의 "당기 기초"라는 말은 앞 기간에 맞지 않는다.
+  const isOpening = item.rule.startsWith("opening-");
+  const { sides } = ruleText(item.rule);
+  // 이 비교에서 읽은 금액이 있으면 그것을, 없으면 다른 비교에서 읽은 같은 계정의 금액을 보인다.
+  const found = lines.length
+    ? lines.map((line, index) => ({ ...line, label: isSum ? line.label : openingOf(item, itemPeriod(item)), name: isSum || isOpening ? "" : sides[index] ?? line.label }))
+    : (item.amounts ?? []).map((amount) => ({ ...amount, weight: "1", label: openingOf(item, amount.periodName ?? periodText(amount.period)), name: "" }));
+  const unit = commonUnit(found.map(({ value }) => value));
   return {
-    heading: "기간",
+    heading: isSum ? "세부 계정" : "기간",
     unit: unit.name,
-    rows: amounts.map((amount) => ({
-      label: amount.periodName ?? periodText(amount.period),
-      name: "",
-      value: formatAmount(amount.value, unit),
-      place: placeOf(amount),
-      file: amount.file,
+    rows: found.map(({ label, name, value, weight, file, ...place }) => ({
+      label,
+      name,
+      value: (isSum && weight.startsWith("-") ? "(−) " : "") + formatAmount(value, unit),
+      place: placeOf({ file, ...place }),
+      file,
       marked: false,
     })),
     expression: null,
     notes,
   };
+}
+
+/** 같은 주석의 표를 한 줄로 모은다. 예: ["주석 5 범주별 금융상품", "사업보고서 7,965행, 8,133행"] */
+export function tablesOf(item: DetailItem): [string, string][] {
+  const groups = new Map<string, string>();
+  for (const table of item.tables ?? []) {
+    const found = groups.get(table.label);
+    groups.set(table.label, found ? `${found}, ${table.line.toLocaleString("en-US")}행` : placeOf(table));
+  }
+  return [...groups];
+}
+
+/** 기초 금액은 XBRL에 그 기간의 말일로 적혀 있다. 예: "당기말(2025.12.31)" → "당기(2025년) 기초" */
+function openingOf(item: DetailItem, period: string): string {
+  if (!item.rule.startsWith("opening-")) return period;
+  return `${period.replace(/말\((\d{4})\.\d{1,2}\.\d{1,2}\)/, "($1년)")} 기초`;
 }
 
 /** 예: "사업보고서 8,347행" */
@@ -95,7 +117,7 @@ export function itemPlace(item: DetailItem): string {
 /** 목록의 한 줄에 보일 금액. */
 export function latestAmount(item: DetailItem): string | null {
   if (item.kind === "ratio" || item.kind === "days") return null;
-  return item.reported ?? item.amounts?.[0]?.value ?? null;
+  return item.reported ?? (item.kind === "pair" ? item.lines?.[0]?.value : null) ?? item.amounts?.[0]?.value ?? null;
 }
 
 const plain = (text: string) => text.normalize("NFKC").replace(/\s/g, "").toLowerCase();

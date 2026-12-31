@@ -58,6 +58,7 @@ export interface Issue {
   statement: string;
   scope: string | null;
   rule: string;
+  concept?: string | null;
   kind: "sum" | "pair" | "ratio" | "days";
   periods: Comparison[];
   /** 코드가 찾은 줄 묶음. */
@@ -118,6 +119,8 @@ export interface DetailItem {
   rule: string;
   kind: Issue["kind"];
   verdict: "일치" | "검증 불가";
+  /** 계정의 XBRL 이름. 화면에는 보이지 않고 같은 계정을 찾을 때만 쓴다. */
+  concept?: string;
   account: string;
   statement: string;
   scope?: string;
@@ -136,8 +139,12 @@ export interface DetailItem {
   amounts?: { period: string; periodName?: string; value: string; file: string; line: number; source?: string }[];
   /** 공시에 없어 비교하지 못한 항목. */
   missing?: string[];
+  /** 여러 표를 이유마다 하나로 센 항목에서, 그 표들. */
+  tables?: { label: string; file: string; line: number; source?: string }[];
   /** AI가 같은 계정으로 이은 이름. */
   link?: string;
+  /** 검증하지 못한 항목과 같은 계정을 다른 방법으로 비교한 결과. 화면에서 붙인다. */
+  related?: { rule: string; verdict: Verdict; periods: string[] }[];
 }
 
 export interface Details {
