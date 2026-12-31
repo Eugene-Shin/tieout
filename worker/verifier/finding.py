@@ -62,6 +62,14 @@ class Evidence:
 
 
 @dataclass(frozen=True, slots=True)
+class TablePlace:
+    """검증하지 못한 표의 이름과 자리."""
+
+    label: str
+    location: SourceLocation
+
+
+@dataclass(frozen=True, slots=True)
 class Recalculation:
     reported: Decimal
     computed: Decimal
@@ -92,6 +100,8 @@ class Finding:
     recalculation: Recalculation | None = None
     evidence: tuple[Evidence, ...] = ()
     missing: tuple[str, ...] = ()
+    # 여러 표를 이유마다 하나로 센 검증 불가에서, 그 표들.
+    tables: tuple[TablePlace, ...] = ()
     # 일치와 검증 불가에는 없다.
     cause: Cause | None = None
     coverage: Coverage | None = None

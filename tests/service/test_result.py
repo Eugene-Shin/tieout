@@ -1,4 +1,7 @@
 import json
+from dataclasses import replace
+from datetime import date
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -24,7 +27,9 @@ from worker.harness.model import ModelError
 from worker.harness.patience import PatientModel
 from worker.harness.pipeline import ROOT, verify_filing
 from worker.harness.trace import Trace
-from worker.service.result import clean_label, to_json
+from worker.parsing.model import Period, Scope, SourceLocation
+from worker.service.result import _details, clean_label, to_json
+from worker.verifier.finding import Evidence, Finding, Verdict
 from worker.verifier.reconciliation_table import COMPONENTS_AXIS, NEW_MEMBER, OLD_MEMBER
 from worker.verifier.rule import load_rules
 from worker.verifier.standard import OPERATING_PROFIT
@@ -441,3 +446,34 @@ def test_a_cell_counts_the_other_reasons(tmp_path: Path) -> None:
     cell = result["details"]["cells"][0]["sum"]
     assert (len(cell["issues"]), len(cell["items"])) == (1, 1)
     assert result["details"]["items"][cell["items"][0]]["missing"] == ["entity00000001_B"]
+
+
+def test_an_equity_column_is_not_shown_as_the_amount_of_the_account() -> None:
+    period = Period(date(2025, 12, 31), date(2025, 1, 1))
+    opening = "dart_EquityAtBeginningOfPeriod"
+    place = SourceLocation("r.xbrl", 7, "")
+    column = Finding(
+        rule_id="xbrl-source-amount",
+        rule_version=1,
+        verdict=Verdict.CONSISTENT,
+        statement="XBRL과 자본변동표 - 연결",
+        scope=Scope.CONSOLIDATED,
+        period=period,
+        total_concept=opening,
+        total_label="2025.01.01 (기초자본) / 자본금",
+        reason="",
+        evidence=(Evidence(opening, "기초자본", Decimal(1), Decimal(17), place),),
+    )
+    absent = replace(
+        column,
+        rule_id="opening-equity-balance",
+        verdict=Verdict.NOT_VERIFIABLE,
+        statement="자본변동표 ↔ 전기 재무상태표 - 연결",
+        total_label="기초 자본총계",
+        evidence=(),
+    )
+    checks = {rule.id: rule.check for rule in RULES}
+    shown, missing = _details([column, absent], checks, {}, {}, [], str)["items"]
+    assert "concept" not in shown
+    assert missing["concept"] == opening
+    assert "amounts" not in missing

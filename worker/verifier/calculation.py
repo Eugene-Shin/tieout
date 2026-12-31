@@ -185,7 +185,9 @@ def _verify_binding(
     present = [(item, amount) for item, amount in items if amount is not None]
     missing = tuple(item.concept for item, amount in items if amount is None)
     if reported is None:
-        return _not_verifiable(report, rule, relation, period, "합계 항목이 없음", missing)
+        found = _not_verifiable(report, rule, relation, period, "합계 항목이 없음", missing)
+        parts = (_evidence(report, a.fact, item.weight, a.value) for item, a in present)
+        return replace(found, evidence=tuple(parts))
     if not present:
         return _not_verifiable(report, rule, relation, period, "세부 항목이 모두 없음", missing)
 

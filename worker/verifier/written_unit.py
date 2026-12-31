@@ -5,7 +5,7 @@
 """
 
 import re
-from collections import Counter
+from collections import defaultdict
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from decimal import Decimal
@@ -14,11 +14,11 @@ from worker.parsing.audited import AuditedStatements
 from worker.parsing.body import Statement
 from worker.parsing.document import UNIT_EXPONENT, Cell
 from worker.parsing.model import Scope, SourceLocation
-from worker.parsing.notes import FilingNotes, NoteProblem, NoteRow, NoteTable
+from worker.parsing.notes import FilingNotes, NoteProblem, NoteRow, NoteTable, note_title
 from worker.parsing.statements import FilingStatements, PrintedCell, PrintedRow
 from worker.parsing.table import PER_SHARE, written_units
 from worker.verifier.calculation import MISMATCH_VERDICT
-from worker.verifier.finding import Cause, Evidence, Finding, Recalculation, Verdict
+from worker.verifier.finding import Cause, Evidence, Finding, Recalculation, TablePlace, Verdict
 from worker.verifier.interval import Interval, total
 from worker.verifier.rule import Rule
 from worker.verifier.table_shift import has_wrong_unit
@@ -107,12 +107,23 @@ def _verify_all(
     found = [_verify(rule, kind, file, table, printed) for table in tables]
     yield from (finding for finding in found if finding)
     # 가리지 못한 표는 수가 많아 이유마다 하나로 센다.
-    unread = Counter(problem.reason for problem in problems)
-    unread["본문과 같은 숫자가 적어 단위를 가릴 수 없음"] = found.count(None)
-    for reason, count in unread.items():
-        if count:
-            missing = _unverifiable(rule, kind, scope, reason)
-            yield replace(missing, total_label=f"{kind.name} 표 {count}개")
+    unread: dict[str, list[TablePlace]] = defaultdict(list)
+    for problem in problems:
+        unread[problem.reason].append(_place(kind, file, problem))
+    for table, finding in zip(tables, found, strict=True):
+        if finding is None:
+            reason = "본문과 같은 숫자가 적어 단위를 가릴 수 없음"
+            unread[reason].append(_place(kind, file, table))
+    for reason, places in unread.items():
+        missing = _unverifiable(rule, kind, scope, reason)
+        label = f"{kind.name} 표 {len(places)}개"
+        yield replace(missing, total_label=label, tables=tuple(places))
+
+
+def _place(kind: _Kind, file: str, table: NoteTable | NoteProblem) -> TablePlace:
+    """예: `주석 15 순확정급여부채`."""
+    names = (kind.name, str(table.number or ""), note_title(table.heading))
+    return TablePlace(" ".join(filter(None, names)), SourceLocation(file, table.line, ""))
 
 
 def _unusable(rule: Rule, statements: FilingStatements, audited: AuditedStatements | None) -> str:

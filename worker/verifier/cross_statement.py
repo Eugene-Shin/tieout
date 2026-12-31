@@ -1,5 +1,6 @@
 """표 간 연결 검증: 서로 다른 재무제표에 실린 같은 금액이 일치하는지 본다."""
 
+from dataclasses import replace
 from datetime import date, timedelta
 from decimal import Decimal
 from itertools import combinations
@@ -81,18 +82,22 @@ def _verify_binding(
     try:
         right_period = _right_period(link, period, body)
         shown = balance_sheet_periods(body)
-        if link.right.statement == "재무상태표" and shown and right_period not in shown:
-            raise Unusable(OFF_BALANCE_SHEET)
+        is_shown = link.right.statement != "재무상태표" or not shown or right_period in shown
         left = amount_of(left_facts.get((link.left.concept, period, unit), ()))
-        right = amount_of(right_facts.get((link.right.concept, right_period, unit), ()))
+        found_right = right_facts.get((link.right.concept, right_period, unit), ())
+        right = amount_of(found_right) if is_shown else None
     except Unusable as problem:
         return _not_verifiable(rule, link, scope, period, str(problem))
+    if not is_shown:
+        found = _not_verifiable(rule, link, scope, period, OFF_BALANCE_SHEET)
+        return replace(found, evidence=(_evidence(report, left),) if left else ())
     if left is None:
         reason = f"{link.left.statement}에 값이 없음"
         return _not_verifiable(rule, link, scope, period, reason, (link.left.concept,))
     if right is None:
         reason = f"{_right_name(link)}에 {right_period} 값이 없음"
-        return _not_verifiable(rule, link, scope, period, reason, (link.right.concept,))
+        found = _not_verifiable(rule, link, scope, period, reason, (link.right.concept,))
+        return replace(found, evidence=(_evidence(report, left),))
 
     verdict, reason, cause = _judge(rule, left, right)
     explained: tuple[Amount, ...] = ()

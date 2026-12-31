@@ -107,6 +107,7 @@ class NoteProblem:
     number: int
     line: int
     reason: str
+    heading: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -241,7 +242,9 @@ def _read_section(
 ) -> Iterator[NoteTable | NoteProblem]:
     first_line = text.count("\n", 0, start) + 1
     if text.find(_TAGGED_NOTE, start, end) >= 0:
-        yield NoteProblem(section.scope, 0, first_line, "상세 태깅된 주석이라 XBRL 값을 써야 함")
+        yield NoteProblem(
+            section.scope, 0, first_line, "상세 태깅된 주석이라 XBRL 값을 써야 함", ""
+        )
         return
     line, position = first_line, start
     for block in _BLOCK.finditer(text, start, end):
@@ -251,7 +254,8 @@ def _read_section(
             element = parse_fragment(block[0])
         except etree.XMLSyntaxError:
             section.close()
-            yield NoteProblem(section.scope, section.number, line, "표의 XML 형식이 깨져 있음")
+            reason = "표의 XML 형식이 깨져 있음"
+            yield NoteProblem(section.scope, section.number, line, reason, section.heading)
             continue
         if element.tag == "P":
             paragraph = cell_text(element)
@@ -266,7 +270,8 @@ def _read_section(
         try:
             yield _read_table(element, section, line)
         except ValueError as problem:
-            yield NoteProblem(section.scope, section.number, line, str(problem))
+            reason = str(problem)
+            yield NoteProblem(section.scope, section.number, line, reason, section.heading)
         section.close()
 
 

@@ -239,6 +239,7 @@ def _issue(
         "statement": first.statement.split("|")[0].strip(),
         "scope": first.scope,
         "rule": first.rule_id,
+        "concept": None if _is_equity_cell(first) else _concept(first),
         "kind": "sum" if _note_table(first) else _KINDS.get(checks[first.rule_id], "pair"),
         "periods": [_finding(finding) for finding in (*issue, *others)],
         "coverage": {"note": coverage.note, "lines": _lines(coverage.evidence)}
@@ -489,7 +490,8 @@ def _concept(finding: Finding) -> str:
     """이 비교가 확인한 계정. 자본변동표의 열은 재무상태표 쪽 항목으로 센다."""
     concept = finding.total_concept
     moved = concept.endswith("Member") or concept == _CLOSING_CASH
-    return finding.evidence[1].concept if moved and len(finding.evidence) > 1 else concept
+    compared = finding.verdict is not Verdict.NOT_VERIFIABLE and len(finding.evidence) > 1
+    return finding.evidence[1].concept if moved and compared else concept
 
 
 # ── 일치와 검증 불가 ──────────────────────────────────────
@@ -578,6 +580,8 @@ def _detail(
         "rule": finding.rule_id,
         "kind": "sum" if note_table else _KINDS.get(check, "pair"),
         "verdict": finding.verdict,
+        # 같은 계정의 다른 비교를 찾을 때 쓴다. 이름은 표마다 다르게 적기도 한다.
+        "concept": None if _is_equity_cell(finding) else _concept(finding) or None,
         "account": clean_label(finding.total_label),
         "statement": finding.statement.split("|")[0].strip(),
         "scope": finding.scope,
@@ -603,6 +607,10 @@ def _detail(
             if finding.period in (None, period)
         ],
         "missing": [clean_label(label(name)) for name in finding.missing],
+        "tables": [
+            {"label": place.label, "file": place.location.file, "line": place.location.line}
+            for place in finding.tables
+        ],
     }
     return {name: value for name, value in detail.items() if value not in (None, [])}
 
@@ -612,10 +620,17 @@ def _known_amounts(
 ) -> dict[tuple[str, Scope | None], dict[Period, Evidence]]:
     known: dict[tuple[str, Scope | None], dict[Period, Evidence]] = defaultdict(dict)
     for finding in findings:
+        if _is_equity_cell(finding):
+            continue
         first = finding.evidence[0] if finding.evidence else None
         if first and finding.period and first.concept and first.concept == finding.total_concept:
             known[finding.total_concept, finding.scope].setdefault(finding.period, first)
     return known
+
+
+def _is_equity_cell(finding: Finding) -> bool:
+    """자본변동표의 한 칸. 자본금 열에도 자본총계의 항목 이름이 붙어 그 계정의 금액이 아니다."""
+    return "자본변동표" in finding.statement and " / " in finding.total_label
 
 
 # ── 값 ────────────────────────────────────────────────────
