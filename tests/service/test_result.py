@@ -199,6 +199,35 @@ def test_a_match_in_a_note_tells_where_it_is_and_how_much(tmp_path: Path) -> Non
     ]
 
 
+def test_the_sign_printed_in_a_note_is_shown(tmp_path: Path) -> None:
+    def verified(name: str, *amounts: str) -> dict[str, Any]:
+        (tmp_path / name).mkdir()
+        notes = table([("구분", "당기말", "전기말")], ("합계", *amounts))
+        tax = ("팔 물건", "-3,000,003", "2,000,004")
+        file, source = files(tmp_path / name, [NOTE_CASH, tax, OTHER], notes)
+        return to_json(verify_filing(file, source, Trace()), RULES)
+
+    plain = verified("plain", "3,500,003", "2,000,004")
+    result = verified("printed", "(3,500,003)", "(2,000,004)")
+    # 부호는 판정에 쓰지 않는다.
+    assert result["counts"] == plain["counts"]
+    (issue,), (same,) = result["issues"], plain["issues"]
+    assert [p["verdict"] for p in issue["periods"]] == [p["verdict"] for p in same["periods"]]
+    wrong, right = issue["periods"]
+    assert (wrong["reported"], wrong["computed"], wrong["difference"]) == (
+        "-3000003",
+        "-3500003",
+        "500000",
+    )
+    assert wrong["lines"][1]["value"] == "-3500003"
+    # 본문은 양수이고 주석은 음수이다. 크기만 비교한다.
+    assert (right["reported"], right["computed"], right["difference"]) == (
+        "2000004",
+        "-2000004",
+        "0",
+    )
+
+
 def test_note_details_are_shown_as_a_sum_with_the_name_of_their_table(tmp_path: Path) -> None:
     members = {"ifrs-full_PpeMember": ["ifrs-full_LandMember", "ifrs-full_BuildingsMember"]}
     facts = []

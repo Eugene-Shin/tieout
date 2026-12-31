@@ -5,6 +5,7 @@ import json
 import re
 from collections import Counter, defaultdict
 from collections.abc import Callable, Hashable, Iterable, Mapping, Sequence
+from dataclasses import replace
 from decimal import Decimal
 from typing import Any
 
@@ -15,7 +16,7 @@ from worker.harness.pipeline import Verification, unanswered
 from worker.parsing.model import Period, Scope
 from worker.summary import Issue, issues, unverified
 from worker.verifier.confirmed_year import is_new_year
-from worker.verifier.finding import Evidence, Finding, Verdict
+from worker.verifier.finding import Evidence, Finding, Recalculation, Verdict
 from worker.verifier.rule import Check, Report, Rule
 from worker.verifier.standard import OPERATING_PROFIT, in_force
 
@@ -257,7 +258,7 @@ def _same_row(finding: Finding) -> Hashable:
 
 
 def _finding(finding: Finding) -> Json:
-    result = finding.recalculation
+    result = _printed(finding)
     return {
         "rule": finding.rule_id,
         "period": _period(finding.period),
@@ -272,6 +273,17 @@ def _finding(finding: Finding) -> Json:
         "lines": _lines(finding.evidence),
         "missing": list(finding.missing),
     }
+
+
+def _printed(finding: Finding) -> Recalculation | None:
+    """부호를 떼고 비교한 금액을 원문에 적힌 부호로 되돌린다. 판정은 이미 끝나 바뀌지 않는다."""
+    result = finding.recalculation
+    part = finding.evidence[1] if len(finding.evidence) > 1 else None
+    if not result or not part or part.printed is None or part.printed == part.value:
+        return result
+    # 둘 다 음수로 적혔으면 차이도 부호를 살려 뺀 값이다. 부호가 서로 다르면 크기의 차이로 둔다.
+    difference = -result.difference if result.reported < 0 else result.difference
+    return replace(result, computed=part.printed, difference=difference)
 
 
 def _note_table(finding: Finding) -> str | None:
@@ -291,7 +303,7 @@ def _lines(evidence: Iterable[Evidence]) -> list[Json]:
         {
             "label": clean_label(item.label),
             "weight": _amount(item.weight),
-            "value": _amount(item.value),
+            "value": _amount(item.value if item.printed is None else item.printed),
             "file": item.location.file,
             "line": item.location.line,
         }
@@ -356,7 +368,7 @@ def _matched(
                         "difference": _amount(result.difference),
                     }
                     for finding in link.findings
-                    if finding.verdict is Verdict.CONSISTENT and (result := finding.recalculation)
+                    if finding.verdict is Verdict.CONSISTENT and (result := _printed(finding))
                 ],
             }
         )
@@ -526,7 +538,7 @@ def _detail(
     known: Mapping[tuple[str, Scope | None], Mapping[Period, Evidence]],
     label: Callable[[str], str],
 ) -> Json:
-    result = finding.recalculation
+    result = _printed(finding)
     amounts: Mapping[Period, Evidence] = {}
     if finding.verdict is Verdict.NOT_VERIFIABLE:
         amounts = known.get((finding.total_concept, finding.scope), {})

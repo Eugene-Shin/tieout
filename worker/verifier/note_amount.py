@@ -691,6 +691,7 @@ def _finding(
                 Decimal(1),
                 amount.value,
                 SourceLocation(file, amount.row.line, ""),
+                printed=amount.row.cells[amount.column].value,
             ),
         ),
         cause=cause,

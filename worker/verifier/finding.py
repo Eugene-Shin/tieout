@@ -57,6 +57,8 @@ class Evidence:
     weight: Decimal
     value: Decimal
     location: SourceLocation
+    # 부호를 떼고 비교한 금액이 원문에 적힌 값. 판정에는 쓰지 않고 화면에만 보인다.
+    printed: Decimal | None = None
 
 
 @dataclass(frozen=True, slots=True)
