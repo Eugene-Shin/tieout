@@ -20,7 +20,7 @@ function Banners({ notices }: { notices: Session["notices"] }) {
   return (
     <section aria-label="알림">
       {open.map((notice) => (
-        <div key={notice.id} className="banner">
+        <div key={notice.id} className="news">
           <div className="wrap">
             <NoticeLine title={notice.title} onClose={notice.closable ? () => setClosed(closeNotice(notice.id)) : undefined} />
           </div>
@@ -33,7 +33,7 @@ function Banners({ notices }: { notices: Session["notices"] }) {
 /** 배너의 한 줄. 내용은 공지사항 화면에서 본다. 운영 화면의 미리 보기도 이것을 쓴다. */
 export function NoticeLine({ title, onClose }: { title: string; onClose?: () => void }) {
   return (
-    <div className="banner-line">
+    <div className="news-line">
       <Megaphone />
       <p>
         <b>{title}</b> <Link href="/notices">자세히 보기</Link>

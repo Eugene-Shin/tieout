@@ -185,7 +185,7 @@ function NoticeForm({ onPosted }: { onPosted: () => void }) {
       {draft.title && draft.banner && (
         <div>
           <p className="muted">미리 보기</p>
-          <div className="banner banner-preview">
+          <div className="news news-preview">
             <NoticeLine title={draft.title} />
           </div>
         </div>
