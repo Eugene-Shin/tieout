@@ -201,6 +201,33 @@ def test_the_day_keeps_how_many_ended_and_how(service: Service) -> None:
     assert counts()["VERIFY_FAILED"] == 1
 
 
+def test_model_seconds_are_kept_before_the_new_permission(service: Service) -> None:
+    # 배포하면 워커가 operator를 볼 권한보다 먼저 뜰 수 있다.
+    number = service.add(with_model=True)
+    service.worker.run_one("CODE")
+    service.admin.execute("REVOKE SELECT (account_id) ON operator FROM tieout_worker")
+    with pytest.raises(psycopg.errors.InsufficientPrivilege):
+        service.worker.run_one("MODEL")
+    assert service.row(number)["state"] == "DONE"
+    assert service.admin.execute("SELECT seconds FROM model_usage").fetchall() == [(12.5,)]
+
+
+def test_the_day_leaves_out_what_the_operator_asked(service: Service) -> None:
+    operator, member = uuid4(), uuid4()
+    for account in (operator, member):
+        service.admin.execute("INSERT INTO account VALUES (%s, '2020-01-01', 0, 0)", (account,))
+    service.admin.execute("INSERT INTO operator (account_id) VALUES (%s)", (operator,))
+    # 분석이 되면 뒤의 요청은 앞의 결과를 쓰므로 둘 다 실패시킨다.
+    service.verifier.model_failed = service.verifier.model_limited = True
+    for account in (operator, member):
+        number = service.add(with_model=True, account=account)
+        service.worker.run_one("CODE")
+        service.worker.run_one("MODEL")
+        assert service.row(number)["state"] == "DONE"
+    counts = service.admin.execute("SELECT name, count FROM daily_count").fetchall()
+    assert sorted(counts) == [("AI_FAILED", 1), ("VERIFY_DONE", 1)]
+
+
 def test_an_example_is_verified_without_a_request(service: Service) -> None:
     service.worker.prepare(RCEPT_NO)
     service.worker.prepare(RCEPT_NO)

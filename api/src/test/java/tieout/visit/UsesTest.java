@@ -82,6 +82,17 @@ class UsesTest {
     }
 
     @Test
+    void whatTheOperatorDoesIsLeftOutOfTheDailyCounts() {
+        jdbc.sql("INSERT INTO operator (account_id) VALUES (:id)").param("id", account).update();
+        assertThat(mine("/api/verifications", "{\"rceptNo\": \"20260310000001\", \"withModel\": true}")).hasStatus(202);
+        assertThat(mine("/api/uses", "{\"use\": \"EXCEL\"}")).hasStatus(204);
+        assertThat(daily()).isEmpty();
+        assertThat(jdbc.sql("SELECT step FROM visit_step").query(String.class).list()).isEmpty();
+        // 계정 화면의 수는 그대로 센다.
+        assertThat(own()).containsExactly(new Count("EXCEL", 1));
+    }
+
+    @Test
     void deletingTheAccountLeavesOnlyTheDailyCounts() {
         mine("/api/uses", "{\"use\": \"MATRIX\"}").exchange();
         assertThat(mvc.delete().uri("/api/account").with(csrf())
