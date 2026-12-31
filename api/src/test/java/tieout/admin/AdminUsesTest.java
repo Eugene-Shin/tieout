@@ -62,6 +62,27 @@ class AdminUsesTest {
     }
 
     @Test
+    void theFunnelTellsPeopleOfOneBrowserApart() {
+        UUID one = AdminBrowser.account(jdbc);
+        UUID other = AdminBrowser.account(jdbc);
+        jdbc.sql("""
+                INSERT INTO visit (at, address, browser, screen, is_phone, signed_in, account_id) VALUES
+                    (now(), '203.0.113.1', 'a', '/', false, false, NULL),
+                    (now() + interval '1 second', '203.0.113.1', 'a', '/', false, true, :one),
+                    (now() + interval '2 seconds', '203.0.113.1', 'a', '/', false, true, :other),
+                    (now(), '203.0.113.2', 'b', '/', true, true, :other)
+                """).param("one", one).param("other", other).update();
+        jdbc.sql("""
+                INSERT INTO visit_step (address, browser, step, account_id) VALUES
+                    ('203.0.113.1', 'a', 'VERIFY', NULL), ('203.0.113.1', 'a', 'VERIFY', :one),
+                    ('203.0.113.1', 'a', 'AI', :other), ('203.0.113.2', 'b', 'AI', :other)
+                """).param("one", one).param("other", other).update();
+        assertThat(operator.get("/uses?days=1")).bodyJson().isLenientlyEqualTo("""
+                {"funnel": {"visitors": 3, "verified": 1, "signedIn": 3, "analyzed": 2}}
+                """);
+    }
+
+    @Test
     void theTimeOfAnAnalysisIsTheMedian() {
         jdbc.sql("""
                 INSERT INTO request (id, rcept_no, with_model, state, model_used, created_at, finished_at)

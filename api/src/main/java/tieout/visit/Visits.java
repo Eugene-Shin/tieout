@@ -65,16 +65,18 @@ class Visits {
                 .update();
     }
 
-    /** 방문이 이어진 일. 비율만 세므로 계정과 시각 없이 날까지만 적는다. */
-    void addStep(String address, String browser, String step) {
+    /** 방문이 이어진 일. 비율만 세므로 시각 없이 날까지만 적는다. */
+    void addStep(String address, String browser, UUID account, String step) {
         if (isPerson(browser)) {
             jdbc.sql("""
-                    INSERT INTO visit_step
-                    VALUES (date_trunc('day', now(), 'Asia/Seoul'), CAST(:address AS inet), :browser, :step)
+                    INSERT INTO visit_step (at, address, browser, step, account_id)
+                    VALUES (date_trunc('day', now(), 'Asia/Seoul'), CAST(:address AS inet), :browser, :step,
+                            CAST(:account AS uuid))
                     """)
                     .param("address", address)
                     .param("browser", hash(browser))
                     .param("step", step)
+                    .param("account", account)
                     .update();
         }
     }
