@@ -85,6 +85,8 @@ describe("일치와 검증 불가 목록", () => {
     expect(relatedText(note)).toContain("XBRL 금액 대사 일치(당기말, 전기말)");
     expect(relatedText({ ...note, related: [{ rule: "audited-statement-amount", verdict: "오류", periods: ["당기말(2025.12.31)"] }] })).toEqual(["감사보고서 금액 대사 오류(당기말)"]);
     // 적어 두지 않은 사유는 그대로 보인다.
+    const tagged = { ...note, account: "지배기업 소유주지분 기말 잔액", reason: "재무상태표에서 같은 금액을 회사 자체 항목(지배기업주주지분)으로 태깅함" };
+    expect(adviceOf(tagged).check).toBe('"지배기업주주지분"이 지배기업 소유주지분에 해당하는지 확인해 주세요.');
     expect(adviceOf({ ...note, reason: "모르는 사유" }).why).toBe("모르는 사유.");
     expect(items.filter((one) => one.verdict === "검증 불가").every((one) => !adviceOf(one).why.startsWith(one.reason))).toBe(true);
   });
