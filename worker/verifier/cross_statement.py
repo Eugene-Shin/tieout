@@ -20,7 +20,11 @@ from worker.verifier.calculation import (
 )
 from worker.verifier.finding import Cause, Evidence, Finding, Recalculation, Verdict
 from worker.verifier.interval import sum_intervals, total
+from worker.verifier.note_amount import usable
 from worker.verifier.rule import CompareAt, Link, Rule, StatementItem
+
+_UNTAGGED = "이 항목으로 태깅한 금액이 없음"
+_STANDARD = ("ifrs-full_", "dart_")
 
 type _Facts = dict[FactKey, list[Fact]]
 
@@ -92,12 +96,22 @@ def _verify_binding(
         found = _not_verifiable(rule, link, scope, period, OFF_BALANCE_SHEET)
         return replace(found, evidence=(_evidence(report, left),) if left else ())
     if left is None:
-        reason = f"{link.left.statement}에 값이 없음"
+        reason = f"{link.left.statement}에 {_UNTAGGED}"
         return _not_verifiable(rule, link, scope, period, reason, (link.left.concept,))
     if right is None:
-        reason = f"{_right_name(link)}에 {right_period} 값이 없음"
-        found = _not_verifiable(rule, link, scope, period, reason, (link.right.concept,))
-        return replace(found, evidence=(_evidence(report, left),))
+        reason = f"{_right_name(link)}에 {right_period} 금액이 없음"
+        missing: tuple[str, ...] = (link.right.concept,)
+        own: Amount | None = None
+        if link.right_at is CompareAt.SAME:
+            reason = f"{link.right.statement}에 {_UNTAGGED}"
+            own = _company_item(report, link.right.statement, scope, right_facts, left, unit)
+        if own:
+            name = report.label(own.fact.concept)
+            reason = f"{link.right.statement}에서 같은 금액을 회사 자체 항목({name})으로 태깅함"
+            missing = ()
+        found = _not_verifiable(rule, link, scope, period, reason, missing)
+        # 금액이 없는 것으로 보이지 않게 찾은 금액과 위치를 남긴다.
+        return replace(found, evidence=tuple(_evidence(report, a) for a in (left, own) if a))
 
     verdict, reason, cause = _judge(rule, left, right)
     explained: tuple[Amount, ...] = ()
@@ -136,6 +150,31 @@ def _verify_binding(
         evidence=tuple(_evidence(report, amount) for amount in (left, right, *explained)),
         cause=cause,
     )
+
+
+def _company_item(
+    report: XbrlReport, statement: str, scope: Scope, facts: _Facts, amount: Amount, unit: str
+) -> Amount | None:
+    """같은 재무제표에 금액이 같은 회사 자체 항목이 하나뿐이면 그 금액. 없으면 None.
+
+    금액이 같아도 같은 항목이라는 근거는 아니라, 비교하지 않고 사유에만 적는다.
+    """
+    shown = {
+        concept
+        for relation in report.relations
+        if relation.scope is scope and statement in relation.role_name
+        for concept in (relation.total, *(item.concept for item in relation.items))
+        if not concept.startswith(_STANDARD)
+    }
+    period = amount.fact.context.period
+    same = [
+        found
+        for concept in sorted(shown)
+        if (found := usable(facts.get((concept, period, unit), ())))
+        and found.value
+        and found.interval.overlaps(amount.interval)
+    ]
+    return same[0] if len(same) == 1 else None
 
 
 def _right_period(link: Link, period: Period, body: _Facts) -> Period:

@@ -3,7 +3,15 @@ from pathlib import Path
 
 import pytest
 
-from tests.xbrl_builder import ROOT, SEPARATE, FactSpec, ReportSpec, build, load_case
+from tests.xbrl_builder import (
+    ROOT,
+    SEPARATE,
+    FactSpec,
+    RelationSpec,
+    ReportSpec,
+    build,
+    load_case,
+)
 from worker.parsing.model import Scope
 from worker.parsing.xbrl import load_report
 from worker.verifier.cross_statement import verify_links
@@ -103,6 +111,41 @@ def test_missing_counterpart_is_reported(tmp_path: Path) -> None:
     assert [e.concept for e in finding.evidence] == [CLOSING_CASH]
     assert [e.value for e in finding.evidence] == [1_000_000]
     assert "재무상태표" in finding.reason
+
+
+@pytest.mark.parametrize(
+    ("amount", "reason"),
+    [
+        ("85000000", "재무상태표에서 같은 금액을 회사 자체 항목(지배기업주주지분)으로 태깅함"),
+        ("80000000", "재무상태표에 이 항목으로 태깅한 금액이 없음"),
+    ],
+)
+def test_amount_tagged_with_a_company_item_is_not_called_absent(
+    tmp_path: Path, amount: str, reason: str
+) -> None:
+    owners = "ifrs-full_EquityAttributableToOwnersOfParentMember"
+    own, note = "entity00000001_Owners", "entity00000001_Note"
+    facts = []
+    for period in ("2024-12-31", "2025-12-31"):
+        facts += [
+            FactSpec(EQUITY, "85000000", component=owners, period=period),
+            FactSpec(EQUITY, "90000000", period=period),
+            FactSpec(own, amount, period=period),
+            # 재무상태표에 없는 항목은 금액이 같아도 적지 않는다.
+            FactSpec(note, "85000000", period=period),
+        ]
+    labels = {own: "지배기업주주지분", note: "주석 금액"}
+    spec = ReportSpec(facts, [RelationSpec(EQUITY, {own: "1"})], labels=labels)
+    report = load_report(build(tmp_path / "r.zip", spec))
+    found = [
+        f for f in verify_links(report, COMPONENTS) if f.period and "지배기업" in f.total_label
+    ]
+    # 기간마다 사유가 같아야 화면에서 한 줄로 묶을 수 있다.
+    assert [(f.verdict, f.reason) for f in found] == [(Verdict.NOT_VERIFIABLE, reason)] * 2
+    # 찾은 금액은 결과에 남기고, 그때는 공시에 없는 항목이라고 하지 않는다.
+    is_found = amount == "85000000"
+    assert [[e.value for e in f.evidence] for f in found] == [[85_000_000] * (1 + is_found)] * 2
+    assert [bool(f.missing) for f in found] == [not is_found] * 2
 
 
 def test_nil_counts_as_missing(tmp_path: Path) -> None:
