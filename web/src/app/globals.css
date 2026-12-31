@@ -85,9 +85,9 @@ h1, .ai-guide-title { font-family: var(--title); font-weight: 700; }
 .chip { padding: 1px 7px; border: 1px solid #9da8ab; color: var(--muted); font-size: 13px; white-space: nowrap; }
 
 /* AI 분석 안내 */
-.ai-guide { position: relative; display: grid; grid-template: auto 1fr / minmax(0, 1fr) 336px; gap: 16px 24px; margin-bottom: 26px; padding: 20px 48px 20px 20px; border: 1px solid var(--ink); background: var(--paper); word-break: keep-all; }
-.ai-guide-title { font-size: 23px; letter-spacing: -.035em; line-height: 1.28; text-wrap: balance; }
-.ai-guide-example { grid-column: 2; grid-row: 1 / 3; align-self: center; font-size: 14px; }
+.ai-guide { position: relative; display: grid; grid-template: 1fr auto auto 1fr / minmax(0, 1fr) 336px; column-gap: 24px; margin-bottom: 26px; padding: 20px 48px 20px 20px; border: 1px solid var(--ink); background: var(--paper); word-break: keep-all; }
+.ai-guide-title { grid-row: 2; font-size: 23px; letter-spacing: -.035em; line-height: 1.28; text-align: center; text-wrap: balance; }
+.ai-guide-example { grid-column: 2; grid-row: 1 / -1; align-self: center; font-size: 14px; }
 .ai-guide-example p { display: flex; align-items: center; justify-content: space-between; }
 .ai-guide-example .ai-guide-unit { color: var(--muted); font-size: 12px; }
 .ai-guide-pair { position: relative; padding-left: 18px; }
@@ -103,7 +103,7 @@ h1, .ai-guide-title { font-family: var(--title); font-weight: 700; }
 .ai-guide-line p { flex: 1 1 0; min-width: 280px; }
 .ai-guide-line b { display: block; font-size: 18px; }
 .ai-guide-go { position: relative; overflow: hidden; align-self: end; justify-self: start; padding: 0 18px; border: 0; background: var(--ai); color: #fff; font-size: 16px; font-weight: 750; letter-spacing: -.03em; line-height: 46px; text-align: center; text-decoration: none; white-space: nowrap; }
-.ai-guide .ai-guide-go { place-self: center; }
+.ai-guide .ai-guide-go { grid-row: 3; justify-self: center; margin-top: 14px; }
 .ai-guide-line .ai-guide-go { align-self: center; }
 .ai-guide-go::after { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 45%; background: linear-gradient(100deg, #fff0, #fff6, #fff0); transform: translateX(-110%); animation: shine 1s .7s ease-out; pointer-events: none; }
 .ai-guide-go:hover::after { animation: shine-again .7s ease-out; }
@@ -120,8 +120,9 @@ h1, .ai-guide-title { font-family: var(--title); font-weight: 700; }
   .ai-guide, .ai-guide-line { display: flex; flex-direction: column; align-items: stretch; gap: 12px; padding: 16px; }
   .ai-guide { margin-bottom: 22px; }
   .ai-guide-title, .ai-guide-line p { padding-right: 30px; }
+  .ai-guide-title { text-align: left; }
   .ai-guide-line p { flex: none; min-width: 0; }
-  .ai-guide .ai-guide-go, .ai-guide-line .ai-guide-go { align-self: stretch; }
+  .ai-guide .ai-guide-go, .ai-guide-line .ai-guide-go { align-self: stretch; margin-top: 0; }
 }
 @media (max-width: 370px) { .ai-guide-example { font-size: 13px; } }
 
