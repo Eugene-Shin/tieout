@@ -166,7 +166,10 @@ test("AI 분석이 끝나지 못하면 코드 검증 결과와 이유를 보이�
 test("AI가 이어서 일치한 계정과목에 AI 매칭이라고 적는다", async ({ page, api }) => {
   const [first, ...rest] = RESULT.matrix.rows;
   const cells = { ...first!.cells, audited: { verdict: "일치", issue: null, linked: true } };
-  const matched = [{ rule: "audited-statement-amount", account: "현금및현금성자산", statement: "재무상태표", scope: "연결", target: "현금 및 현금성자산과 단기예금" }];
+  const matched = [{ rule: "audited-statement-amount", account: "현금및현금성자산", statement: "재무상태표", scope: "연결", target: "현금 및 현금성자산과 단기예금", path: ["감사보고서", "현금 및 현금성자산과 단기예금"], periods: [
+    { period: "2025-12-31", reported: "18420000000", computed: "18420000000", difference: "0" },
+    { period: "2024-12-31", reported: "15237000000", computed: "15236999500", difference: "500" },
+  ] }];
   api
     .on(`GET ${FILING}`, () => verification())
     .on(`GET ${FILING}/result`, () => ({ ...RESULT, matched, matrix: { ...RESULT.matrix, rows: [{ ...first, cells }, ...rest] } }));
@@ -176,7 +179,82 @@ test("AI가 이어서 일치한 계정과목에 AI 매칭이라고 적는다", a
   await page.getByRole("tab", { name: "대조표" }).or(page.getByRole("button", { name: "대조표" })).first().click();
   await expect(page.getByRole("row", { name: /^현금및현금성자산/ })).toContainText("AI 매칭");
   await expect(page.getByRole("heading", { name: "AI가 찾은 일치 항목 1" })).toBeVisible();
-  await expect(page.getByText("현금 및 현금성자산과 단기예금")).toBeVisible();
+  await expect(page.getByText("감사보고서 > 현금 및 현금성자산과 단기예금")).toBeVisible();
+  await expect(page.locator(".matched").getByText("18,420,000,000원")).toHaveCount(2);
+  await expect(page.locator(".matched")).toContainText("15,236,999,500원");
+  await expect(page.locator(".matched")).toContainText("일치, 단수차이 500원");
+  await expect(page.locator(".matched-sheet").getByRole("link", { name: "DART에서 원문 보기" })).toHaveAttribute("href", /rcpNo=20260318000001/);
+});
+
+test("대조표의 필터에 드는 칸만 강조하고 누를 수 있다", async ({ page, isMobile }) => {
+  await page.goto("/example?tab=matrix");
+  const table = page.locator(".matrix");
+  const pressable = table.locator("a:visible, button:visible");
+  const vivid = table.locator(".cell:not(.faint):visible");
+  const count = (isWanted: (cell: { verdict: string; issue: number | null }) => boolean) =>
+    RESULT.matrix.rows
+      .filter((row) => row.scope === "연결")
+      .flatMap((row) => [...Object.values(row.cells), ...(isMobile ? [] : Object.values(row.before.cells))])
+      .filter(isWanted).length;
+  await expect(pressable).toHaveCount(count(() => true));
+
+  const groupOf = (id: number | null) => RESULT.issues.find((issue) => issue.id === id)?.group;
+  for (const [name, isWanted] of [
+    ["금액 불일치", (cell) => groupOf(cell.issue) === "금액 의심"],
+    ["차이 사유 확인", (cell) => groupOf(cell.issue) === "확인 필요"],
+    ["검증 불가", (cell) => cell.verdict === "검증 불가"],
+  ] as [string, (cell: { verdict: string; issue: number | null }) => boolean][]) {
+    await page.getByRole("button", { name, exact: true }).click();
+    expect(count(isWanted)).toBeGreaterThan(0);
+    await expect(pressable).toHaveCount(count(isWanted));
+    await expect(vivid).toHaveCount(count(isWanted));
+  }
+  await expect(vivid.first()).toHaveText(/검증 불가/);
+  await table.getByRole("button", { name: "무형자산, 주석, 검증 불가" }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+});
+
+test("대조표에서 연결과 별도를 바꿔 본다", async ({ page }) => {
+  await page.goto("/example?tab=matrix");
+  await expect(page.getByRole("button", { name: "연결 지적 6건" })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "별도 지적 1건" }).click();
+  await expect(page.getByText("별도, 당기말(2025.12.31)")).toBeVisible();
+  await page.getByRole("link", { name: "판매비와관리비, 오류" }).click();
+  await expect(page).toHaveURL(/issue=2/);
+});
+
+test("고른 필터의 지적이 별도의 전기에만 있으면 그쪽을 보인다", async ({ page, api, isMobile }) => {
+  const { matrix } = RESULT;
+  // "차이 사유 확인"은 별도의 전기에만 두고, 표에 없는 지적을 하나 만든다.
+  const rows = matrix.rows
+    .filter((row) => !["현금및현금성자산", "기타유동자산"].includes(row.account))
+    .map((row) => (row.scope === "별도" && row.account === "재고자산" ? { ...row, before: { ...row.before, cells: { xbrl: { verdict: "검토 필요", issue: 7, issues: [7], others: 0 } } } } : row));
+  api
+    .on(`GET ${FILING}`, () => verification())
+    .on(`GET ${FILING}/result`, () => ({ ...RESULT, matrix: { ...matrix, rows } }));
+  await page.goto("/filings/20260318000001?tab=matrix");
+  await expect(page.getByText("이 표에 표시되지 않은 지적사항 1건")).toBeVisible();
+  await page.getByRole("button", { name: "차이 사유 확인", exact: true }).click();
+  await expect(page.locator(".cell:not(.faint):visible")).toHaveCount(1);
+  await expect(page.getByRole("link", { name: "재고자산, 전기, 검토 필요" })).toBeVisible();
+  if (isMobile) await expect(page.getByRole("button", { name: /^전기 지적/ })).toHaveAttribute("aria-pressed", "true");
+  // 그 필터에 드는 칸이 없는 쪽으로 바꾸면 전체를 보인다.
+  await page.getByRole("button", { name: /^연결 지적/ }).click();
+  await expect(page.getByRole("button", { name: "전체", exact: true })).toHaveAttribute("aria-pressed", "true");
+});
+
+test("예전에 저장한 결과의 대조표도 연다", async ({ page, api }) => {
+  const { matrix } = RESULT;
+  const rows = matrix.rows
+    .filter((row) => row.scope === "연결")
+    .map(({ account, amount, cells }) => ({ account, amount, cells: Object.fromEntries(Object.entries(cells).map(([key, { verdict, issue, others }]) => [key, { verdict, issue, others }])) }));
+  api
+    .on(`GET ${FILING}`, () => verification())
+    .on(`GET ${FILING}/result`, () => ({ ...RESULT, matrix: { ...matrix, rows } }));
+  await page.goto("/filings/20260318000001?tab=matrix");
+  await expect(page.getByRole("link", { name: "이익잉여금, 오류" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /지적 \d+건/ })).toHaveCount(0);
+  await expect(page.getByText("이 표에 표시되지 않은 지적사항 1건")).toBeVisible();
 });
 
 test("이상한 판정을 알린다", async ({ page, api }) => {

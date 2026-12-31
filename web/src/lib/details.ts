@@ -1,7 +1,7 @@
 import { commonUnit, formatAmount, withoutSign } from "./amount";
 import type { DetailItem, Line } from "./result";
 import { ruleText } from "./rules";
-import { documentName, periodText, ratioLabel } from "./view";
+import { documentName, periodText, ratioLabel, withoutCode } from "./view";
 
 /** 일치했거나 검증하지 못한 비교 하나를 화면의 글로 바꾼다. 판정과 금액은 옮기기만 한다. */
 export interface ItemView {
@@ -42,12 +42,11 @@ export function describeItem(item: DetailItem): ItemView {
     rows.push({ label: item.noteTable ? "주석 세부 합계" : second, name: "", value, place: "계산", file: "", marked: true });
   }
   const notes = [];
-  if (item.noteTable) notes.push(item.noteTable);
-  if (item.link) notes.push(`AI가 이은 이름: ${item.link}`);
+  if (item.noteTable) notes.push(withoutCode(item.noteTable));
+  if (item.link) notes.push(`AI가 연결한 이름: ${item.link}`);
   if (item.difference && item.difference !== "0" && item.tolerance) {
-    const size = isRatio ? "%p" : unit.name;
-    const text = (value: string) => formatAmount(withoutSign(value), isRatio ? undefined : unit);
-    notes.push(`차이 ${text(item.difference)}${size}, 허용하는 단수차이 ±${text(item.tolerance)}${size}`);
+    const size = isRatio ? "%p" : "원";
+    notes.push(`차이 ${formatAmount(withoutSign(item.difference))}${size}, 단수차이 ±${formatAmount(item.tolerance)}${size} 허용`);
   }
   return { heading: isRatio ? "항목" : "자료", unit: isRatio ? "원, %" : unit.name, rows, expression: null, notes };
 }
@@ -62,7 +61,7 @@ function describeUnverified(item: DetailItem): ItemView {
     heading: "기간",
     unit: unit.name,
     rows: amounts.map((amount) => ({
-      label: periodText(amount.period),
+      label: amount.periodName ?? periodText(amount.period),
       name: "",
       value: formatAmount(amount.value, unit),
       place: placeOf(amount),
@@ -74,16 +73,23 @@ function describeUnverified(item: DetailItem): ItemView {
   };
 }
 
-/** 예: "공시 본문 8,347행" */
-export function placeOf({ file, line }: { file: string; line: number }): string {
-  return `${documentName(file)} ${line.toLocaleString("en-US")}행`;
+/** 예: "사업보고서 8,347행" */
+export function placeOf({ file, line, source }: { file: string; line: number; source?: string }): string {
+  return `${source ?? documentName(file)} ${line.toLocaleString("en-US")}행`;
 }
 
-/** 어느 표의 어느 기간인지. 예: "연결 재무상태표, 2025년 말" */
+/** 역할 번호와 겹치는 범위를 뺀 표의 이름. 예: "재무상태표, 유동/비유동법" */
+export function statementName(statement: string): string {
+  return withoutCode(statement).replace(/ - (연결|별도)$/, "");
+}
+
+export const itemPeriod = (item: DetailItem) => item.periodName ?? periodText(item.period ?? null);
+
+/** 어느 표의 어느 기간인지. 예: "연결 재무상태표, 당기말(2025.12.31)" */
 export function itemPlace(item: DetailItem): string {
-  const statement = item.statement.replace(/^\[[^\]]*\]\s*/, "").replace(/ - (연결|별도)$/, "");
+  const statement = statementName(item.statement);
   const scope = item.scope && !statement.startsWith(item.scope) ? `${item.scope} ` : "";
-  return [scope + statement, periodText(item.period ?? null)].filter(Boolean).join(", ");
+  return [scope + statement, itemPeriod(item)].filter(Boolean).join(", ");
 }
 
 /** 목록의 한 줄에 보일 금액. */

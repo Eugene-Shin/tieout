@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { ApiError, call } from "./api";
+import { presentDetails } from "./present";
 import type { Details, Result } from "./result";
 import { useGet } from "./useGet";
 
@@ -30,7 +31,8 @@ export function useDetails(result: Result, path: string | undefined, shown: bool
   const key = result.detailsKey;
   const own = result.details;
   const has = Boolean(key && (own ?? path));
-  const { data, error, reload } = useGet<Details>(has && !own && (wanted || shown) ? path! : null);
+  const { data: read, error, reload } = useGet<Details>(has && !own && (wanted || shown) ? path! : null);
+  const data = useMemo(() => read && presentDetails(read, result), [read, result]);
   const isSame = data?.key === key;
   return {
     has,
@@ -40,9 +42,9 @@ export function useDetails(result: Result, path: string | undefined, shown: bool
     retry: reload,
     load: async () => {
       if (!has || own) return own;
-      const read = isSame && data ? data : await call<Details>(path!);
-      if (read.key !== key) throw new ApiError(CHANGED, 409);
-      return read;
+      const all = isSame && data ? data : presentDetails(await call<Details>(path!), result);
+      if (all.key !== key) throw new ApiError(CHANGED, 409);
+      return all;
     },
   };
 }

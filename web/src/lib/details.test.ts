@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import sample from "@/lib/sample.json";
 import { byRule, describeItem, itemPlace, latestAmount, matches } from "./details";
+import { present } from "./present";
 import type { DetailItem, Result } from "./result";
 import { resultWorkbook } from "./workbook";
 
-const { details, counts, matrix } = sample as Result;
+const result = present(sample as Result);
+const { details, counts, matrix } = result;
 const items = details!.items;
 const item = (rule: string, account: string) => items.find((found) => found.rule === rule && found.account === account)!;
 
@@ -13,7 +15,7 @@ describe("일치와 검증 불가 목록", () => {
     const view = describeItem(item("audited-statement-amount", "현금및현금성자산"));
     expect(view.unit).toBe("백만원");
     expect(view.rows.map((row) => [row.label, row.value, row.place])).toEqual([
-      ["사업보고서", "18,420", "공시 본문 1,800행"],
+      ["사업보고서", "18,420", "사업보고서 1,800행"],
       ["감사보고서", "18,420", "연결감사보고서 303행"],
     ]);
     expect(view.notes).toEqual([]);
@@ -31,7 +33,7 @@ describe("일치와 검증 불가 목록", () => {
 
   it("허용한 단수차이가 있으면 적는다", () => {
     const rounded = { ...item("note-amount", "매출채권"), reported: "1234567", computed: "1235000", difference: "-433", tolerance: "500.5" };
-    expect(describeItem(rounded).notes).toEqual(["차이 433원, 허용하는 단수차이 ±500.5원"]);
+    expect(describeItem(rounded).notes).toEqual(["차이 433원, 단수차이 ±500.5원 허용"]);
   });
 
   it("비율은 나눈 금액과 구한 비율을 보인다", () => {
@@ -45,7 +47,7 @@ describe("일치와 검증 불가 목록", () => {
 
   it("검증하지 못한 항목은 재무제표의 금액과 없는 항목을 보인다", () => {
     const found = items.find((one) => one.missing)!;
-    expect(describeItem(found).rows[0]).toMatchObject({ label: "2023년 말", value: "14,312", place: "XBRL 1,272행" });
+    expect(describeItem(found).rows[0]).toMatchObject({ label: "전전기말(2023.12.31)", value: "14,312", place: "XBRL 1,272행" });
     expect(describeItem(found).notes).toEqual(["공시에 없는 항목: 기말현금및현금성자산"]);
     const unknown = item("xbrl-calculation-linkbase", "기타수익");
     expect(latestAmount(unknown)).toBeNull();
@@ -53,7 +55,7 @@ describe("일치와 검증 불가 목록", () => {
   });
 
   it("표의 이름에서 역할 번호와 겹치는 범위를 뺀다", () => {
-    expect(itemPlace({ ...items[0]!, statement: "[D210000] 재무상태표, 유동/비유동법 - 연결" })).toBe("연결 재무상태표, 유동/비유동법, 2025년 말");
+    expect(itemPlace({ ...items[0]!, statement: "[D210000] 재무상태표, 유동/비유동법 - 연결" })).toBe("연결 재무상태표, 유동/비유동법, 당기말(2025.12.31)");
   });
 
   it("띄어쓰기와 관계없이 계정과목을 찾고 규칙별로 묶는다", () => {
@@ -70,11 +72,17 @@ describe("일치와 검증 불가 목록", () => {
   });
 
   it("엑셀에 모두 한 줄씩 적는다", () => {
-    const sheets = resultWorkbook(sample as Result, { company: "", rceptNo: null, rules: [], details });
+    const sheets = resultWorkbook(result, { company: "", rceptNo: null, rules: [], details });
     expect(sheets.map((sheet) => sheet.name)).toEqual(["요약", "지적사항", "일치", "검증 불가"]);
     expect(sheets[2]!.rows).toHaveLength(counts.consistent + 1);
     expect(sheets[3]!.rows).toHaveLength(counts.unverifiable + 1);
-    expect(sheets[2]!.rows[1]!.slice(0, 6)).toEqual(["XBRL 금액 대사", "현금및현금성자산", "연결 XBRL과 재무상태표, 2025년 말", "XBRL", { number: "18420000000" }, "XBRL 302행"]);
-    expect(sheets[3]!.rows[1]!.slice(2, 7)).toEqual(["현금및현금성자산", "연결 본문과 주석", "2025년 말", { number: "18420000000" }, "XBRL 302행"]);
+    expect(sheets[2]!.rows[1]!.slice(0, 8)).toEqual([
+      "XBRL 금액 대사", "현금및현금성자산", "연결", "XBRL과 재무상태표", "당기말(2025.12.31)", "XBRL", { number: "18420000000" }, "XBRL 302행",
+    ]);
+    expect(sheets[3]!.rows[1]!.slice(2, 8)).toEqual([
+      "현금및현금성자산", "연결", "재무제표 본문과 주석", "당기말(2025.12.31)", { number: "18420000000" }, "XBRL 302행",
+    ]);
+    // 열의 수와 너비의 수가 다르면 필터가 어긋난다.
+    for (const sheet of sheets) expect(new Set(sheet.rows.map((row) => row.length))).toEqual(new Set([sheet.widths.length]));
   });
 });

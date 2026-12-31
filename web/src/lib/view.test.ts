@@ -1,20 +1,57 @@
 import { describe, expect, it } from "vitest";
 import sample from "@/lib/sample.json";
+import { plainText, present } from "./present";
 import type { Comparison, Issue, Line, Result } from "./result";
 import { barTicks, causeOf, describeIssue, documentName, groupIssues, modelProgress, periodText, summary, unmatchedOf, unusedRules } from "./view";
 
-const result = sample as Result;
+const result = present(sample as Result);
 const issue = (id: number): Issue => result.issues[id - 1]!;
 
 describe("기간", () => {
+  const year = { report: "사업보고서", period: "2025-01-01~2025-12-31" };
+  const march = { report: "사업보고서", period: "2024-04-01~2025-03-31" };
+  const february = { report: "사업보고서", period: "2024-03-01~2025-02-28" };
+  const half = { report: "반기보고서", period: "2025-01-01~2025-06-30" };
   it.each([
-    ["2025-01-01~2025-12-31", "2025년"],
-    ["2025-12-31", "2025년 말"],
-    ["2025-01-01~2025-06-30", "2025. 1. 1. ~ 6. 30."],
-    ["2024-10-01~2025-03-31", "2024. 10. 1. ~ 2025. 3. 31."],
-    ["2025-06-30", "2025. 6. 30."],
-    [null, ""],
-  ])("%s", (period, text) => expect(periodText(period)).toBe(text));
+    ["2025-01-01~2025-12-31", year, "당기(2025년)"],
+    ["2024-01-01~2024-12-31", year, "전기(2024년)"],
+    ["2025-12-31", year, "당기말(2025.12.31)"],
+    ["2023-12-31", year, "전전기말(2023.12.31)"],
+    ["2022-12-31", year, "2022.12.31"],
+    ["2025-10-01~2025-12-31", year, "2025.10.1~2025.12.31"],
+    ["2023-04-01~2024-03-31", march, "전기(2023.4.1~2024.3.31)"],
+    ["2024-02-29", february, "전기말(2024.2.29)"],
+    ["2025-06-30", half, "당반기말(2025.6.30)"],
+    ["2024-12-31", half, "전기말(2024.12.31)"],
+    ["2024-01-01~2024-06-30", half, "전반기(2024.1.1~2024.6.30)"],
+    ["2025-04-01~2025-06-30", half, "2025.4.1~2025.6.30"],
+    ["2025-12-31", undefined, "2025.12.31"],
+    [null, year, ""],
+  ])("%s", (period, fiscal, text) => expect(periodText(period, fiscal)).toBe(text));
+});
+
+describe("쓰는 말", () => {
+  it("보고서 종류를 모르는 공시도 연다", () => {
+    expect(present({ ...(sample as Result), report: null }).issues).toHaveLength(sample.issues.length);
+  });
+
+  const fiscal = { report: "사업보고서", period: "2025-01-01~2025-12-31" };
+  it.each([
+    ["두 금액의 차이가 허용 오차를 넘음", "두 금액의 차이가 단수차이 허용 범위를 넘음"],
+    ["모델이 이은 항목. 본문 금액과 다름", "AI가 연결한 항목. 재무제표 본문 금액과 다름"],
+    ["공시 본문에서도 두 금액이 다름", "사업보고서에서도 두 금액이 다름"],
+    ["공시 본문이 없어 주석을 읽지 않음", "사업보고서가 없어 주석을 읽지 않음"],
+    ["본문 재무제표의 단위가 감사보고서와 달라 비교하지 않음", "사업보고서 재무제표의 단위가 감사보고서와 달라 비교하지 않음"],
+    ["재무상태표에 2023-12-31 값이 없음", "재무상태표에 전전기말(2023.12.31) 값이 없음"],
+    ["ifrs-full_EquityAttributableToOwnersOfParent: 정밀도가 없음", "지배기업 소유주지분: 정밀도가 없음"],
+    ["entity00127255_udf_BS_2025: 정밀도가 없음", "한글 이름이 없는 항목: 정밀도가 없음"],
+    ["보고서와 감사보고서의 손익계산서 - 별도", "사업보고서와 감사보고서의 손익계산서 - 별도"],
+    ["[D210000] 재무상태표", "재무상태표"],
+  ])("%s", (text, plain) => expect(plainText(text, fiscal)).toBe(plain));
+
+  it("반기보고서는 사업보고서라고 적지 않는다", () => {
+    expect(plainText("공시 본문과 대조하지 않음", { report: "반기보고서", period: null })).toBe("반기보고서와 대조하지 않음");
+  });
 });
 
 describe("결과 요약", () => {
@@ -58,6 +95,7 @@ describe("지적 하나", () => {
     const compared = (period: string, verdict: Comparison["verdict"], noteTable: string, donation: string): Comparison => ({
       ...issue(1).periods[0]!,
       period,
+      periodName: periodText(period, { report: "", period: null }),
       verdict,
       noteTable,
       reported: "900",
@@ -83,7 +121,7 @@ describe("지적 하나", () => {
       link: null,
     };
     const view = describeIssue(breakdown);
-    expect(view.where).toBe(`별도, 2024년, ${table}`);
+    expect(view.where).toBe("별도, 2024년, 주석: 기타손실");
     expect(view.steps.map((s) => [s.label, s.value, s.sign])).toEqual([
       ["기부금", "300", ""],
       ["잡손실", "650", "+"],
@@ -92,7 +130,7 @@ describe("지적 하나", () => {
     ]);
     expect(view.documents[0]!.columns).toEqual(["2024년", "2025년"]);
     expect(view.documents[0]!.rows.map((r) => [r.label, r.values, r.marked])).toContainEqual(["기부금", ["300", "301"], false]);
-    expect(view.log).toContainEqual(["다른 기간", `2025년 ${table} 일치 2건, 2025년 주석 [D871100] 비용 일치`]);
+    expect(view.log).toContainEqual(["다른 기간", "2025년 주석: 기타손실 일치 2건, 2025년 주석: 비용 일치"]);
     expect(view.matching.text).not.toContain("같은 계정명");
     const repeated = { ...breakdown.periods[0]!, lines: [line("기타손실", "900"), line("공시금액", "950")] };
     expect(describeIssue({ ...breakdown, periods: [repeated] }).steps.map((s) => s.label)).toEqual(["재무제표", "주석 공시금액"]);
@@ -130,7 +168,7 @@ describe("지적 하나", () => {
 
   it("공시 전 파일의 서류도 이름으로 구분한다", () => {
     const files = ["contents.xml", "감사보고서 contents.xml", "연결감사보고서 contents.xml", "20260310000001_00761.xml"];
-    expect(files.map(documentName)).toEqual(["공시 본문", "감사보고서", "연결감사보고서", "연결감사보고서"]);
+    expect(files.map((file) => documentName(file))).toEqual(["사업보고서", "감사보고서", "연결감사보고서", "연결감사보고서"]);
   });
 
   it("공시된 금액과 견준 금액을 같은 단위로 적는다", () => {
@@ -140,19 +178,19 @@ describe("지적 하나", () => {
       reported: "78,935",
       computed: "79,835",
       difference: "900",
-      tolerance: "1",
+      tolerance: "1,000,000원",
       unit: "백만원",
-      why: "두 금액의 차이가 허용 오차를 넘음",
-      where: "연결, 2025년 말",
+      why: "두 금액의 차이가 단수차이 허용 범위를 넘음",
+      where: "연결, 당기말(2025.12.31)",
     });
-    expect(view.documents.map((d) => d.name)).toEqual(["XBRL", "공시 본문"]);
-    expect(view.documents[0]!.columns).toEqual(["2025년 말", "2024년 말"]);
+    expect(view.documents.map((d) => d.name)).toEqual(["XBRL", "사업보고서"]);
+    expect(view.documents[0]!.columns).toEqual(["당기말(2025.12.31)", "전기말(2024.12.31)"]);
     expect(view.documents[0]!.rows[0]).toMatchObject({ label: "자본변동표 이익잉여금", values: ["78,935", "70,510"], marked: true });
   });
 
   it("읽은 줄이 많으면 줄이고, 그 서류에서 읽지 않은 기간은 뺀다", () => {
     const [xbrl, body] = describeIssue(issue(1)).documents;
-    expect(body!.columns).toEqual(["2025년 말"]);
+    expect(body!.columns).toEqual(["당기말(2025.12.31)"]);
     expect(xbrl!.lines).toBe("412, 1311행");
     expect(describeIssue(issue(2)).documents[0]!.lines).toBe("871, 879, 887, 895행 외 1곳");
   });
@@ -177,10 +215,46 @@ describe("지적 하나", () => {
     expect(describeIssue(note).sides).toEqual(["재무제표", "주석 12"]);
   });
 
+  it("같은 기간에 견준 다른 주석은 열이 아니라 줄로 나눈다", () => {
+    const [first] = issue(3).periods as [Comparison];
+    const [ours, theirs] = first.lines as [Line, Line];
+    const compared = (period: string, verdict: Comparison["verdict"], label: string, value: string): Comparison => ({
+      ...first, period, periodName: period, verdict, computed: value, lines: [ours, { ...theirs, label, value }],
+    });
+    const note: Issue = {
+      ...issue(3),
+      rule: "note-amount",
+      link: null,
+      periods: [
+        compared("2025-12-31", "검토 필요", "주석 32 기타채권 > 당기말", "1536000000"),
+        compared("2025-12-31", "일치", "주석 6 소계 > 당기말", "2636000000"),
+        compared("2025-12-31", "일치", "주석 9 소계 > 당기말", "2636000000"),
+        compared("2024-12-31", "일치", "주석 6 소계 > 전기말", "2339000000"),
+      ],
+    };
+    const view = describeIssue(note);
+    const table = view.documents.find((d) => d.rows.some((row) => row.label.startsWith("주석")))!;
+    expect(table.columns).toEqual(["2025-12-31", "2024-12-31"]);
+    expect(table.rows.filter((row) => row.label.startsWith("주석"))).toEqual([
+      { label: "주석 32 기타채권", values: ["1,536", ""], marked: true },
+      { label: "주석 6 소계", values: ["2,636", "2,339"], marked: false },
+      { label: "주석 9 소계", values: ["2,636", ""], marked: false },
+    ]);
+    expect(view.log).toContainEqual(["같은 기간", "주석 32와는 차이, 주석 6과는 일치, 주석 9와는 일치"]);
+    expect(view.log).toContainEqual(["다른 기간", "2024-12-31 주석 6 일치"]);
+  });
+
+  it("재무제표와 주석의 부호가 다르면 크기만 견준 것을 알린다", () => {
+    const [first] = issue(3).periods as [Comparison];
+    const opposite = { ...first, reported: "-376000000", computed: "376000000", difference: "0", lines: [] };
+    const log = describeIssue({ ...issue(3), rule: "note-amount", periods: [opposite] }).log;
+    expect(log).toContainEqual(["금액 비교(부호 제외)", "376 − 376 = 0"]);
+  });
+
   it("가장 최근의 어긋난 기간을 보인다", () => {
     const [now, before] = issue(4).periods as [Comparison, Comparison];
     const view = describeIssue({ ...issue(4), periods: [before, now] });
-    expect(view.where).toBe("연결, 2025년");
+    expect(view.where).toBe("연결, 당기(2025년)");
   });
 
   it("AI가 합칠 계정을 고르면 그 줄들을 보인다", () => {

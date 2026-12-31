@@ -1,6 +1,6 @@
 import type { Verification } from "./api";
 import { commonUnit, formatAmount, PERCENT, type Unit, withoutSign } from "./amount";
-import type { Cause, Column, Comparison, Group, Issue, Line, Result, Verdict } from "./result";
+import type { Cause, Column, Comparison, Group, Issue, Line, Matched, Result, Verdict } from "./result";
 import { family, ruleText } from "./rules";
 
 /** 결과 JSON을 화면의 글로 바꾼다. 판정과 금액은 옮기기만 하고 새로 계산하지 않는다. */
@@ -26,7 +26,7 @@ const CAUSE_NAME: Record<Cause, string> = {
   부호: "부호 반대",
   계산식: "계산식 오류",
   "이름·열": "계정 이름이나 열이 어긋남",
-  "XBRL 값": "XBRL 금액이 본문과 다름",
+  "XBRL 값": "XBRL 금액이 재무제표 본문과 다름",
   "범위·표시 차이": "포함한 계정이 다를 수 있음",
   기간: "유효기간 확인",
 };
@@ -98,19 +98,39 @@ export function unusedRules(result: Result): string[] {
 
 // ── 기간 ──────────────────────────────────────────────────
 
-function dayText(date: string, sinceYear?: string): string {
-  const [year = "", month, day] = date.split("-");
-  const rest = `${Number(month)}. ${Number(day)}.`;
-  return year === sinceYear ? rest : `${year}. ${rest}`;
+/** 이 공시의 보고서와 사업연도(분기·반기는 누적기간). 정보보호 공시에는 기간이 없다. */
+export type Fiscal = Pick<Result, "report" | "period">;
+
+const dayText = (date: string) => date.split("-").map(Number).join(".");
+const isMonthEnd = (date: string) => new Date(Date.parse(date) + 86_400_000).getUTCDate() === 1;
+
+/** 뒤의 날짜가 앞의 날짜보다 꼭 몇 해 앞인지. 아니면 null. */
+function yearsBefore(now: string, date: string): number | null {
+  const same = now.slice(4) === date.slice(4) || (now.slice(4, 7) === date.slice(4, 7) && isMonthEnd(now) && isMonthEnd(date));
+  return same ? Number(now.slice(0, 4)) - Number(date.slice(0, 4)) : null;
 }
 
-export function periodText(period: string | null): string {
+/** 예: "당기말(2025.12.31)", "전기(2024년)". 이 공시의 어느 기간인지 모르면 날짜만 적는다. */
+export function periodText(period: string | null, fiscal?: Fiscal): string {
   if (!period) return "";
   const [start = "", end] = period.split("~");
   const year = start.slice(0, 4);
-  if (!end) return start.endsWith("-12-31") ? `${year}년 말` : dayText(start);
-  if (start === `${year}-01-01` && end === `${year}-12-31`) return `${year}년`;
-  return `${dayText(start)} ~ ${dayText(end, year)}`;
+  const isYear = start === `${year}-01-01` && end === `${year}-12-31`;
+  const text = !end ? dayText(start) : isYear ? `${year}년` : `${dayText(start)}~${dayText(end)}`;
+  const name = termOf(start, end, fiscal);
+  return name ? `${name}(${text})` : text;
+}
+
+function termOf(start: string, end: string | undefined, fiscal: Fiscal | undefined): string {
+  const [first, last] = fiscal?.period?.split("~") ?? [];
+  if (!first || !last) return "";
+  const kind = fiscal?.report?.includes("반기") ? "반기" : fiscal?.report?.includes("분기") ? "분기" : "기";
+  const years = yearsBefore(last, end ?? start);
+  if (end && years !== yearsBefore(first, start)) return "";
+  if (kind === "기") return years === null || !["당기", "전기", "전전기"][years] ? "" : ["당기", "전기", "전전기"][years] + (end ? "" : "말");
+  // 분기·반기보고서의 재무상태표는 직전 사업연도 말과 견준다.
+  if (!end && Date.parse(start) + 86_400_000 === Date.parse(first)) return "전기말";
+  return years === 0 ? `당${kind}${end ? "" : "말"}` : years === 1 && end ? `전${kind}` : "";
 }
 
 function endOf(comparison: Comparison): string {
@@ -121,6 +141,12 @@ function endOf(comparison: Comparison): string {
 export function shownPeriod(issue: Issue, end?: string): Comparison {
   const wrong = issue.periods.filter((p) => p.verdict !== "일치").toSorted((a, b) => endOf(b).localeCompare(endOf(a)));
   return wrong.find((p) => endOf(p) === end) ?? wrong[0] ?? issue.periods[0]!;
+}
+
+/** 대조표의 전기 칸에 보일 기간의 끝. 당기보다 앞에서 어긋난 기간 가운데 가장 최근이다. */
+export function endBefore(issue: Issue, end: string): string | undefined {
+  const ends = issue.periods.filter((p) => p.verdict !== "일치").map(endOf);
+  return ends.filter((found) => found < end).toSorted().at(-1);
 }
 
 // ── 지적 하나 ─────────────────────────────────────────────
@@ -172,6 +198,11 @@ export function matchingOf(issue: Issue): Matching {
   return { text: issue.coverage?.note || ruleText(issue.rule).matching, mark: null, note: "" };
 }
 
+/** AI가 연결한 금액의 자리. 기간은 금액마다 따로 적으므로 뺀다. */
+export function pathOf(row: Matched): string[] {
+  return row.path?.filter((part) => !/^(?:당|전|전전)(?:기|반기|분기)말?$/.test(part)) ?? [row.target];
+}
+
 /** 대조표의 금액 위에 붙이는 짧은 표시. */
 export function cellTag(issue: Issue): string {
   return matchingOf(issue).mark ?? { 부호: "부호", 계산식: "계산식", 단위: "단위" }[issue.cause as string] ?? "";
@@ -201,6 +232,7 @@ export interface IssueView {
   reported: string;
   computed: string;
   difference: string;
+  /** 허용하는 단수차이. 다른 금액의 단위와 관계없이 원으로 적는다. */
   tolerance: string;
   unit: Unit["name"];
   steps: Step[];
@@ -226,25 +258,27 @@ export function describeIssue(issue: Issue): IssueView {
   const matching = matchingOf(issue);
   const documents = documentsOf(issue, shown, sides, unit);
   const others = issue.periods.filter((p) => p !== shown);
+  const together = others.filter((p) => p.period === shown.period);
   const log: [string, string][] = [
     ["자료 조회", documents.map((d) => d.name).join(", ")],
     ["계정 매칭", matching.mark ? `${matching.mark}. ${matching.text}` : matching.text],
-    days ? ["날짜 계산", shown.expression ?? ""] : ["금액 비교", `${reported} − ${computed} = ${amount(shown.difference)}`],
-    ["다른 기간", counted(others.map((p) => [periodText(p.period), p.noteTable, p.verdict].filter(Boolean).join(" ")))],
+    days ? ["날짜 계산", shown.expression ?? ""] : comparedText(issue, shown, amount),
+    ["같은 기간", together.length ? counted([shown, ...together].map((p) => `${withWa(sourceOf(p, sides[1]))}는 ${p.verdict === "일치" ? "일치" : "차이"}`)) : ""],
+    ["다른 기간", counted(others.filter((p) => !together.includes(p)).map((p) => [nameOf(p), sourceOf(p, ""), p.verdict].filter(Boolean).join(" ")))],
     ["원인 분석", cause.name ? (cause.estimated ? `AI 추정: ${cause.name}` : cause.name) : "원인 미확인"],
     ["판정", issue.verdict],
   ];
   return {
     // 한 줄에 유효기간만 이어 적은 인증에는 이름이 없다.
     name: issue.kind === "ratio" ? ruleText(issue.rule).name : issue.account || ruleText(issue.rule).name,
-    where: issue.kind === "ratio" || days ? `${issue.statement}, ${shown.lines[0]?.line}행` : [issue.scope, periodText(shown.period), shown.noteTable].filter(Boolean).join(", "),
+    where: issue.kind === "ratio" || days ? `${issue.statement}, ${shown.lines[0]?.line}행` : [issue.scope, nameOf(shown), sourceOf(shown, "", true)].filter(Boolean).join(", "),
     why: shown.reason.split(". ")[0]!,
     reason: shown.reason,
     sides,
     reported,
     computed,
     difference,
-    tolerance: amount(shown.tolerance),
+    tolerance: shown.tolerance === null ? "" : `${formatAmount(shown.tolerance)}${issue.kind === "ratio" ? "%p" : "원"}`,
     unit: unit.name,
     steps: days ? [] : stepsOf(issue, shown, sides, amount),
     expression: days ? shown.expression : null,
@@ -253,6 +287,37 @@ export function describeIssue(issue: Issue): IssueView {
     matching,
     log: log.filter(([, text]) => text),
   };
+}
+
+/** "주석 [D834310a] 판매비와관리비"는 "주석: 판매비와관리비"다. */
+export function withoutCode(text: string): string {
+  return text.replace(/주석 \[[^\]]*\]\s*/g, "주석: ").replace(/\[D\w+\]\s*/g, "");
+}
+
+const nameOf = (p: Comparison) => p.periodName ?? periodText(p.period);
+
+/** 견준 금액이 실린 주석. 예: "주석 6", "주석: 유형자산의 공시" */
+function sourceOf(p: Comparison, other: string, tableOnly = false): string {
+  if (p.noteTable) return withoutCode(p.noteTable);
+  return (!tableOnly && p.lines[1]?.label.match(NOTE_NUMBER)?.[0]) || other;
+}
+
+/** "주석 12 무형자산 > 당기말"에서 "주석 12" */
+const NOTE_NUMBER = /^주석 [\d.-]+/;
+
+/** 조사 "과"나 "와"를 받침에 맞춰 붙인다. 숫자는 읽는 소리를 따른다. */
+function withWa(text: string): string {
+  const last = text.at(-1) ?? "";
+  const code = last.charCodeAt(0) - 0xac00;
+  const closed = /\d/.test(last) ? "013678".includes(last) : code >= 0 && code % 28 > 0;
+  return text + (closed ? "과" : "와");
+}
+
+/** 주석은 부호를 빼고 견준다. 두 부호가 다르면 뺄셈식의 답이 맞지 않으므로 크기만 적는다. */
+function comparedText(issue: Issue, { reported, computed, difference, noteTable }: Comparison, amount: (value: string | null) => string): [string, string] {
+  const isSize = family(issue.rule) === "note-amount" && !noteTable && reported?.startsWith("-") !== computed?.startsWith("-");
+  const [first, second] = [reported, computed].map((value) => amount(isSize ? value && withoutSign(value) : value));
+  return [isSize ? "금액 비교(부호 제외)" : "금액 비교", `${first} − ${second} = ${amount(difference)}`];
 }
 
 /** 같은 글은 한 번만 적고 수를 붙인다. */
@@ -271,8 +336,7 @@ function unitOf(issue: Issue): Unit {
 function sidesOf(issue: Issue, shown: Comparison): [string, string] {
   const [first, second] = ruleText(issue.rule).sides;
   if (shown.noteTable) return [first, isSplit(shown) ? "주석 세부 합계" : "주석 공시금액"];
-  // "주석 12 무형자산 / 당기말"에서 "주석 12"
-  const note = shown.lines[1]?.label.match(/^주석 [\d.-]+/)?.[0];
+  const note = shown.lines[1]?.label.match(NOTE_NUMBER)?.[0];
   return [first, second === "주석" && note ? note : second];
 }
 
@@ -320,59 +384,71 @@ export function ratioLabel(line: Line | undefined): string {
 
 // ── 공시 원문 ─────────────────────────────────────────────
 
-export function documentName(file: string): string {
+export function documentName(file: string, report = "사업보고서"): string {
   if (file.endsWith(".xbrl")) return "XBRL";
   // 공시 전 파일은 이름이 늘 같아 검증 코드가 앞에 종류를 붙인다.
   if (file.endsWith("_00761.xml") || file.startsWith("연결감사보고서 ")) return "연결감사보고서";
   if (file.endsWith("_00760.xml") || file.startsWith("감사보고서 ")) return "감사보고서";
-  return file.endsWith(".xml") ? "공시 본문" : "공시 파일";
+  return file.endsWith(".xml") ? report : "공시 파일";
 }
+
+/** 열이 기간이라 줄의 이름에서는 뺀다. 예: "주석 6 소계 > 당기말" */
+const PERIOD_TAIL = /(?<=^주석 .*)(?: [/>] (?:당|전|전전)(?:기|반기|분기)말?)+$/;
 
 /** 근거가 된 줄을 서류마다 모아 기간을 열로 놓는다. 크게 보인 기간이 맨 앞이다. */
 function documentsOf(issue: Issue, shown: Comparison, sides: [string, string], unit: Unit): DocumentView[] {
-  // 같은 기간을 주석 표 여럿과 비교했으면 크게 보인 것과 같은 표에서 같은 줄이 가장 많은 것만 놓는다.
+  // 상세 태깅된 주석은 같은 기간을 표 여럿과 비교했으면 크게 보인 것과 같은 표에서 같은 줄이 가장 많은 것만 놓는다.
   const labels = new Set(shown.lines.map((line) => line.label));
   const alike = (p: Comparison) => p.lines.filter((line) => labels.has(line.label)).length;
   const others = issue.periods
     .filter((p) => p !== shown && (!p.noteTable || (p.noteTable === shown.noteTable && p.period !== shown.period)))
     .sort((a, b) => endOf(b).localeCompare(endOf(a)) || (a.noteTable ? alike(b) - alike(a) : 0))
     .filter((p, index, sorted) => !p.noteTable || p.period !== sorted[index - 1]?.period);
-  const periods = [shown, ...others.slice(0, 2)];
+  // 열은 기간마다 하나이고, 같은 기간에 견준 다른 주석은 줄로 나눈다.
+  const ends = [...new Set([shown, ...others].map((p) => p.period))].slice(0, 3);
+  const periods = [shown, ...others].filter((p) => ends.includes(p.period));
+  const names = new Map<string, string>();
   const documents = new Map<string, { rows: Map<string, DocumentView["rows"][number]>; lines: Set<number> }>();
 
   const put = (line: Line, label: string, column: number, marked: boolean, value: string) => {
     const document = documents.get(line.file) ?? { rows: new Map(), lines: new Set() };
     documents.set(line.file, document);
-    const row = document.rows.get(label) ?? { label, values: periods.map(() => ""), marked: false };
-    document.rows.set(label, row);
+    names.set(line.file, line.source ?? documentName(line.file));
+    // 같은 기간에 이름은 같고 금액이 다른 줄이 있으면 덮지 않고 줄 번호로 가린다.
+    const taken = document.rows.get(label)?.values[column];
+    const name = taken && taken !== value ? `${label} (${line.line.toLocaleString("en-US")}행)` : label;
+    const row = document.rows.get(name) ?? { label: name, values: ends.map(() => ""), marked: false };
+    document.rows.set(name, row);
     row.values[column] ||= value;
     row.marked ||= marked;
-    if (periods[column] === shown) document.lines.add(line.line);
+    if (column === 0) document.lines.add(line.line);
   };
 
-  periods.forEach((period, column) => {
+  periods.forEach((period) => {
+    const column = ends.indexOf(period.period);
     const [first, second] = period.lines;
     const sameFile = issue.kind === "pair" && first?.file === second?.file;
     period.lines.forEach((line, index) => {
-      const compared = issue.kind === "pair" ? index < 2 : index === 0;
-      const label = issue.kind === "ratio" ? ratioLabel(line) : line.label.replace(/^감사보고서 /, "");
+      // 맞은 비교의 줄은 견준 짝을 보일 뿐이라 강조하지 않는다.
+      const compared = period === shown && (issue.kind === "pair" ? index < 2 : index === 0);
+      const label = issue.kind === "ratio" ? ratioLabel(line) : line.label.replace(/^감사보고서 /, "").replace(PERIOD_TAIL, "");
       const value = issue.kind === "days" ? "" : formatAmount(line.value, issue.kind === "ratio" && index ? undefined : unit);
       put(line, sameFile && index < 2 ? `${sides[index]} ${label}` : label, column, compared, value);
     });
   });
   const covered = issue.explanation?.coverage ?? issue.coverage;
   for (const line of covered?.lines ?? []) {
-    put(line, line.label, periods.indexOf(shown), true, formatAmount(line.value, unit));
+    put(line, line.label, 0, true, formatAmount(line.value, unit));
   }
 
   return [...documents].map(([file, { rows, lines }]) => {
     // 이 서류에서 읽지 않은 기간은 뺀다.
-    const read = periods.map((_, column) => [...rows.values()].some((row) => row.values[column]));
+    const read = ends.map((_, column) => [...rows.values()].some((row) => row.values[column]));
     return {
-      name: documentName(file),
+      name: names.get(file)!,
       file,
       lines: linesText([...lines].sort((a, b) => a - b)),
-      columns: periods.map((p) => periodText(p.period) || "금액").filter((_, column) => read[column]),
+      columns: ends.map((end) => nameOf(periods.find((p) => p.period === end)!) || "금액").filter((_, column) => read[column]),
       rows: [...rows.values()].map((row) => ({ ...row, values: row.values.filter((_, column) => read[column]) })),
     };
   });

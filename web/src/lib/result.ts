@@ -20,6 +20,8 @@ export interface Line {
   value: string;
   file: string;
   line: number;
+  /** 파일의 종류. present.ts가 붙인다. 예: "연결감사보고서" */
+  source?: string;
 }
 
 export interface Coverage {
@@ -30,6 +32,8 @@ export interface Coverage {
 export interface Comparison {
   rule: string;
   period: string | null;
+  /** 화면에 보일 기간. present.ts가 붙인다. 예: "당기말(2025.12.31)" */
+  periodName?: string;
   verdict: Verdict;
   reason: string;
   reported: string | null;
@@ -72,11 +76,29 @@ export interface Issue {
   link: { target: string; text: string } | null;
 }
 
-export interface MatrixRow {
-  account: string;
+export interface MatrixCell {
+  verdict: Verdict;
+  /** 가장 심한 지적의 번호. */
+  issue: number | null;
+  /** 이 칸에 모인 지적의 번호 전부. 예전에 저장한 결과에는 없다. */
+  issues?: number[];
+  linked?: boolean;
+  /** 이 칸에서 맞지 않았거나 검증하지 못한 까닭이 더 있을 때 그 수. */
+  others?: number;
+}
+
+/** 한 계정의 당기 또는 전기. */
+export interface MatrixSide {
   amount: string | null;
-  /** others는 이 칸에서 맞지 않았거나 검증하지 못한 까닭이 더 있을 때 그 수다. */
-  cells: Partial<Record<Column, { verdict: Verdict; issue: number | null; linked?: boolean; others?: number }>>;
+  cells: Partial<Record<Column, MatrixCell>>;
+}
+
+export interface MatrixRow extends MatrixSide {
+  account: string;
+  /** 연결인지 별도인지. before와 함께 예전에 저장한 결과에는 없다. */
+  scope?: string;
+  /** 전기와 그 이전 기간. */
+  before?: MatrixSide;
 }
 
 export interface Matched {
@@ -85,6 +107,10 @@ export interface Matched {
   statement: string;
   scope: string | null;
   target: string;
+  /** 이은 금액이 있는 자리. periods와 함께 예전에 저장한 결과에는 없다. */
+  path?: string[];
+  /** 맞춰 본 두 금액. reported가 재무제표의 것이다. */
+  periods?: { period: string | null; periodName?: string; reported: string; computed: string; difference: string }[];
 }
 
 /** 일치했거나 검증하지 못한 비교 하나. 비어 있는 값은 적혀 있지 않다. */
@@ -96,6 +122,7 @@ export interface DetailItem {
   statement: string;
   scope?: string;
   period?: string;
+  periodName?: string;
   reason: string;
   reported?: string;
   computed?: string;
@@ -106,7 +133,7 @@ export interface DetailItem {
   noteTable?: string;
   lines?: Line[];
   /** 검증하지 못한 항목이 재무제표에 적힌 금액. 가장 최근 기간이 앞이다. */
-  amounts?: { period: string; value: string; file: string; line: number }[];
+  amounts?: { period: string; periodName?: string; value: string; file: string; line: number; source?: string }[];
   /** 공시에 없어 비교하지 못한 항목. */
   missing?: string[];
   /** AI가 같은 계정으로 이은 이름. */
@@ -118,12 +145,15 @@ export interface Details {
   key: string;
   items: DetailItem[];
   /** 대조표의 줄마다 칸에 모인 지적의 번호와 items의 자리. */
-  cells: Partial<Record<Column, { issues: number[]; items: number[] }>>[];
+  cells: (DetailCells & { before?: DetailCells })[];
 }
+
+type DetailCells = Partial<Record<Column, { issues: number[]; items: number[] }>>;
 
 export interface Result {
   schema: 1;
-  report: string;
+  /** 공시에 보고서 종류가 적혀 있지 않으면 null. */
+  report: string | null;
   period: string | null;
   taxonomy: string | null;
   bodyProblem: string;
@@ -140,7 +170,7 @@ export interface Result {
   rules: { id: string; version: number }[];
   counts: { consistent: number; issues: number; errors: number; unverifiable: number };
   issues: Issue[];
-  matrix: { scope: string; period: string; rows: MatrixRow[] } | null;
+  matrix: { scope: string; period: string; periodName?: string; rows: MatrixRow[] } | null;
   consistent: { rule: string; count: number }[];
   unverifiable: { rule: string; reason: string; count: number; items: string[] }[];
   /** 이 결과의 목록을 가리는 표시. 목록이 없는, 전에 저장한 결과에는 없다. */
