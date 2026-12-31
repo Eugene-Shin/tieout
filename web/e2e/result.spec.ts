@@ -186,6 +186,8 @@ test("이상한 판정을 알린다", async ({ page, api }) => {
     .on("POST /api/reports", () => undefined);
   await page.goto("/filings/20260318000001");
   await page.locator(".issue").first().click();
+  // 목록에도 같은 단추가 있어, 지적 화면으로 바뀐 뒤에 누른다.
+  await expect(page.getByRole("region", { name: "계산" })).toBeVisible();
   await page.getByRole("button", { name: "판정 신고" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("button", { name: "보내기" })).toBeDisabled();
