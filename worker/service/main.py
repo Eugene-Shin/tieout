@@ -41,11 +41,12 @@ _RECONNECT_SECONDS = 5.0
 _REPORT_SECONDS = 60.0
 _DAY = 24 * 3600.0
 _KEPT_DAYS = 7
-# 배포하면 API의 마이그레이션보다 먼저 떠서 새 열이나 표가 아직 없을 수 있다. 잠시 뒤 다시 한다.
+# 배포하면 API의 마이그레이션보다 먼저 떠서 새 표나 권한이 아직 없을 수 있다. 잠시 뒤 다시 한다.
 _DB_NOT_READY = (
     psycopg.OperationalError,
     psycopg.errors.UndefinedColumn,
     psycopg.errors.UndefinedTable,
+    psycopg.errors.InsufficientPrivilege,
 )
 _CRASHED = "검증을 끝내지 못했습니다. 잠시 뒤 다시 시도해 주세요."
 _UNREADABLE = "원본 파일의 재무제표를 읽지 못했습니다."

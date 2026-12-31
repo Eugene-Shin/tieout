@@ -36,12 +36,14 @@ public class Uses {
         this.visits = visits;
     }
 
-    /** account는 로그인하지 않았으면 null. */
+    /** account는 로그인하지 않았으면 null. 운영자가 쓴 것은 그 계정의 수에만 더한다. */
     public void add(UUID account, Use use, int count) {
-        jdbc.sql("""
-                INSERT INTO daily_count VALUES ((now() AT TIME ZONE 'Asia/Seoul')::date, :name, :count)
-                ON CONFLICT (day, name) DO UPDATE SET count = daily_count.count + excluded.count
-                """).param("name", use.name()).param("count", count).update();
+        if (!isOperator(account)) {
+            jdbc.sql("""
+                    INSERT INTO daily_count VALUES ((now() AT TIME ZONE 'Asia/Seoul')::date, :name, :count)
+                    ON CONFLICT (day, name) DO UPDATE SET count = daily_count.count + excluded.count
+                    """).param("name", use.name()).param("count", count).update();
+        }
         if (account != null && !IN_REQUESTS.contains(use)) {
             // 그사이 지운 계정이면 적지 않는다.
             jdbc.sql("""
@@ -56,7 +58,7 @@ public class Uses {
     public void verified(HttpServletRequest request, UUID account, Use use, int count, boolean withModel) {
         keep(() -> {
             add(account, use, count);
-            step(request, "VERIFY");
+            step(request, account, "VERIFY");
         });
         if (withModel) {
             analyzed(request, account, Use.AI, count);
@@ -66,7 +68,7 @@ public class Uses {
     public void analyzed(HttpServletRequest request, UUID account, Use use, int count) {
         keep(() -> {
             add(account, use, count);
-            step(request, "AI");
+            step(request, account, "AI");
         });
     }
 
@@ -79,7 +81,14 @@ public class Uses {
         }
     }
 
-    private void step(HttpServletRequest request, String step) {
-        visits.addStep(request.getRemoteAddr(), request.getHeader(HttpHeaders.USER_AGENT), step);
+    private void step(HttpServletRequest request, UUID account, String step) {
+        if (!isOperator(account)) {
+            visits.addStep(request.getRemoteAddr(), request.getHeader(HttpHeaders.USER_AGENT), step);
+        }
+    }
+
+    private boolean isOperator(UUID account) {
+        return account != null && jdbc.sql("SELECT 1 FROM operator WHERE account_id = :account")
+                .param("account", account).query(Integer.class).optional().isPresent();
     }
 }

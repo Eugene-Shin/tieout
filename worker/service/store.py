@@ -101,7 +101,7 @@ class Store:
 
     def fail(self, request: Request, message: str) -> None:
         if self._update(request, "state = 'FAILED', failure = %s, finished_at = now()", message):
-            self._count("VERIFY_FAILED")
+            self._count_end(request, "VERIFY_FAILED")
 
     def finish(self, request: Request, rcept_no: str, verification: UUID) -> None:
         is_done = self._update(
@@ -112,7 +112,7 @@ class Store:
         )
         # AI 분석 차례이면 코드 검증은 hand_over에서 이미 셌다.
         if is_done and request.verification_id is None:
-            self._count("VERIFY_DONE")
+            self._count_end(request, "VERIFY_DONE")
 
     def hand_over(self, request: Request, rcept_no: str, verification: UUID) -> None:
         """코드 검증 결과를 먼저 보여 주고 모델 단계의 대기열로 넘긴다."""
@@ -123,12 +123,13 @@ class Store:
             rcept_no,
             verification,
         ):
-            self._count("VERIFY_DONE")
+            self._count_end(request, "VERIFY_DONE")
 
     def finish_model(
         self, request: Request, verification: UUID | None, seconds: float, failure: str | None
     ) -> None:
         """verification이 None이면 코드 검증 결과를 그대로 둔다."""
+        self.spend(seconds)
         if self._update(
             request,
             "state = 'DONE', verification_id = coalesce(%s, verification_id), model_used = true, "
@@ -136,8 +137,7 @@ class Store:
             verification,
             failure,
         ):
-            self._count("AI_FAILED" if failure else "AI_DONE")
-        self.spend(seconds)
+            self._count_end(request, "AI_FAILED" if failure else "AI_DONE")
 
     def spend(self, seconds: float) -> None:
         """모델이 답하는 데 쓴 시간을 오늘의 지출에 더한다."""
@@ -175,7 +175,15 @@ class Store:
             (count,),
         )
 
-    def _count(self, name: str, added: int = 1) -> None:
+    def _count_end(self, request: Request, name: str) -> None:
+        """요청이 어떻게 끝났는지 센다. 운영자가 맡긴 것은 뺀다."""
+        row = self._db.execute(
+            "SELECT 1 FROM request JOIN operator USING (account_id) WHERE id = %s", (request.id,)
+        ).fetchone()
+        if row is None:
+            self._count(name, 1)
+
+    def _count(self, name: str, added: int) -> None:
         """오늘 일어난 수를 더한다. 운영 화면의 통계에 쓴다."""
         if added == 0:
             return
