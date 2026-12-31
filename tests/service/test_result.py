@@ -28,6 +28,7 @@ from worker.harness.patience import PatientModel
 from worker.harness.pipeline import ROOT, verify_filing
 from worker.harness.trace import Trace
 from worker.parsing.model import Period, Scope, SourceLocation
+from worker.parsing.xbrl import load_report
 from worker.service.result import _details, clean_label, to_json
 from worker.verifier.finding import Evidence, Finding, Verdict
 from worker.verifier.reconciliation_table import COMPONENTS_AXIS, NEW_MEMBER, OLD_MEMBER
@@ -531,3 +532,34 @@ def test_an_equity_column_is_not_shown_as_the_amount_of_the_account() -> None:
     assert "concept" not in shown
     assert missing["concept"] == opening
     assert "amounts" not in missing
+
+
+def test_every_place_names_the_section_in_the_dart_contents(tmp_path: Path) -> None:
+    """DART 화면에는 줄 번호가 없어, 회계사는 목차의 이름으로 찾아간다."""
+    file, _ = files(tmp_path, [NOTE_CASH], "")
+    context = {fact.context.period: fact.location.context_id for fact in load_report(file).facts}
+    row = Tagged(NOTE_CASH[0], "ifrs-full_Item0", NOTE_CASH[1:], [*context.values()])
+    source = build_filing(
+        tmp_path / "b.zip",
+        "<TITLE>4-1. 재무상태표</TITLE>",
+        tagged("BS_S", row),
+        # 같은 값이 자본변동표에도 실려 있으면 앞의 재무상태표를 가리킨다.
+        "<TITLE>4-3. 자본변동표</TITLE>",
+        tagged("SCE_S", row),
+        '<TITLE ATOC="Y">5. 재무제표 <SPAN>주석</SPAN></TITLE>',
+        paragraph("1. 현금"),
+        unit(),
+        table([("구분", "당기말", "전기말")], NOTE_CASH),
+    )
+    items = export(file, source=source)["details"]["items"]
+    matched = [i for i in items if i["rule"] == "note-amount" and i["verdict"] == "일치"]
+    assert len(matched) == 2
+    for item in matched:
+        statement, note = item["lines"]
+        assert (statement["section"], note["section"]) == ("4-1. 재무상태표", "5. 재무제표 주석")
+    # 첨부한 감사보고서처럼 절을 모르는 파일에는 적지 않는다.
+    assert all(
+        "section" not in line
+        for i in export(file)["details"]["items"]
+        for line in i.get("lines", [])
+    )

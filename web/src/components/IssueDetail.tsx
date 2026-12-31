@@ -125,6 +125,7 @@ function Documents({ view, rceptNo }: { view: IssueView; rceptNo: string | null 
       {view.documents.map((document) => (
         <div key={document.file} className="document">
           <h2>{document.name}</h2>
+          {document.sections && <p>DART 목차: {document.sections}</p>}
           <p>
             {document.file}
             {document.lines && `, ${document.lines}`}

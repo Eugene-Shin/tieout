@@ -53,15 +53,16 @@ export function describeItem(item: DetailItem): ItemView {
 
 function describeUnverified(item: DetailItem): ItemView {
   const notes = item.missing?.length ? [`공시에 없는 항목: ${item.missing.join(", ")}`] : [];
-  const lines = item.lines ?? [];
-  const isSum = lines.length > 0 && item.kind === "sum";
+  const isSum = item.kind === "sum" && Boolean(item.lines?.length);
   // 규칙의 "당기 기초"라는 말은 앞 기간에 맞지 않는다.
   const isOpening = item.rule.startsWith("opening-");
   const { sides } = ruleText(item.rule);
   // 이 비교에서 읽은 금액이 있으면 그것을, 없으면 다른 비교에서 읽은 같은 계정의 금액을 보인다.
-  const found = lines.length
-    ? lines.map((line, index) => ({ ...line, label: isSum ? line.label : openingOf(item, itemPeriod(item)), name: isSum || isOpening ? "" : sides[index] ?? line.label }))
-    : (item.amounts ?? []).map((amount) => ({ ...amount, weight: "1", label: openingOf(item, amount.periodName ?? periodText(amount.period)), name: "" }));
+  const found = (item.parts ?? [item]).flatMap((part) =>
+    part.lines?.length
+      ? part.lines.map((line, index) => ({ ...line, label: isSum ? line.label : openingOf(part, itemPeriod(part)), name: isSum || isOpening ? "" : sides[index] ?? line.label }))
+      : (part.amounts ?? []).map((amount) => ({ ...amount, weight: "1", label: openingOf(part, amount.periodName ?? periodText(amount.period)), name: "" })),
+  );
   const unit = commonUnit(found.map(({ value }) => value));
   return {
     heading: isSum ? "세부 계정" : "기간",
@@ -84,7 +85,9 @@ export function tablesOf(item: DetailItem): [string, string][] {
   const groups = new Map<string, string>();
   for (const table of item.tables ?? []) {
     const found = groups.get(table.label);
-    groups.set(table.label, found ? `${found}, ${table.line.toLocaleString("en-US")}행` : placeOf(table));
+    // 같은 주석의 표는 절이 모두 같아 한 번만 적는다.
+    if (!found) groups.set(table.label, placeOf(table));
+    else if (!table.section) groups.set(table.label, `${found}, ${table.line.toLocaleString("en-US")}행`);
   }
   return [...groups];
 }
@@ -95,9 +98,10 @@ function openingOf(item: DetailItem, period: string): string {
   return `${period.replace(/말\((\d{4})\.\d{1,2}\.\d{1,2}\)/, "($1년)")} 기초`;
 }
 
-/** 예: "사업보고서 8,347행" */
-export function placeOf({ file, line, source }: { file: string; line: number; source?: string }): string {
-  return `${source ?? documentName(file)} ${line.toLocaleString("en-US")}행`;
+/** 예: "사업보고서 > 4-3. 자본변동표". DART 화면에는 줄 번호가 없어 절을 모를 때만 적는다. */
+export function placeOf({ file, line, source, section }: { file: string; line: number; source?: string; section?: string }): string {
+  const name = source ?? documentName(file);
+  return section ? `${name} > ${section}` : `${name} ${line.toLocaleString("en-US")}행`;
 }
 
 /** 역할 번호와 겹치는 범위를 뺀 표의 이름. 예: "재무상태표, 유동/비유동법" */
@@ -124,6 +128,25 @@ const plain = (text: string) => text.normalize("NFKC").replace(/\s/g, "").toLowe
 
 export function matches(item: DetailItem, text: string): boolean {
   return plain(item.account).includes(plain(text));
+}
+
+/** 같은 항목을 같은 사유로 검증하지 못한 기간들을 한 줄로 묶는다. */
+export function foldPeriods(items: DetailItem[]): DetailItem[] {
+  const groups = new Map<string, DetailItem[]>();
+  for (const item of items) {
+    const key = JSON.stringify([item.rule, item.concept, item.account, item.statement, item.scope, item.reason, item.missing]);
+    groups.set(key, [...(groups.get(key) ?? []), item]);
+  }
+  return [...groups.values()].flatMap((group) => {
+    // 최근 기간의 금액이 목록에 보이게 한다.
+    const recent = group.toSorted((a, b) => (b.period ?? "").localeCompare(a.period ?? ""));
+    const [first] = recent;
+    // 기간이 겹치면 유동과 비유동의 "리스부채"처럼 이름만 같은 다른 계정이다.
+    const isOne = new Set(group.map((item) => item.period)).size === group.length;
+    // 합계 계산은 기간마다 세부 계정이 따로 있어 묶지 않는다.
+    if (!first || group.length === 1 || !isOne || first.kind === "sum") return group;
+    return [{ ...first, periodName: recent.map(itemPeriod).join(", "), parts: recent }];
+  });
 }
 
 /** 규칙의 이름마다 묶어 많은 것부터 늘어놓는다. */

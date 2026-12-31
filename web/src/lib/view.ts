@@ -218,6 +218,8 @@ export interface Step {
 export interface DocumentView {
   name: string;
   file: string;
+  /** DART 목차에서 찾아갈 절. 모르면 빈 글자. */
+  sections: string;
   lines: string;
   columns: string[];
   rows: { label: string; values: string[]; marked: boolean }[];
@@ -408,10 +410,10 @@ function documentsOf(issue: Issue, shown: Comparison, sides: [string, string], u
   const ends = [...new Set([shown, ...others].map((p) => p.period))].slice(0, 3);
   const periods = [shown, ...others].filter((p) => ends.includes(p.period));
   const names = new Map<string, string>();
-  const documents = new Map<string, { rows: Map<string, DocumentView["rows"][number]>; lines: Set<number> }>();
+  const documents = new Map<string, { rows: Map<string, DocumentView["rows"][number]>; lines: Set<number>; sections: Set<string> }>();
 
   const put = (line: Line, label: string, column: number, marked: boolean, value: string) => {
-    const document = documents.get(line.file) ?? { rows: new Map(), lines: new Set() };
+    const document = documents.get(line.file) ?? { rows: new Map(), lines: new Set(), sections: new Set() };
     documents.set(line.file, document);
     names.set(line.file, line.source ?? documentName(line.file));
     // 같은 기간에 이름은 같고 금액이 다른 줄이 있으면 덮지 않고 줄 번호로 가린다.
@@ -422,6 +424,7 @@ function documentsOf(issue: Issue, shown: Comparison, sides: [string, string], u
     row.values[column] ||= value;
     row.marked ||= marked;
     if (column === 0) document.lines.add(line.line);
+    if (column === 0 && line.section) document.sections.add(line.section);
   };
 
   periods.forEach((period) => {
@@ -443,9 +446,10 @@ function documentsOf(issue: Issue, shown: Comparison, sides: [string, string], u
 
   // 서류를 위아래로 견줄 수 있게 모든 표에 같은 기간을 같은 순서로 놓는다. 어느 서류에서도 읽지 않은 기간만 뺀다.
   const read = ends.map((_, column) => [...documents.values()].some(({ rows }) => [...rows.values()].some((row) => row.values[column])));
-  return [...documents].map(([file, { rows, lines }]) => ({
+  return [...documents].map(([file, { rows, lines, sections }]) => ({
     name: names.get(file)!,
     file,
+    sections: [...sections].join(", "),
     lines: linesText([...lines].sort((a, b) => a - b)),
     columns: ends.map((end) => nameOf(periods.find((p) => p.period === end)!) || "금액").filter((_, column) => read[column]),
     rows: [...rows.values()].map((row) => ({ ...row, values: row.values.filter((_, column) => read[column]) })),

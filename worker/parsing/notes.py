@@ -24,6 +24,7 @@ from worker.parsing.document import (
     statement_groups,
 )
 from worker.parsing.model import Precision, Scope
+from worker.parsing.section import read_titles
 from worker.parsing.table import (
     HAS_AMOUNT,
     UNIT,
@@ -128,6 +129,8 @@ class FilingNotes:
     # 사업보고서 앞쪽의 요약재무정보. 주석처럼 회사가 자유롭게 적은 표다.
     summary: tuple[NoteTable, ...] = ()
     summary_problems: tuple[NoteProblem, ...] = ()
+    # 공시 원본의 제목과 그 줄 번호.
+    titles: tuple[tuple[int, str], ...] = ()
 
 
 @dataclass(slots=True)
@@ -191,6 +194,7 @@ def load_notes(path: Path) -> FilingNotes:
         _printed_items(text),
         tuple(item for item in summary if isinstance(item, NoteTable)),
         tuple(item for item in summary if isinstance(item, NoteProblem)),
+        titles=read_titles(text),
     )
 
 

@@ -29,6 +29,7 @@ from worker.parsing.document import (
 )
 from worker.parsing.model import NoteTagging, ReportMetadata, Scope, XbrlReport
 from worker.parsing.notes import FilingNotes, load_notes
+from worker.parsing.section import Sections
 from worker.parsing.statements import FilingStatements, load_statements
 from worker.parsing.xbrl import load_report
 from worker.verifier.applicability import not_applicable
@@ -96,6 +97,8 @@ class Verification:
     gaps: tuple[Gap, ...] = ()
     # (범위, 항목)마다 회사가 재무제표에 적은 이름. 이름이 둘 이상이면 없다.
     printed_names: Mapping[tuple[Scope, str], str] = field(default_factory=dict)
+    # 공시 원본의 절. 본문을 읽지 못했으면 없다.
+    sections: Sections | None = None
 
 
 def verify_filing(
@@ -153,6 +156,7 @@ def verify_filing(
         tuple(link for _, link in links),
         _gaps(source) if body else (),
         _printed_names(normalized.report, source.notes) if source.notes else {},
+        _sections(source),
     )
 
 
@@ -218,6 +222,19 @@ def _printed_names(report: XbrlReport, notes: FilingNotes) -> dict[tuple[Scope, 
         for (scope, concept), item in notes.printed.items()
         if len(item.labels) == 1
     }
+
+
+def _sections(source: _Source) -> Sections | None:
+    if source.notes is None or source.statements is None:
+        return None
+    cells: dict[tuple[str, str], int] = {}
+    for rows in source.statements.rows.values():
+        for row in rows:
+            for cell in row.cells:
+                if cell.context_id:
+                    # 자본총계처럼 자본변동표에도 실린 값은 앞에 나온 재무상태표에서 찾게 한다.
+                    cells.setdefault((row.concept, cell.context_id), row.line)
+    return Sections(source.notes.file, source.notes.titles, cells)
 
 
 def _gaps(source: _Source) -> tuple[Gap, ...]:
