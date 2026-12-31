@@ -158,7 +158,6 @@ fieldset.plain { display: contents; }
 .add:hover { background: #f3f6f6; }
 .add:hover::before { border-color: var(--ink); }
 .add:disabled { opacity: .5; }
-.add-note { margin-top: 8px; color: var(--muted); font-size: 14px; word-break: keep-all; }
 .registered { margin-bottom: 18px; font-size: 16px; line-height: 1.6; word-break: keep-all; overflow-wrap: anywhere; }
 .modes { display: grid; grid-template-columns: 1fr 1fr; }
 .mode { height: 46px; border: 1.5px solid var(--ink); background: transparent; font-size: 16px; }

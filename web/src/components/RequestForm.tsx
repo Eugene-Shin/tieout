@@ -8,6 +8,7 @@ import { keepRegistered } from "@/lib/registered";
 import { reportUse } from "@/lib/uses";
 import { CompanyInput } from "./CompanyInput";
 import { Cross, Plus } from "./icons";
+import { LoginDialog } from "./LoginDialog";
 import { type Mode, Modes, usePeriod } from "./RequestFields";
 import { useSession } from "./SessionProvider";
 import { TestNotice } from "./TestNotice";
@@ -54,6 +55,8 @@ export function RequestForm({ thisYear }: { thisYear: number }) {
   const [all, setAll] = useState<Record<Mode, Line[]>>(() => ({ company: [newLine()], number: [newLine()] }));
   const [problem, setProblem] = useState("");
   const [sending, setSending] = useState(false);
+  /** 로그인해야 이어 갈 수 있는 줄. 있으면 로그인할지 묻는다. */
+  const [asking, setAsking] = useState<{ lines: Line[]; left: number } | null>(null);
   const { year, report, fields, setYear, setReport } = usePeriod(thisYear);
   const wanted = useRef<number | null>(null);
   const lines = all[mode];
@@ -85,11 +88,12 @@ export function RequestForm({ thisYear }: { thisYear: number }) {
     restore();
   }, [session, signedIn, setYear, setReport]);
 
-  const logIn = (next: Line[], left = 0) => {
+  const askLogin = (next: Line[], left = 0) => {
     if (!canLogIn) return setProblem(NO_LOGIN);
-    saveIntent({ kind: "batch", mode, lines: next.filter(isWritten).map(({ text, company }) => ({ text, company })), left, year, report });
-    router.push(`/login?next=${encodeURIComponent("/")}`);
+    setAsking({ lines: next.filter(isWritten), left });
   };
+  const remember = () =>
+    asking && saveIntent({ kind: "batch", mode, lines: asking.lines.map(({ text, company }) => ({ text, company })), left: asking.left, year, report });
 
   const write = (line: Line, text: string, company: Company | null) => {
     setLines(lines.map((one) => (one === line ? { ...one, text, company, problem: "", candidates: [] } : one)));
@@ -97,7 +101,7 @@ export function RequestForm({ thisYear }: { thisYear: number }) {
   };
 
   const add = () => {
-    if (!signedIn) return logIn(lines);
+    if (!signedIn) return askLogin(lines);
     const line = newLine();
     wanted.current = line.key;
     setLines([...lines, line]);
@@ -131,7 +135,11 @@ export function RequestForm({ thisYear }: { thisYear: number }) {
     const next = [...lines.slice(0, index), ...fresh.map((text) => newLine(text)), ...lines.slice(lines.indexOf(line) + 1)];
     // 빈 줄은 붙여 넣은 줄에 자리를 내준다.
     const room = next.filter(isWritten);
-    if (isKnown && !signedIn && room.length > 1) return logIn(room.slice(0, MAX_LINES), room.length - MAX_LINES);
+    if (isKnown && !signedIn && room.length > 1) {
+      // 로그인하지 않고 닫아도 한 건은 남긴다.
+      if (!isWritten(line)) write(line, texts[0]!, null);
+      return askLogin(room.slice(0, MAX_LINES), room.length - MAX_LINES);
+    }
     setLines(room.slice(0, MAX_LINES));
     setProblem(tooMany(room.length - MAX_LINES));
   };
@@ -169,7 +177,7 @@ export function RequestForm({ thisYear }: { thisYear: number }) {
     event.preventDefault();
     const only = written.length === 1 ? written[0]!.text.trim() : "";
     if (!written.length || only === EXAMPLE_NAME || only === EXAMPLE_NUMBER) return router.push("/example");
-    if (written.length > 1 && !signedIn) return logIn(lines);
+    if (written.length > 1 && !signedIn) return askLogin(lines);
     const withModel = Boolean(signedIn && session?.modelReady);
     setSending(true);
     setProblem("");
@@ -275,7 +283,6 @@ export function RequestForm({ thisYear }: { thisYear: number }) {
               );
             })}
           </ul>
-          {isKnown && !signedIn && <p className="add-note">두 건부터는 로그인이 필요합니다.</p>}
         </div>
         {mode === "company" && fields(!written.length)}
       </fieldset>
@@ -292,6 +299,11 @@ export function RequestForm({ thisYear }: { thisYear: number }) {
         <p role="alert" className="problem">
           {problem}
         </p>
+      )}
+      {asking && (
+        <LoginDialog next="/" onLogin={remember} onClose={() => setAsking(null)}>
+          <p>여러 건을 한 번에 검증하려면 로그인해 주세요.{asking.lines.length > 0 && " 입력한 내용은 로그인한 뒤에도 남아 있습니다."}</p>
+        </LoginDialog>
       )}
     </form>
   );

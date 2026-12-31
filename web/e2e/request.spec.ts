@@ -78,16 +78,26 @@ const paste = (page: Page, name: string, text: string) =>
   }, text);
 const written = (page: Page) => page.locator(".request-line input").evaluateAll((all) => all.map((one) => (one as HTMLInputElement).value));
 
-test("로그인하지 않고 +를 누르면 로그인하러 가고, 돌아오면 적던 것과 새 줄을 보인다", async ({ page, api }) => {
+test("로그인하지 않고 +를 누르면 물어본 뒤 로그인하러 가고, 돌아오면 적던 것과 새 줄을 보인다", async ({ page, api }) => {
   await page.goto("/");
   await page.getByLabel("회사명", { exact: true }).fill("예시전자");
   await page.getByLabel("사업연도").selectOption("2023");
+  await expect(page.getByText(/로그인/).and(page.locator("form *"))).toHaveCount(0);
   await page.getByRole("button", { name: "회사 추가" }).click();
+  const dialog = page.getByRole("dialog", { name: "로그인이 필요합니다" });
+  await expect(dialog).toContainText("여러 건을 한 번에 검증하려면 로그인해 주세요. 입력한 내용은 로그인한 뒤에도 남아 있습니다.");
+  await dialog.getByRole("button", { name: "닫기" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page).toHaveURL("/");
+  await expect(page.getByLabel("회사명", { exact: true })).toHaveValue("예시전자");
+  await page.getByRole("button", { name: "회사 추가" }).click();
+  await dialog.getByRole("button", { name: "로그인" }).click();
   await expect(page.getByText("여러 건을 검증하려면 로그인이 필요합니다.")).toBeVisible();
   // 로그인하지 않고 돌아와도 적던 것은 남는다.
   await page.goBack();
   await expect(page.getByLabel("회사명", { exact: true })).toHaveValue("예시전자");
   await page.getByRole("button", { name: "회사 추가" }).click();
+  await dialog.getByRole("button", { name: "로그인" }).click();
   await expect(page).toHaveURL(/\/login/);
   api.session(MEMBER);
   await page.goto("/login?next=/");
@@ -99,8 +109,13 @@ test("로그인하지 않고 +를 누르면 로그인하러 가고, 돌아오면
 
 test("로그인하지 않고 여러 줄을 붙여 넣어도 로그인한 뒤에 이어진다", async ({ page, api }) => {
   await page.goto("/");
-  await expect(page.getByText("두 건부터는 로그인이 필요합니다.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "회사 추가" })).toBeEnabled();
   await paste(page, "회사명", "예시전자\n예시화학");
+  await page.getByRole("dialog").getByRole("button", { name: "닫기" }).click();
+  expect(await written(page)).toEqual(["예시전자"]);
+  await page.getByLabel("회사명", { exact: true }).fill("");
+  await paste(page, "회사명", "예시전자\n예시화학");
+  await page.getByRole("dialog").getByRole("button", { name: "로그인" }).click();
   await expect(page).toHaveURL(/\/login/);
   api.session(MEMBER);
   await page.goto("/");
@@ -231,6 +246,7 @@ for (const session of [MEMBER, ANONYMOUS]) {
     await expect(page.getByRole("button", { name: "회사 추가" })).toBeEnabled();
     await paste(page, "회사명", Array.from({ length: 53 }, (_, index) => `회사${index}`).join("\n"));
     if (!session.logins) {
+      await page.getByRole("dialog").getByRole("button", { name: "로그인" }).click();
       await expect(page).toHaveURL(/\/login/);
       api.session(MEMBER);
       await page.goto("/");

@@ -261,7 +261,15 @@ export function ResultView({ result, info }: { result: Result; info: ResultInfo 
         )}
         {!info.isExample && <ReportButton rceptNo={info.rceptNo} />}
       </main>
-      {asking && <LoginDialog isFile={!info.rceptNo} onLogin={remember} onClose={() => setAsking(false)} />}
+      {asking && (
+        <LoginDialog next={info.rceptNo ? location.pathname : "/"} onLogin={remember} onClose={() => setAsking(false)}>
+          <p>
+            AI 분석은 로그인 후 이용할 수 있습니다.{" "}
+            {info.rceptNo ? "분석 결과는 검증 목록에 저장됩니다." : "로그인하러 가면 이 결과가 사라지므로, 로그인한 뒤 파일을 다시 올려 주세요."}
+          </p>
+          {info.rceptNo && <TestNotice />}
+        </LoginDialog>
+      )}
     </>
   );
 }
