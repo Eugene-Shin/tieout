@@ -11,7 +11,7 @@ from tests.harness.test_note_link import CASH as NOTE_CASH
 from tests.harness.test_note_link import GOODS, OTHER, STOCK, files
 from tests.harness.test_note_link import picks as note_picks
 from tests.harness.test_pipeline import Named, filing
-from tests.notes_builder import build_notes, paragraph, table, unit
+from tests.notes_builder import build_notes, paragraph, statement, table, unit
 from tests.statements_builder import Tagged, audited, build_filing, tagged
 from tests.xbrl_builder import (
     NAMESPACES,
@@ -186,6 +186,18 @@ def test_an_account_linked_to_a_note_is_shown_with_the_name_in_the_note(tmp_path
     assert linked["link"]["target"] == "주석 0 팔 물건 / 당기말"
 
 
+def test_a_renamed_account_keeps_the_answer_of_the_model(tmp_path: Path) -> None:
+    goods = table([("구분", "당기말", "전기말")], ("팔 물건", "3,500,003", "2,000,004"))
+    file, source = files(tmp_path, [NOTE_CASH, STOCK, OTHER], goods)
+    found = verify_filing(file, source, Trace(), Named(note_picks("C02")))
+    names = {(Scope.SEPARATE, "ifrs-full_Item1"): "회사가 적은 이름"}
+    result = to_json(replace(found, printed_names=names), RULES)
+    (linked,) = [issue for issue in result["issues"] if issue["link"]]
+    assert linked["account"] == "회사가 적은 이름"
+    # 지적이 된 것은 일치한 목록에 다시 적지 않는다.
+    assert result["matched"] == []
+
+
 def test_a_match_in_a_note_tells_where_it_is_and_how_much(tmp_path: Path) -> None:
     goods = table(
         [("구분", "당 기 말", "전기말")],
@@ -275,6 +287,38 @@ def test_note_details_are_shown_as_a_sum_with_the_name_of_their_table(tmp_path: 
     table = "주석 [D822105a] 유형자산의 공시"
     assert [p["noteTable"] for p in issue["periods"]] == [table, table]
     assert [line["value"] for line in issue["periods"][0]["lines"]] == ["900", "300", "650"]
+
+
+def test_notes_are_compared_under_the_name_the_company_printed(tmp_path: Path) -> None:
+    """XBRL 표준 이름은 공시에서 찾을 수 없다. 회사가 재무제표에 적은 이름으로 보인다."""
+    deposits, lease, long_lease = "ifrs-full_Deposits", "dart_Lease", "dart_LongLease"
+    labels = {deposits: "현금성자산으로 분류되지 않는 단기예금"}
+    labels |= {lease: "유동 리스부채", long_lease: "비유동 리스부채"}
+    facts = [
+        FactSpec(c, v, "0", SEPARATE)
+        for c, v in zip(labels, ("900000", "300000", "650000"), strict=True)
+    ]
+    role = "http://example.com/role/D210005"
+    spec = ReportSpec(
+        facts,
+        [RelationSpec("ifrs-full_Total", dict.fromkeys(labels, "1"), role)],
+        roles={role: "[D210005] 재무상태표 - 별도 | Statement"},
+        labels=labels,
+    )
+    source = build_notes(
+        tmp_path / "b.zip",
+        statement([facts[0]], "단기금융상품 (주4,5)"),
+        # 두 계정을 같은 이름으로 적었으면 가릴 수 없어 XBRL의 이름을 쓴다.
+        statement(facts[1:], "리스부채"),
+        paragraph("1. 금융상품"),
+        unit("원"),
+        table([("구분", "당기말")], ("단기금융상품", "900,000")),
+    )
+    result = export(build(tmp_path / "r.zip", spec), source=source)
+    items = [i for i in result["details"]["items"] if i["rule"] == "note-amount"]
+    assert {i["account"] for i in items} == {"단기금융상품", "유동 리스부채", "비유동 리스부채"}
+    (matched,) = [i for i in items if i["verdict"] == "일치"]
+    assert matched["lines"][0]["label"] == "단기금융상품"
 
 
 def test_the_matrix_shows_main_accounts_and_every_account_with_an_issue(tmp_path: Path) -> None:

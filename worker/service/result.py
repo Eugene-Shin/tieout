@@ -101,8 +101,9 @@ def to_json(
 ) -> Json:
     # 다른 기준서의 규칙은 이 공시에 쓰지 않았으므로 "비교할 것이 없었던 규칙"에도 넣지 않는다.
     rules = [rule for rule in rules if in_force(verification.normalized.report, rule)]
-    findings, linked = _with_links(verification)
     checks = {rule.id: rule.check for rule in rules}
+    verification = _with_printed_names(verification, checks)
+    findings, linked = _with_links(verification)
     found = issues(findings)
     ids = {finding: number for number, issue in enumerate(found, 1) for finding in issue}
     report = verification.normalized.report
@@ -126,6 +127,33 @@ def to_json(
         "matrix": matrix,
     }
     return _with_details(result, _details(findings, checks, ids, linked, cells, report.label))
+
+
+def _with_printed_names(verification: Verification, checks: Mapping[str, Check]) -> Verification:
+    """주석과 비교한 계정을 XBRL 표준 이름 대신 회사가 재무제표에 적은 이름으로 바꾼다."""
+    names = {key: clean_label(name) for key, name in verification.printed_names.items()}
+    # 두 계정의 이름이 같으면(유동과 비유동의 "리스부채") 어느 것인지 알 수 없어 그대로 둔다.
+    used = Counter((scope, name) for (scope, _), name in names.items())
+
+    def named(finding: Finding) -> Finding:
+        if checks.get(finding.rule_id) is not Check.NOTE_AMOUNT or finding.scope is None:
+            return finding
+        name = names.get((finding.scope, finding.total_concept), "")
+        if used[finding.scope, name] != 1:
+            return finding
+        evidence = finding.evidence
+        if evidence:
+            evidence = (replace(evidence[0], label=name), *evidence[1:])
+        return replace(finding, total_label=name, evidence=evidence)
+
+    return replace(
+        verification,
+        findings=tuple(map(named, verification.findings)),
+        explanations={named(f): e for f, e in verification.explanations.items()},
+        links=tuple(
+            replace(link, findings=tuple(map(named, link.findings))) for link in verification.links
+        ),
+    )
 
 
 def _with_links(verification: Verification) -> tuple[list[Finding], dict[Finding, Link]]:
