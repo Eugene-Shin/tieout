@@ -15,10 +15,12 @@ class VisitStats {
 
     static final int PAGE = 50;
 
-    private static final String VISITORS = "count(DISTINCT (address, browser))";
+    private static final String VISITORS = "count(DISTINCT visitor)";
     private static final String SINCE = """
             at >= date_trunc('day', now(), 'Asia/Seoul') - make_interval(days => :days - 1)
             """;
+    private static final String IN_PERIOD = "(SELECT *, " + visitor("") + "FROM visit WHERE " + SINCE + ") v";
+    private static final String DAY = "(at AT TIME ZONE 'Asia/Seoul')::date";
 
     private final JdbcClient jdbc;
     private final OperatorLog log;
@@ -57,15 +59,15 @@ class VisitStats {
 
     Visits visits(int days) {
         List<DayCount> each = jdbc.sql("""
-                SELECT d::date AS day, count(v.at) AS views,
-                       count(DISTINCT (v.address, v.browser)) FILTER (WHERE v.at IS NOT NULL) AS visitors
+                SELECT d::date AS day, count(v.at) AS views, count(DISTINCT visitor) AS visitors
                 FROM generate_series((now() AT TIME ZONE 'Asia/Seoul')::date - (:days - 1),
                                      (now() AT TIME ZONE 'Asia/Seoul')::date, interval '1 day') d
-                LEFT JOIN visit v ON v.at >= d::timestamp AT TIME ZONE 'Asia/Seoul'
-                    AND v.at < (d::timestamp + interval '1 day') AT TIME ZONE 'Asia/Seoul'
+                LEFT JOIN (SELECT at,\s""" + DAY + " AS day, " + visitor(", " + DAY) + """
+                FROM visit WHERE\s""" + SINCE + """
+                ) v ON v.day = d::date
                 GROUP BY d ORDER BY d
                 """).param("days", days).query(DayCount.class).list();
-        int visitors = jdbc.sql("SELECT count(DISTINCT (address, browser)) FROM visit WHERE " + SINCE)
+        int visitors = jdbc.sql("SELECT " + VISITORS + " FROM " + IN_PERIOD)
                 .param("days", days).query(Integer.class).single();
         return new Visits(visitors, each.stream().mapToInt(DayCount::views).sum(), each,
                 named("screen", "count(*)", days), landings(days), named("referrer", VISITORS, days),
@@ -75,16 +77,25 @@ class VisitStats {
                 named("country", VISITORS, days));
     }
 
+    /**
+     * 방문자는 IP 주소와 브라우저로 가르고, 같은 곳에서 로그인한 계정이 여럿이면 계정마다 따로 센다. 로그인하지 않고
+     * 연 화면은 그곳에서 먼저 로그인한 계정의 것으로 본다. unit을 적으면 그 단위마다 따로 본다.
+     */
+    private static String visitor(String unit) {
+        return "(address, browser, coalesce(account_id, first_value(account_id) OVER (PARTITION BY address, browser"
+                + unit + " ORDER BY account_id IS NULL, at))) AS visitor ";
+    }
+
     /** value와 count는 위에 적은 것만 온다. */
     private List<Named> named(String value, String count, int days) {
-        return jdbc.sql("SELECT * FROM (SELECT " + value + " AS name, " + count + " AS count FROM visit WHERE " + SINCE
+        return jdbc.sql("SELECT * FROM (SELECT " + value + " AS name, " + count + " AS count FROM " + IN_PERIOD
                 + " GROUP BY 1) n WHERE name <> '' ORDER BY count DESC, name LIMIT 20")
                 .param("days", days).query(Named.class).list();
     }
 
     private List<Named> landings(int days) {
-        return jdbc.sql("SELECT screen AS name, count(*) AS count FROM (SELECT DISTINCT ON (address, browser) screen"
-                + " FROM visit WHERE " + SINCE + " ORDER BY address, browser, at) v"
+        return jdbc.sql("SELECT screen AS name, count(*) AS count FROM (SELECT DISTINCT ON (visitor) screen"
+                + " FROM " + IN_PERIOD + " ORDER BY visitor, at) f"
                 + " GROUP BY 1 ORDER BY count DESC, name")
                 .param("days", days).query(Named.class).list();
     }

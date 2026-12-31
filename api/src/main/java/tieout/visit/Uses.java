@@ -95,7 +95,7 @@ public class Uses {
 
     private void step(HttpServletRequest request, UUID account, String step) {
         if (!isOperator(account)) {
-            visits.addStep(request.getRemoteAddr(), request.getHeader(HttpHeaders.USER_AGENT), step);
+            visits.addStep(request.getRemoteAddr(), request.getHeader(HttpHeaders.USER_AGENT), account, step);
         }
     }
 

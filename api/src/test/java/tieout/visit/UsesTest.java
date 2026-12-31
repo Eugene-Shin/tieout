@@ -50,6 +50,8 @@ class UsesTest {
         assertThat(own()).isEmpty();
         assertThat(jdbc.sql("SELECT step FROM visit_step").query(String.class).list())
                 .containsExactlyInAnyOrder("VERIFY", "VERIFY", "VERIFY", "AI");
+        assertThat(jdbc.sql("SELECT count(*) FROM visit_step WHERE account_id = :id").param("id", account)
+                .query(Integer.class).single()).isEqualTo(3);
     }
 
     @Test
