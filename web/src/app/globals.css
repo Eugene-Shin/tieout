@@ -277,6 +277,8 @@ button.cell-plain:hover { box-shadow: inset 0 0 0 2px var(--edge); }
 .cell-n .others { padding: 0 4px; background: var(--paper); }
 .under { display: none; }
 .cell small { font-size: 12px; font-weight: 650; }
+.cell .won { margin-left: 1px; font: 500 11px var(--sans); }
+.cell .figure-end { white-space: nowrap; }
 .cell-e { background: var(--error); color: #fff; }
 .cell-p { box-shadow: inset 0 0 0 2px var(--ink); }
 .cell-r { outline: 1.5px dashed var(--ink); outline-offset: -4px; }
@@ -474,12 +476,14 @@ a.item:hover { background: #f3f6f6; }
   .shows-now tr > :nth-child(7) { border-right: 0; }
 }
 @media (max-width: 940px) {
-  .long, .cell small:not(.others, .ai-cell) { display: none; }
+  .long, .cell small:not(.others, .ai-cell, .won) { display: none; }
   .short { display: inline; font-size: 13px; }
   /* 칸이 좁아 금액은 폭이 좁은 글꼴로 적고, 그래도 넘치면 쉼표 뒤에서 나눈다. */
   .cell .num { font: 700 11.5px/1.2 var(--sans); letter-spacing: -.03em; text-align: center; white-space: normal; }
   .cell .short { font-size: 11.5px; font-weight: 500; }
   .cell { align-items: center; padding: 0; }
+  .cell:has(.won) { padding: 0 5px; }
+  .cell .won { font-size: 10px; }
   .matrix :is(th, td):not(:first-child, .amount) { text-align: center; }
   .issue { grid-template-columns: 112px minmax(0, 1fr) auto 12px; gap: 6px 14px; }
   .issue .side { display: none; }
