@@ -6,6 +6,7 @@ import { useState } from "react";
 import type { Filing, VerificationPage } from "@/lib/api";
 import { keepUploaded } from "@/lib/uploaded";
 import { useGet } from "@/lib/useGet";
+import type { Years } from "@/lib/years";
 import { FileForm } from "./FileForm";
 import { OngoingFile } from "./OngoingFile";
 import { EXAMPLE_NAME, RequestForm } from "./RequestForm";
@@ -17,7 +18,7 @@ type Tab = "filing" | "file";
 const SAMSUNG = "20260310002820";
 
 /** counts는 가상 회사 예시의 결과다. */
-export function HomeForm({ thisYear, counts }: { thisYear: number; counts: { issues: number; errors: number } }) {
+export function HomeForm({ years, counts }: { years: Years; counts: { issues: number; errors: number } }) {
   const router = useRouter();
   const { session } = useSession();
   const [tab, setTab] = useState<Tab>("filing");
@@ -36,7 +37,7 @@ export function HomeForm({ thisYear, counts }: { thisYear: number; counts: { iss
         <OngoingFile />
         {tab === "filing" && (
           <>
-            <RequestForm thisYear={thisYear} />
+            <RequestForm years={years} />
             {session?.logins ? <Recent /> : <Examples counts={counts} />}
           </>
         )}
