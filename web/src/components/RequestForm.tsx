@@ -6,6 +6,7 @@ import { call, type Company, type Match, messageOf, type Target } from "@/lib/ap
 import { saveIntent, takeIntent } from "@/lib/intent";
 import { keepRegistered } from "@/lib/registered";
 import { reportUse } from "@/lib/uses";
+import type { Years } from "@/lib/years";
 import { CompanyInput } from "./CompanyInput";
 import { Cross, Plus } from "./icons";
 import { LoginDialog } from "./LoginDialog";
@@ -44,7 +45,7 @@ function problemOf(text: string, { company, candidates }: Match): string {
 }
 
 /** 회사나 접수번호를 한 줄에 하나씩 적어 검증을 요청한다. 두 건부터는 로그인해야 한다. */
-export function RequestForm({ thisYear }: { thisYear: number }) {
+export function RequestForm({ years }: { years: Years }) {
   const router = useRouter();
   const { session, unavailable } = useSession();
   const signedIn = Boolean(session?.logins);
@@ -57,7 +58,7 @@ export function RequestForm({ thisYear }: { thisYear: number }) {
   const [sending, setSending] = useState(false);
   /** 로그인해야 이어 갈 수 있는 줄. 있으면 로그인할지 묻는다. */
   const [asking, setAsking] = useState<{ lines: Line[]; left: number } | null>(null);
-  const { year, report, fields, setYear, setReport } = usePeriod(thisYear);
+  const { year, report, fields, setYear, setReport } = usePeriod(years);
   const wanted = useRef<number | null>(null);
   const lines = all[mode];
   const written = lines.filter(isWritten);
