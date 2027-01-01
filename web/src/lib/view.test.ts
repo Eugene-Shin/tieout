@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import sample from "@/lib/sample.json";
 import { plainText, present } from "./present";
 import type { Comparison, Issue, Line, Result } from "./result";
-import { barTicks, causeOf, describeIssue, documentName, groupIssues, modelProgress, periodText, summary, unmatchedOf, unusedRules } from "./view";
+import { barTicks, causeOf, cellAmount, describeIssue, documentName, groupIssues, modelProgress, periodText, summary, unmatchedOf, unusedRules } from "./view";
 
 const result = present(sample as Result);
 const issue = (id: number): Issue => result.issues[id - 1]!;
@@ -296,6 +296,30 @@ describe("원인", () => {
 
   it("합계의 원인을 묻지 않았으면 미확인으로 둔다", () => {
     expect(causeOf({ ...issue(2), explanation: null }).name).toBeNull();
+  });
+});
+
+describe("대조표 칸의 금액", () => {
+  const found = (reported: string, computed: string, difference: string | null) =>
+    ({ periods: [{ verdict: "검토 필요", period: "2025-12-31", reported, computed, difference }] }) as Issue;
+  it.each([
+    ["반올림하면 같아 보이면 차이를 원으로", "2217976190", "2217946000", "30190", "30,190원", true],
+    ["차이가 음수여도 크기만", "2217946000", "2217976190", "-30190", "30,190원", true],
+    ["음수끼리도", "-2217976190", "-2217946000", "-30190", "30,190원", true],
+    ["달라 보이면 다른 쪽 금액", "2636124532", "1536125000", "1099999532", "1,536", false],
+    ["반올림 경계에서 갈리면 금액", "2500500000", "2500499999", "1", "2,500", false],
+    ["백만원이 안 되는 금액", "300000", "290000", "10000", "290,000원", false],
+  ])("%s", (_, reported, computed, difference, text, isDifference) => {
+    const shown = cellAmount(found(reported, computed, difference), reported);
+    expect(shown).toEqual({ text, isDifference });
+  });
+
+  it("앞 열의 금액이 견준 금액에 없으면 차이를 적지 않는다", () => {
+    expect(cellAmount(found("2217976190", "2217946000", "30190"), "2218000000")).toEqual({ text: "2,218", isDifference: false });
+  });
+
+  it("견준 금액이 없으면 적지 않는다", () => {
+    expect(cellAmount({ periods: [{ verdict: "검토 필요", period: null, reported: "1", computed: null, difference: null }] } as Issue, "1")).toBeNull();
   });
 });
 

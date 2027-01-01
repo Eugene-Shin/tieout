@@ -5,7 +5,7 @@ import { Fragment, useState } from "react";
 import { roundAmount } from "@/lib/amount";
 import type { Column, Issue, MatrixCell, MatrixRow, Result, Verdict } from "@/lib/result";
 import { ruleText } from "@/lib/rules";
-import { cellTag, COLUMNS, endBefore, GROUP_NAME, SHORT_VERDICT, shownPeriod, VERDICT_CLASS } from "@/lib/view";
+import { cellAmount, cellTag, COLUMNS, endBefore, GROUP_NAME, SHORT_VERDICT, shownPeriod, VERDICT_CLASS } from "@/lib/view";
 import type { DetailsState } from "@/lib/useDetails";
 import { CellDialog, ItemRow, Loading } from "./Comparisons";
 import { Check, Chevron } from "./icons";
@@ -79,6 +79,18 @@ export function Matrix({ result, details, hrefOf }: { result: Result; details: D
     setChosen(found ?? next);
   };
 
+  const hasDifference = matrix.rows.some(
+    (row) =>
+      scopeOf(row) === view.scope &&
+      sides.some((side) => {
+        const shown = sideOf(row, side);
+        return Object.values(shown?.cells ?? {}).some((cell) => {
+          const issue = result.issues.find((found) => found.id === cell.issue);
+          return issue && cellAmount(issue, shown!.amount, endOf(issue, side, matrix.period))?.isDifference;
+        });
+      }),
+  );
+
   const cellOf = (row: MatrixRow, index: number, side: Side, column: (typeof COLUMNS)[number]) => {
     const shown = sideOf(row, side);
     const cell = shown?.cells[column.key];
@@ -89,13 +101,14 @@ export function Matrix({ result, details, hrefOf }: { result: Result; details: D
     const style = `cell ${CELL_CLASS[cell.verdict]} ${picked ? "" : "faint"}`;
     const others = Boolean(cell.others) && <small className="others">외 {cell.others}건</small>;
     const when = side === "now" ? "" : "전기";
+    const figure = issue ? cellAmount(issue, shown.amount, endOf(issue, side, matrix.period)) : null;
     const name = issue
-      ? [row.account, when, issue.verdict].filter(Boolean).join(", ")
+      ? [row.account, when, issue.verdict, figure?.isDifference && `차이 ${figure.text}`].filter(Boolean).join(", ")
       : `${row.account}, ${[when, column.name].filter(Boolean).join(" ")}, ${cell.verdict}`;
     const content = (
       <>
         {issue ? (
-          <IssueCell issue={issue} amount={shown.amount} end={endOf(issue, side, matrix.period)} verdict={cell.verdict} />
+          <IssueCell tag={cellTag(issue)} text={figure?.text} verdict={cell.verdict} />
         ) : cell.verdict === "일치" ? (
           <>
             {cell.linked && <small className="ai-cell">AI 매칭</small>}
@@ -108,7 +121,7 @@ export function Matrix({ result, details, hrefOf }: { result: Result; details: D
       </>
     );
     return (
-      <td key={key} className={`of-${side} found`} title={cell.verdict === NOT_VERIFIED ? NOT_VERIFIED : undefined}>
+      <td key={key} className={`of-${side} found`} title={cell.verdict === NOT_VERIFIED ? NOT_VERIFIED : figure?.isDifference ? `차이 ${figure.text}` : undefined}>
         {/* 고른 필터에 드는 칸만 누를 수 있다. */}
         {picked && issue && !(others && details.has) ? (
           <Link href={hrefOf(issue.id)} className={style} aria-label={name}>
@@ -239,6 +252,7 @@ export function Matrix({ result, details, hrefOf }: { result: Result; details: D
           <i />
           <span>해당 없음(비교할 규칙이나 금액이 없는 칸, 일치 건수에 포함하지 않음)</span>
         </span>
+        {hasDifference && <span>반올림하면 두 금액이 같아 보이는 칸에는 차이를 원 단위로 표시</span>}
         {missing > 0 && <span>이 표에 표시되지 않은 지적사항 {missing}건은 지적사항 탭에서 확인할 수 있습니다.</span>}
       </div>
       {opened && (
@@ -256,23 +270,23 @@ export function Matrix({ result, details, hrefOf }: { result: Result; details: D
 
 const endOf = (issue: Issue, side: Side, end: string) => (side === "now" ? end : endBefore(issue, end));
 
-function IssueCell({ issue, amount, end, verdict }: { issue: Issue; amount: string | null; end: string | undefined; verdict: Verdict }) {
-  const { reported, computed } = shownPeriod(issue, end);
-  // 앞 열의 금액과 다른 쪽을 보인다.
-  const other = computed === amount ? reported : computed;
+function IssueCell({ tag, text, verdict }: { tag: string; text: string | undefined; verdict: Verdict }) {
+  const parts = text?.replace("원", "").split(/(?<=,)/) ?? [];
   return (
     <>
-      {cellTag(issue) && <small>{cellTag(issue)}</small>}
-      {other ? (
+      {tag && <small>{tag}</small>}
+      {text ? (
         <span className="num">
-          {roundAmount(other)
-            .split(/(?<=,)/)
-            .map((part, index) => (
-              <Fragment key={index}>
-                {index > 0 && <wbr />}
-                {part}
-              </Fragment>
-            ))}
+          {parts.slice(0, -1).map((part, index) => (
+            <Fragment key={index}>
+              {part}
+              <wbr />
+            </Fragment>
+          ))}
+          <span className="figure-end">
+            {parts.at(-1)}
+            {text.endsWith("원") && <small className="won">원</small>}
+          </span>
         </span>
       ) : (
         <span className="short">{SHORT_VERDICT[verdict]}</span>

@@ -243,6 +243,23 @@ test("고른 필터의 지적이 별도의 전기에만 있으면 그쪽을 보�
   await expect(page.getByRole("button", { name: "전체", exact: true })).toHaveAttribute("aria-pressed", "true");
 });
 
+test("대조표에서 반올림하면 같아 보이는 칸에는 차이를 원으로 적는다", async ({ page, api }) => {
+  const amount = RESULT.matrix.rows.find((row) => row.cells.audited?.issue === 7)!.amount!;
+  const near = String(BigInt(amount) - 30_190n);
+  const issues = RESULT.issues.map((issue) =>
+    issue.id === 7 ? { ...issue, periods: issue.periods.map((period) => ({ ...period, reported: amount, computed: near, difference: "30190" })) } : issue,
+  );
+  api
+    .on(`GET ${FILING}`, () => verification())
+    .on(`GET ${FILING}/result`, () => ({ ...RESULT, issues }));
+  await page.goto("/filings/20260318000001?tab=matrix");
+  const cell = page.getByRole("link", { name: "기타유동자산, 검토 필요, 차이 30,190원" });
+  await expect(cell.locator(".num")).toHaveText("30,190원");
+  await expect(cell.locator(".won")).toBeVisible();
+  expect(await cell.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await expect(page.getByText("차이를 원 단위로 표시")).toBeVisible();
+});
+
 test("예전에 저장한 결과의 대조표도 연다", async ({ page, api }) => {
   const { matrix } = RESULT;
   const rows = matrix.rows

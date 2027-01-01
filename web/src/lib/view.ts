@@ -1,5 +1,5 @@
 import type { Verification } from "./api";
-import { commonUnit, formatAmount, PERCENT, type Unit, withoutSign } from "./amount";
+import { commonUnit, formatAmount, PERCENT, roundAmount, type Unit, withoutSign } from "./amount";
 import type { Cause, Column, Comparison, Group, Issue, Line, Matched, Result, Verdict } from "./result";
 import { family, ruleText } from "./rules";
 
@@ -206,6 +206,18 @@ export function pathOf(row: Matched): string[] {
 /** 대조표의 금액 위에 붙이는 짧은 표시. */
 export function cellTag(issue: Issue): string {
   return matchingOf(issue).mark ?? { 부호: "부호", 계산식: "계산식", 단위: "단위" }[issue.cause as string] ?? "";
+}
+
+/**
+ * 대조표의 지적 칸에 적는 금액. 앞 열의 금액과 다른 쪽을 보인다.
+ * 백만원으로 반올림해 두 금액이 같아 보이면 결과에 있는 차이를 원 단위로 보인다.
+ */
+export function cellAmount(issue: Issue, amount: string | null, end?: string): { text: string; isDifference: boolean } | null {
+  const { reported, computed, difference } = shownPeriod(issue, end);
+  const other = computed === amount ? reported : computed;
+  if (!other) return null;
+  const isDifference = Boolean(difference) && [reported, computed].includes(amount) && roundAmount(other) === roundAmount(amount!);
+  return { text: isDifference ? `${formatAmount(withoutSign(difference!))}원` : roundAmount(other), isDifference };
 }
 
 export interface Step {
